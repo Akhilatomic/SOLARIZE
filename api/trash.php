@@ -50,15 +50,21 @@ function trash_spec_customer($cid, $withLinked = true) {
     $s[] = ['discussions', 'customer_id=?', [$cid]]; $s[] = ['disc_msgs', 'discussion_id IN (SELECT id FROM discussions WHERE customer_id=?)', [$cid]]; }
   return $s;
 }
+/* a lead's own quotations: made for the lead and not yet the customer's (a converted lead's quotations belong to the customer and stay) */
+const LEAD_OWN_QUOTES = 'lead_id=? AND COALESCE(customer_id,0)=0';
 function trash_spec_lead($lid) {
-  return [['leads', 'id=?', [$lid]], ['notes', "entity='leads' AND entity_id=?", [$lid]], ['discussions', 'lead_id=?', [$lid]], ['disc_msgs', 'discussion_id IN (SELECT id FROM discussions WHERE lead_id=?)', [$lid]]];
+  $lq = 'SELECT id FROM quotes WHERE ' . LEAD_OWN_QUOTES;
+  /* owner's rule (2026-11-27): deleting a lead deletes its quotations too — with their signed copies, share history and notes, restored together */
+  return [['leads', 'id=?', [$lid]], ['notes', "entity='leads' AND entity_id=?", [$lid]], ['discussions', 'lead_id=?', [$lid]], ['disc_msgs', 'discussion_id IN (SELECT id FROM discussions WHERE lead_id=?)', [$lid]],
+    ['quotes', LEAD_OWN_QUOTES, [$lid]], ['quote_sign', "quote_id IN ($lq)", [$lid]], ['quote_log', "quote_id IN ($lq)", [$lid]], ['notes', "entity='quotes' AND entity_id IN ($lq)", [$lid]]];
 }
 
 // called by the generic CRUD delete before it removes anything
 function trash_crud($t, $id) {
   $r = row("SELECT * FROM $t WHERE id=?", [$id]); if (!$r) return;
   switch ($t) {
-    case 'leads': trash_put('Lead', $r['name'] . ($r['phone'] ? ' · ' . $r['phone'] : ''), trash_spec_lead($id)); break;
+    case 'leads': { $nq = (int)(row('SELECT COUNT(*) n FROM quotes WHERE ' . LEAD_OWN_QUOTES, [$id])['n'] ?? 0);
+      trash_put('Lead', $r['name'] . ($r['phone'] ? ' · ' . $r['phone'] : '') . ($nq ? ' (with ' . $nq . ' quotation' . ($nq === 1 ? '' : 's') . ')' : ''), trash_spec_lead($id)); break; }
     case 'customers': trash_put('Customer', $r['name'] . ' (with projects, documents, quotes)', trash_spec_customer($id), [], [['leads', 'customer_id', $id, array_column(rows('SELECT id FROM leads WHERE customer_id=?', [$id]), 'id')]]); break;
     case 'projects': trash_put('Project', ($r['title'] ?: 'Project') . ' · ' . (row('SELECT name FROM customers WHERE id=?', [$r['customer_id']])['name'] ?? ''), trash_spec_project($id), [['customers', $r['customer_id'], 'the customer']]); break;
     case 'quotes': trash_put('Quotation', ($r['number'] ?: 'Quote') . ' · ₹' . number_format((float)$r['total']), [['quotes', 'id=?', [$id]], ['quote_sign', 'quote_id=?', [$id]], ['quote_log', 'quote_id=?', [$id]], ['notes', "entity='quotes' AND entity_id=?", [$id]]]); break;

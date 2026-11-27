@@ -382,4 +382,21 @@ $r = call($admin, 'qm', 'share_tpl_save', ['bank_body' => 'Hello bank {name} {qu
 $tb = call($sales, 'qm', 'boot')['share_tpl'] ?? [];
 chk(($r['ok'] ?? false) && $tb['bank_body'] === 'Hello bank {name} {quote_no}' && strlen($tb['cust_subject']) === 4000 && !isset($tb['bogus']) && str_contains($tb['cust_body'], 'Dear {name}'), 'share_tpl: admin saves bank_body and boot returns it (limit 4000, unknown keys ignored, rest default)');
 
+/* owner's rule (2026-11-27): deleting a lead deletes its own quotations — with the signed copy and share log — and restoring the lead brings them back; a quotation already the customer's stays */
+$cnt = fn($sql) => (int)$db->query($sql)->fetchColumn();
+$ld = (int)(call($admin, 'leads', 'save', ['name' => 'Test Delete Lead', 'phone' => '9800000701'])['id'] ?? 0);
+$lq1 = (int)(call($admin, 'qm', 'save', ['lead_id' => $ld, 'status' => 'Draft', 'doc' => $doc('Test Delete Lead')])['id'] ?? 0);
+$lq2 = (int)(call($admin, 'qm', 'save', ['lead_id' => $ld, 'customer_id' => $cust, 'status' => 'Draft', 'doc' => $doc('Test Delete Lead')])['id'] ?? 0);
+$mk($lq1, "qs_del_$lq1.pdf");
+$db->prepare("INSERT INTO quote_log(quote_id,via,to_whom,to_addr,user_id) VALUES(?,'pdf','customer','',1)")->execute([$lq1]);
+chk($ld > 0 && $lq1 > 0 && $lq2 > 0 && call($admin, 'leads', 'delete', ['id' => $ld])['_code'] === 200, 'a lead with a signed quotation is deleted');
+clearstatcache();
+chk(!$cnt("SELECT COUNT(*) FROM quotes WHERE id=$lq1") && !$cnt("SELECT COUNT(*) FROM quote_sign WHERE quote_id=$lq1") && !$cnt("SELECT COUNT(*) FROM quote_log WHERE quote_id=$lq1") && !is_file("$dir/qs_del_$lq1.pdf") && is_file("$tdir/qs_del_$lq1.pdf"), "deleting a lead deletes its quotation, signed copy and share log (the file waits in the Recycle bin)");
+chk($cnt("SELECT COUNT(*) FROM quotes WHERE id=$lq2") === 1, "a quotation that is already the customer's stays");
+$ltid = $cnt("SELECT id FROM trash WHERE kind='Lead' AND label LIKE 'Test Delete Lead%' ORDER BY id DESC LIMIT 1");
+chk(str_contains((string)$db->query("SELECT label FROM trash WHERE id=$ltid")->fetchColumn(), '(with 1 quotation)'), 'the Recycle bin entry says it holds the quotation');
+$rs = call($admin, 'trash', 'restore', ['id' => $ltid]);
+clearstatcache();
+chk(($rs['ok'] ?? false) && $cnt("SELECT COUNT(*) FROM quotes WHERE id=$lq1") === 1 && $cnt("SELECT COUNT(*) FROM quote_sign WHERE quote_id=$lq1") === 1 && $cnt("SELECT COUNT(*) FROM quote_log WHERE quote_id=$lq1") === 1 && is_file("$dir/qs_del_$lq1.pdf") && (call($admin, 'quotes', 'get', null, "&id=$lq1")['sign']['state'] ?? '') === 'signed', 'restoring the lead brings its quotation back, still signed');
+
 echo "\n$pass passed, $fail failed\n"; exit($fail ? 1 : 0);

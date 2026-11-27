@@ -886,7 +886,7 @@ async function leadModal(id) {
   if ($('#lds', m)) $('#lds', m).onclick = () => { m.remove(); discOpen({ lead_id: id }); };
   if ($('#cv', m)) $('#cv', m).onclick = () => convertBox({ id, name: l.name, phone: l.phone }, r => { m.remove(); location.hash = '#/customers/' + r.customer_id; });
   if ($('#qt', m)) $('#qt', m).onclick = () => { m.remove(); sessionStorage.lead2quote = JSON.stringify({ lead_id: id, customer_id: l.customer_id || '', name: l.name }); location.hash = '#/quotes/new'; };
-  if ($('#dl', m)) $('#dl', m).onclick = async () => { if (await ask('Delete this lead?')) { await api('leads', 'delete', { id }); m.remove(); route(); } };
+  if ($('#dl', m)) $('#dl', m).onclick = async () => { if (await ask('Delete this lead?\n\nIt goes to the Recycle bin together with its quotations.')) { await api('leads', 'delete', { id }); m.remove(); route(); } };
   if (w) bindNote('leads', id, () => { m.remove(); leadModal(id); }); else if ($('#an', m)) $('#an', m).closest('.bar').remove();
 }
 

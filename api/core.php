@@ -157,6 +157,10 @@ function handle_crud($t, $a) {
         q("DELETE FROM discussions WHERE $col=?", [$id]); q("DELETE FROM notifs WHERE $col=?", [$id]); }
       if ($t === 'campaigns') { q('DELETE FROM ad_spend WHERE campaign_id=?', [$id]); q('UPDATE leads SET campaign_id=NULL WHERE campaign_id=?', [$id]); }
       if ($t === 'quotes') qs_purge_where('id=?', [$id]);
+      if ($t === 'leads') { /* the lead's own quotations go with it (snapshotted into the same Recycle bin entry by trash_spec_lead) */
+        $lq = 'SELECT id FROM quotes WHERE ' . LEAD_OWN_QUOTES;
+        q("DELETE FROM notes WHERE entity='quotes' AND entity_id IN ($lq)", [$id]); q("DELETE FROM notifs WHERE quote_id IN ($lq)", [$id]);
+        qs_purge_where(LEAD_OWN_QUOTES, [$id]); q('DELETE FROM quotes WHERE ' . LEAD_OWN_QUOTES, [$id]); }
       q("DELETE FROM $t WHERE id=?", [$id]); q('DELETE FROM notes WHERE entity=? AND entity_id=?', [$t, $id]);
       audit('delete', $t, $id); db()->exec('COMMIT'); out(['ok' => true]);
     case 'revert': // customer → back to leads (undo a conversion)
