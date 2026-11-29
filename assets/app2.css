@@ -1701,6 +1701,56 @@ table.stack td.lact .apcall,html.applite #ltb.stack td.lact .apcall{margin:0}
 .sdk-tl .sdk-k-note>.i{color:var(--pri)}.sdk-tl .sdk-k-status>.i{color:var(--teal)}
 .sdk-part{margin-top:16px}
 .sdk-jobs{margin:0;padding-left:18px;font-size:14px}
+/* jobs on the ticket page, the job card (#/service/<ticket>/job/<job>, app58.js), My jobs */
+.sdk-jl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.sdk-jl li{display:flex;gap:6px;align-items:center}
+.sdk-jrow{flex:1;min-width:0;display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--bd);border-radius:12px;color:inherit;text-decoration:none;min-height:52px}
+.sdk-jrow:hover,.sdk-jrow:focus-visible{background:var(--blue-tint);border-color:var(--blue-tint);outline:0}
+.sdk-jd{flex:1;min-width:0;display:flex;flex-direction:column}.sdk-jd small{font-size:12px}.sdk-jp{display:flex;flex-direction:column;align-items:flex-end;gap:2px}.sdk-jp small{font-size:12px}
+.sdk-jgo{width:14px;height:14px;color:var(--mut);flex:none}
+.sdk-jhead h2{margin:2px 0 8px;font-size:22px;overflow-wrap:anywhere}.sdk-jcu{color:var(--mut);font-weight:500}
+.sdk-jdone{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px;padding:10px 12px;border-radius:12px;background:var(--green-tint);color:var(--green-text);font-size:14px}.sdk-jdone>.i{width:16px;height:16px}
+.sdk-jdone.sdk-jcan{background:var(--fill);color:var(--text-2)}
+.sdk-jnav{position:sticky;top:8px;z-index:4;display:flex;gap:0;overflow-x:auto;scrollbar-width:none;margin-top:12px;background:rgba(255,255,255,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--bd);border-radius:14px;box-shadow:var(--shadow)}
+.sdk-jnav::-webkit-scrollbar{display:none}
+.sdk-jnav button{flex:1 0 auto;display:flex;gap:8px;align-items:center;text-align:left;border:0;border-right:1px solid var(--bd);background:none;padding:8px 12px;cursor:pointer;font:inherit;color:inherit;min-height:48px}
+.sdk-jnav button:last-child{border-right:0}.sdk-jnav button:hover{background:var(--blue-tint)}.sdk-jnav button:focus-visible{outline:2px solid var(--pri);outline-offset:-2px}
+.sdk-jnt b{display:block;font-size:13px;font-weight:600;white-space:nowrap}.sdk-jnt small{display:block;font-size:11.5px;color:var(--mut);white-space:nowrap}
+.sdk-jnav button.svdn .sv-no{background:var(--ok);color:var(--white)}.sdk-jnav button.svdn small{color:var(--green-text)}
+.sdk-tap{min-height:44px}.sdk-wide{width:100%;justify-content:center;margin-top:8px}
+.sdk-jbig{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.sdk-jbig .btn{flex:1 1 160px;justify-content:center}
+.sdk-jok{display:flex;gap:6px;align-items:center;color:var(--green-text);font-weight:500;margin:8px 0 0}.sdk-jok .i{width:15px;height:15px}
+.sdk-ck{display:flex;flex-direction:column;gap:0;padding-top:4px;padding-bottom:4px}
+.sdk-ckr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--bd)}.sdk-ckr:last-child{border-bottom:0}
+.sdk-ckt{font-size:14px;overflow-wrap:anywhere}.sdk-ckn{grid-column:1/-1;min-width:0}
+.sdk-seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:10px;overflow:hidden}
+.sdk-seg button{border:0;border-right:1px solid var(--line-strong);background:var(--white);color:var(--text-2);font:inherit;font-size:14px;font-weight:500;min-width:58px;min-height:44px;padding:0 10px;cursor:pointer}
+.sdk-seg button:last-child{border-right:0}.sdk-seg button:disabled{cursor:default;opacity:.7}
+.sdk-seg button.on.sdk-s-ok{background:var(--green-tint);color:var(--green-text)}.sdk-seg button.on.sdk-s-issue{background:var(--red-tint);color:var(--red-text)}.sdk-seg button.on.sdk-s-na{background:var(--fill);color:var(--text)}
+.sdk-seg button:focus-visible{outline:2px solid var(--pri);outline-offset:-2px}
+.sdk-rd input,.sdk-rd textarea{min-width:0}
+.sdk-drop{min-height:96px}
+.sdk-spl{list-style:none;margin:0 0 10px;padding:0}.sdk-spl li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd)}.sdk-spl li span{min-width:0;overflow-wrap:anywhere}
+.sdk-spa{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sdk-spa select{flex:1 1 220px;min-width:0}.sdk-spa input{width:90px;flex:0 0 90px}
+.sdk-sig label{margin-top:12px}
+.sdk-pad{position:relative}
+.sdk-pad canvas{display:block;width:100%;height:210px;border:1.5px dashed var(--line-strong);border-radius:12px;background:var(--white);touch-action:none;cursor:crosshair;-webkit-user-select:none;user-select:none}
+.sdk-padl{position:absolute;left:14px;top:178px;font-size:12px;color:var(--faint);pointer-events:none;border-top:1px solid var(--line-strong);padding-top:2px;width:calc(100% - 28px)}
+.sdk-padb{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+.sdk-sigimg{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin-bottom:8px}.sdk-sigimg img{max-width:100%;max-height:140px;border:1px solid var(--bd);border-radius:10px;background:var(--white)}
+.sdk-stars{display:flex;align-items:center;gap:4px;margin-bottom:8px}
+.sdk-stars button{width:48px;height:48px;border:0;background:none;padding:6px;cursor:pointer;color:var(--line-strong);border-radius:10px}
+.sdk-stars button svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.sdk-stars button.on{color:var(--orange)}.sdk-stars button.on svg{fill:currentColor}
+.sdk-stars button:focus-visible{outline:2px solid var(--pri)}.sdk-stars button:disabled{cursor:default}.sdk-stars #sdjrt{margin-left:6px;font-size:14px}
+.sdk-jbar{flex-wrap:wrap}
+.sdk-repb{display:flex;flex-direction:column;gap:8px}.sdk-repb .btn{justify-content:center}
+.sdk-jgh{display:flex;align-items:center;gap:8px;margin:18px 2px 8px;font-size:15px}
+.sdk-jcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.sdk-jcard{cursor:pointer;display:flex;flex-direction:column;gap:4px;margin:0;min-width:0}.sdk-jcard:hover{box-shadow:0 0 0 2px var(--blue-tint),var(--shadow)}.sdk-jcard:focus-visible{outline:2px solid var(--pri)}
+.sdk-jcard.sdk-late{box-shadow:inset 3px 0 0 var(--red),var(--shadow)}
+.sdk-jct{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:15px}.sdk-jct b{min-width:0;overflow-wrap:anywhere}
+.sdk-jcm{font-size:13px;overflow-wrap:anywhere}.sdk-jcm .i{width:13px;height:13px}
+.sdk-jca{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.sdk-open{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--pri)}.sdk-open .i{width:12px;height:12px}
 @media(max-width:820px){
   .sdk-grid{grid-template-columns:minmax(0,1fr)}
   .sdk-filters select{flex:1 1 calc(50% - 4px)}
@@ -1708,4 +1758,10 @@ table.stack td.lact .apcall,html.applite #ltb.stack td.lact .apcall{margin:0}
   .sdk-hrs{grid-template-columns:repeat(2,1fr)}
   .sdk-head h2{font-size:18px}
   .sdk-note{flex-direction:column;align-items:stretch}
+  .sdk-jhead h2{font-size:19px}
+  .sdk-jcards{grid-template-columns:minmax(0,1fr)}
+  .sdk-ckr{grid-template-columns:minmax(0,1fr)}
+  .sdk-seg{display:flex}.sdk-seg button{flex:1}
+  .sdk-jbar .btn{flex:1}
+  .sdk-spa .btn{flex:1}
 }

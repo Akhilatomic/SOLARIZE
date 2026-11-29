@@ -87,12 +87,13 @@ function svc_txt($v, $n) { return mb_substr(trim((string)$v), 0, $n); }
 function handle_service($a) {
   $in = body(); $uid = uid();
   /* writes only by POST (some action names, e.g. 'status', are on the router's GET list for other modules) */
-  if (!in_array($a, ['boot', 'list', 'get', 'cust_find'], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'job_get', 'jobs_list', 'img'], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  if (in_array($a, SVC_JOB_ACTIONS, true)) svc_job_handle($a, $in);
   switch ($a) {
     case 'boot': /* what every Service desk screen needs once */
       need('service'); $s = svc_settings();
       out(['settings' => ['categories' => $s['categories'], 'due_hours' => $s['due_hours'], 'checklist' => $s['checklist'], 'units_per_kwp_day' => (float)$s['units_per_kwp_day'], 'low_pct' => (int)$s['low_pct'], 'amc_remind_days' => (int)$s['amc_remind_days'], 'wa' => (object)$s['wa']],
-        'users' => svc_users(), 'categories' => $s['categories'], 'statuses' => SVC_STATUSES, 'done' => SVC_DONE, 'priorities' => SVC_PRIORITIES, 'sources' => SVC_SOURCES, 'moves' => SVC_MOVES,
+        'users' => svc_users(), 'categories' => $s['categories'], 'statuses' => SVC_STATUSES, 'done' => SVC_DONE, 'priorities' => SVC_PRIORITIES, 'sources' => SVC_SOURCES, 'moves' => SVC_MOVES, 'service_types' => svc_job_types(),
         'can_write' => can('service', true) ? 1 : 0, 'can_manage' => svc_manager() ? 1 : 0, 'fin' => can('finance') ? 1 : 0, 'now' => svc_now()]);
 
     case 'settings_save': /* service managers: only the parts sent change */
@@ -155,7 +156,7 @@ function handle_service($a) {
       $now = svc_now(); $t['overdue'] = !in_array($t['status'], SVC_DONE, true) && $t['due_by'] !== '' && $t['due_by'] < $now ? 1 : 0;
       $t['assigned_name'] = svc_uname($t['assigned_to']); $t['created_name'] = svc_uname($t['created_by']);
       foreach (['id', 'customer_id', 'project_id', 'assigned_to', 'created_by'] as $k) $t[$k] = $t[$k] === null ? null : (int)$t[$k];
-      $jobs = rows('SELECT s.id, s.date, s.type, s.status, s.technician, s.assigned_to, s.started_at, s.done_at, s.report_no, s.work_done, s.rating, u.name assigned_name' . (can('finance') ? ', s.charge' : '') . ' FROM services s LEFT JOIN users u ON u.id=s.assigned_to WHERE s.ticket_id=? ORDER BY s.date, s.id', [(int)$t['id']]);
+      $jobs = rows('SELECT s.id, s.date, s.type, s.status, s.technician, s.assigned_to, s.started_at, s.done_at, s.report_no, s.work_done, s.rating, s.notes, u.name assigned_name' . (can('finance') ? ', s.charge' : '') . ' FROM services s LEFT JOIN users u ON u.id=s.assigned_to WHERE s.ticket_id=? ORDER BY s.date, s.id', [(int)$t['id']]);
       out(['ticket' => $t, 'customer' => $c, 'plant' => svc_plant($t['customer_id']), 'project' => $pj, 'jobs' => $jobs,
         'log' => rows('SELECT id, kind, text, user_id, user, at FROM ticket_log WHERE ticket_id=? ORDER BY id DESC', [(int)$t['id']]),
         'moves' => SVC_MOVES[$t['status']] ?? [], 'users' => svc_users(), 'can_write' => can('service', true) ? 1 : 0, 'can_manage' => svc_manager() ? 1 : 0, 'now' => $now]);
@@ -230,11 +231,264 @@ function handle_service($a) {
       $t = svc_ticket($in['id'] ?? 0); $c = row('SELECT name FROM customers WHERE id=?', [(int)$t['customer_id']]);
       db()->exec('BEGIN IMMEDIATE');
       try { trash_put('Service ticket', $t['no'] . ' · ' . ($c['name'] ?? '') . ' · ' . $t['title'], [['tickets', 'id=?', [$t['id']]], ['ticket_log', 'ticket_id=?', [$t['id']]], ['services', 'ticket_id=?', [$t['id']]],
-          ['service_files', 'job_id IN (SELECT id FROM services WHERE ticket_id=?)', [$t['id']]]], [['customers', (int)$t['customer_id'], 'the customer']]);
-        q('DELETE FROM service_files WHERE job_id IN (SELECT id FROM services WHERE ticket_id=?)', [$t['id']]); q('DELETE FROM services WHERE ticket_id=?', [$t['id']]);
+          ['service_files', 'job_id IN (SELECT id FROM services WHERE ticket_id=?)', [$t['id']]], ['spare_moves', 'job_id IN (SELECT id FROM services WHERE ticket_id=?)', [$t['id']]],
+          ['gen_readings', 'job_id IN (SELECT id FROM services WHERE ticket_id=?)', [$t['id']]]], [['customers', (int)$t['customer_id'], 'the customer']]);
+        foreach (['service_files', 'spare_moves', 'gen_readings'] as $tb) q("DELETE FROM $tb WHERE job_id IN (SELECT id FROM services WHERE ticket_id=?)", [$t['id']]);
+        q('DELETE FROM services WHERE ticket_id=?', [$t['id']]);
         q('DELETE FROM ticket_log WHERE ticket_id=?', [$t['id']]); q('DELETE FROM notifs WHERE service_id=?', [$t['id']]); q('DELETE FROM tickets WHERE id=?', [$t['id']]);
         db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
       audit('svc_delete', 'tickets', $t['id'], $t['no']); out(['ok' => true]);
+  }
+  fail('Unknown action', 404);
+}
+
+/* ===================== Jobs (Task 2): the visit / job card on a ticket =====================
+   A job is a row of the old `services` table with ticket_id set (old AMC visit rows have only project_id and a free-text technician and
+   stay with api/pipeline.php). Job statuses: Scheduled → In progress → Done; Cancelled. A job's photos are service_files (slot before /
+   after / sign / other, in data/uploads like the site survey); spares used are spare_moves rows (kind 'Used', qty negative, job_id).
+   Finish needs: at least one checklist answer, the work done, and the customer's signature (a 'sign' photo) — or, when the customer
+   could not sign, a reason (no_sign_reason), kept on the job's notes as "Signature not taken: …" (same rule as SVC.jobMissing, app55.js).
+   Charge is money: read with finance (stripped otherwise), written with finance write only. */
+const SVC_JOB_ACTIONS = ['job_save', 'job_get', 'job_start', 'job_update', 'job_finish', 'job_reopen', 'job_delete', 'jobs_list', 'upload', 'img', 'file_del', 'spare_use', 'spare_unuse'];
+const SVC_JOB_ST = ['Scheduled', 'In progress', 'Done', 'Cancelled'];
+const SVC_SLOTS = ['before' => 'Before', 'after' => 'After', 'sign' => 'Customer signature', 'other' => 'Other'];
+const SVC_CHK_ST = ['OK', 'Issue', 'NA'];
+const SVC_READ_KEYS = ['gen_kwh' => 20, 'inverter_error' => 80, 'ir' => 40, 'earth' => 40, 'voltage' => 40, 'other' => 300];
+const SVC_JOB_FILES_MAX = 40;
+const SVC_NO_SIGN = 'Signature not taken: ';
+
+/* the job and its ticket; 404 when it is not a Service desk job or its customer is out of reach */
+function svc_job($id) { $j = row('SELECT * FROM services WHERE id=? AND ticket_id IS NOT NULL', [(int)$id]); if (!$j) fail('Job not found', 404);
+  $t = row('SELECT * FROM tickets WHERE id=?', [(int)$j['ticket_id']]); if (!$t || !svc_cust($t['customer_id'])) fail('Job not found', 404); return [$j, $t]; }
+function svc_json_arr($v) { $x = json_decode((string)$v, true); return is_array($x) ? $x : []; }
+function svc_job_out(array $j) {
+  $j['checklist'] = array_values(svc_json_arr($j['checklist'] ?? '')); $j['readings'] = (object)svc_json_arr($j['readings'] ?? '');
+  foreach (['id', 'project_id', 'ticket_id', 'customer_id', 'assigned_to', 'rating'] as $k) if (array_key_exists($k, $j)) $j[$k] = $j[$k] === null ? null : (int)$j[$k];
+  if (can('finance')) $j['charge'] = (float)($j['charge'] ?? 0); else unset($j['charge'], $j['cost']);
+  $j['no_sign_reason'] = svc_no_sign((string)($j['notes'] ?? ''));
+  return $j; }
+/* the reason kept on the notes when the customer did not sign ('' when none) */
+function svc_no_sign($notes) { foreach (preg_split('/\R/', (string)$notes) as $l) if (str_starts_with($l, SVC_NO_SIGN)) return trim(substr($l, strlen(SVC_NO_SIGN))); return ''; }
+function svc_set_no_sign($notes, $reason) { $ls = array_values(array_filter(preg_split('/\R/', (string)$notes), fn($l) => !str_starts_with($l, SVC_NO_SIGN) && trim($l) !== ''));
+  if ($reason !== '') $ls[] = SVC_NO_SIGN . $reason; return implode("\n", $ls); }
+/* what still stops a job from being finished (same as SVC.jobMissing in app55.js) */
+function svc_job_missing(array $chk, $work, $hasSign, $noSign) { $m = [];
+  if (!array_filter($chk, fn($c) => in_array($c['state'] ?? '', SVC_CHK_ST, true))) $m[] = 'Checklist';
+  if (trim((string)$work) === '') $m[] = 'Work done';
+  if (!$hasSign && mb_strlen(trim((string)$noSign)) < 3) $m[] = 'Customer signature';
+  return $m; }
+function svc_job_lock(array $j) { if ($j['status'] === 'Done') fail('This job is finished. Reopen it first'); if ($j['status'] === 'Cancelled') fail('This job is cancelled'); }
+/* move the ticket along with its jobs, only when the move is allowed (and someone handles it, for the moves that need it) */
+function svc_ticket_follow(array $t, $to, $why) {
+  if (!svc_can_move($t['status'], $to)) return false;
+  if (in_array($to, ['Assigned', 'Visit scheduled', 'In progress'], true) && !$t['assigned_to']) return false;
+  $set = ['status=?', 'updated=CURRENT_TIMESTAMP']; if ($to === 'Resolved') $set[] = 'resolved_at=CURRENT_TIMESTAMP';
+  q('UPDATE tickets SET ' . implode(', ', $set) . ' WHERE id=?', [$to, (int)$t['id']]);
+  svc_log($t['id'], 'status', $t['status'] . ' → ' . $to . ' · ' . $why); return true; }
+function svc_job_notif(array $j, array $t, $to) { $c = row('SELECT name FROM customers WHERE id=?', [(int)$t['customer_id']]);
+  notif_from_me($to, 'svc_assign', 'Service visit for you: ' . $t['no'] . ' · ' . ($c['name'] ?? '') . ' · ' . $j['type'] . ($j['date'] ? ' · ' . date('j M', strtotime($j['date'])) : ''),
+    ['service_id' => (int)$t['id'], 'customer_id' => (int)$t['customer_id']]); }
+/* JOB-0001 …: kv counter, never below the highest in use. Inside BEGIN IMMEDIATE. */
+function svc_job_no() { $k = kv_get('svc_job_seq', ['n' => 0]);
+  $hi = (int)(row("SELECT MAX(CAST(SUBSTR(report_no, 5) AS INTEGER)) m FROM services WHERE report_no LIKE 'JOB-%'")['m'] ?? 0);
+  $n = max((int)($k['n'] ?? 0), $hi) + 1; kv_set('svc_job_seq', ['n' => $n]); return sprintf('JOB-%04d', $n); }
+function svc_stock($sid) { return round((float)(row('SELECT COALESCE(SUM(qty),0) s FROM spare_moves WHERE spare_id=?', [(int)$sid])['s'] ?? 0), 3); }
+function svc_job_types() { return defined('SERVICE_TYPES') ? SERVICE_TYPES : ['AMC visit', 'Repair / complaint']; }
+function svc_label(array $j, array $t) { return $t['no'] . ' · ' . $j['type'] . ($j['date'] ? ' · ' . $j['date'] : ''); }
+function svc_dm($d) { return $d ? date('j M', strtotime($d)) : ''; }
+/* the fields job_update (and job_finish) may change; charge only with finance write */
+function svc_job_fields(array $in, array $j) { $f = [];
+  if (isset($in['checklist']) && is_array($in['checklist'])) { $c = [];
+    foreach (array_slice($in['checklist'], 0, 60) as $x) { if (!is_array($x)) continue; $it = svc_txt($x['item'] ?? '', 120); if ($it === '') continue;
+      $c[] = ['item' => $it, 'state' => in_array($x['state'] ?? '', SVC_CHK_ST, true) ? $x['state'] : '', 'note' => svc_txt($x['note'] ?? '', 300)]; }
+    $f['checklist'] = json_encode($c, JSON_UNESCAPED_UNICODE); }
+  if (isset($in['readings']) && is_array($in['readings'])) { $r = [];
+    foreach (SVC_READ_KEYS as $k => $n) { $v = svc_txt($in['readings'][$k] ?? '', $n); if ($v === '') continue;
+      if ($k === 'gen_kwh') { $v = str_replace(',', '', $v); if (!is_numeric($v) || (float)$v < 0) fail('The generation meter reading must be a number of kWh'); $v = (string)(0 + $v); }
+      $r[$k] = $v; }
+    $f['readings'] = json_encode((object)$r, JSON_UNESCAPED_UNICODE); }
+  if (array_key_exists('work_done', $in)) $f['work_done'] = svc_txt($in['work_done'], 4000);
+  if (array_key_exists('sign_name', $in)) $f['sign_name'] = svc_txt($in['sign_name'], 80);
+  if (array_key_exists('feedback', $in)) $f['feedback'] = svc_txt($in['feedback'], 2000);
+  if (array_key_exists('rating', $in)) { $r = (int)$in['rating']; if ($r < 0 || $r > 5) fail('Rating is 1 to 5 stars'); $f['rating'] = $r ?: null; }
+  if (array_key_exists('notes', $in)) $f['notes'] = svc_set_no_sign(svc_txt($in['notes'], 2000), svc_no_sign((string)$j['notes']));
+  if (array_key_exists('no_sign_reason', $in)) $f['notes'] = svc_set_no_sign($f['notes'] ?? (string)$j['notes'], svc_txt($in['no_sign_reason'], 200));
+  if (array_key_exists('charge', $in) && (string)$in['charge'] !== '' && round((float)$in['charge'], 2) !== round((float)$j['charge'], 2)) {
+    if (!can('finance', true)) fail('Only someone with finance access can set the charge', 403);
+    $f['charge'] = max(0, round((float)$in['charge'], 2)); }
+  return $f; }
+function svc_job_set($id, array $f) { if ($f) q('UPDATE services SET ' . implode(', ', array_map(fn($k) => "$k=?", array_keys($f))) . ' WHERE id=?', [...array_values($f), (int)$id]); }
+function svc_changed(array $f, array $old) { return array_filter($f, fn($v, $k) => (string)$v !== (string)($old[$k] ?? ''), ARRAY_FILTER_USE_BOTH); }
+
+function svc_job_handle($a, array $in) {
+  $uid = uid(); $dir = up_dir();
+  switch ($a) {
+    case 'job_save': /* POST create {ticket_id*, type, date, assigned_to, notes} or edit {id, type?, date?, assigned_to?, notes?, status? (Scheduled | Cancelled)} */
+      need('service', true); $id = (int)($in['id'] ?? 0);
+      if ($id) { [$j, $t] = svc_job($id); } else { $j = null; $t = svc_ticket($in['ticket_id'] ?? 0); if (!svc_cust($t['customer_id'])) fail('Service ticket not found', 404);
+        if (in_array($t['status'], ['Closed', 'Cancelled'], true)) fail('This ticket is ' . strtolower($t['status']) . '. Reopen it to add a visit'); }
+      $f = [];
+      if (!$j || isset($in['type'])) $f['type'] = in_array($in['type'] ?? '', svc_job_types(), true) ? $in['type'] : ($j['type'] ?? 'Repair / complaint');
+      if (!$j || array_key_exists('date', $in)) $f['date'] = svc_date($in['date'] ?? '');
+      if (!$j || array_key_exists('assigned_to', $in)) { $to = (int)($in['assigned_to'] ?? 0); if ($to && !svc_user_ok($to)) fail('Choose who does this visit'); $f['assigned_to'] = $to ?: null; $f['technician'] = svc_uname($to); }
+      if (!$j || array_key_exists('notes', $in)) $f['notes'] = svc_set_no_sign(svc_txt($in['notes'] ?? '', 2000), $j ? svc_no_sign((string)$j['notes']) : '');
+      if ($j && isset($in['status']) && $in['status'] !== $j['status']) { $s = (string)$in['status'];
+        if (!in_array($s, ['Scheduled', 'Cancelled'], true)) fail('Use Start job and Finish job for the other steps');
+        if ($j['status'] === 'Done') fail('This job is finished. Reopen it first');
+        $f['status'] = $s; }
+      if (!$j) {
+        $f += ['ticket_id' => (int)$t['id'], 'customer_id' => (int)$t['customer_id'], 'project_id' => $t['project_id'] ? (int)$t['project_id'] : null, 'status' => 'Scheduled', 'user' => $_SESSION['name'] ?? ''];
+        q('INSERT INTO services(' . implode(',', array_keys($f)) . ') VALUES(' . implode(',', array_fill(0, count($f), '?')) . ')', array_values($f));
+        $id = (int)db()->lastInsertId(); [$j2] = svc_job($id);
+        svc_log($t['id'], 'job', 'Visit added · ' . $j2['type'] . ($j2['date'] ? ' · ' . svc_dm($j2['date']) : '') . ($j2['technician'] ? ' · ' . $j2['technician'] : ''));
+        /* the ticket follows: nobody handles it yet → the visit's technician; a visit date → Visit scheduled (and the ticket's visit date when it had none) */
+        if (!$t['assigned_to'] && $j2['assigned_to']) { q('UPDATE tickets SET assigned_to=?, updated=CURRENT_TIMESTAMP WHERE id=?', [(int)$j2['assigned_to'], (int)$t['id']]); svc_log($t['id'], 'assign', 'Given to ' . $j2['technician']); $t = svc_ticket($t['id']); }
+        if ($j2['date'] !== '') { svc_ticket_follow($t, 'Visit scheduled', 'visit on ' . svc_dm($j2['date'])); if ((string)$t['visit_date'] === '') q('UPDATE tickets SET visit_date=? WHERE id=?', [$j2['date'], (int)$t['id']]); }
+        if ($j2['assigned_to']) svc_job_notif($j2, $t, (int)$j2['assigned_to']);
+        audit('svc_job_add', 'services', $id, svc_label($j2, $t));
+        out(['id' => $id, 'status' => 'Scheduled', 'ticket_status' => svc_ticket($t['id'])['status']]);
+      }
+      $ch = svc_changed($f, $j); svc_job_set($id, $ch); [$j2] = svc_job($id);
+      if (isset($ch['assigned_to']) && $j2['assigned_to']) svc_job_notif($j2, $t, (int)$j2['assigned_to']);
+      $what = array_values(array_diff(array_keys($ch), ['technician']));
+      if ($what) { svc_log($t['id'], 'job', 'Visit ' . (($ch['status'] ?? '') === 'Cancelled' ? 'cancelled' : 'changed') . ' · ' . $j2['type'] . ($j2['date'] ? ' · ' . svc_dm($j2['date']) : '') . ($j2['technician'] ? ' · ' . $j2['technician'] : ''));
+        audit('svc_job_edit', 'services', $id, svc_label($j2, $t) . ' · ' . implode(', ', $what)); }
+      out(['id' => $id, 'status' => $j2['status'], 'changed' => $what]);
+
+    case 'job_get': /* GET id: everything the job card needs */
+      need('service'); [$j, $t] = svc_job($_GET['id'] ?? 0);
+      $c = row('SELECT id, name, phone, alt_phone, district, address, landmark, pincode, lat, lng, consumer_no FROM customers WHERE id=?', [(int)$t['customer_id']]);
+      $pj = $t['project_id'] ? row('SELECT id, title, kw, stage FROM projects WHERE id=?', [(int)$t['project_id']]) : row('SELECT id, title, kw, stage FROM projects WHERE customer_id=? ORDER BY id DESC LIMIT 1', [(int)$t['customer_id']]);
+      $files = rows('SELECT id, slot, name, size, user, created FROM service_files WHERE job_id=? ORDER BY id', [(int)$j['id']]);
+      $used = rows("SELECT m.id, m.spare_id, -m.qty qty, m.note, m.user, m.created, s.name, s.unit FROM spare_moves m LEFT JOIN spares s ON s.id=m.spare_id WHERE m.job_id=? AND m.kind='Used' ORDER BY m.id", [(int)$j['id']]);
+      $spares = rows('SELECT s.id, s.name, s.unit, ROUND(COALESCE((SELECT SUM(m.qty) FROM spare_moves m WHERE m.spare_id=s.id),0),3) stock FROM spares s WHERE COALESCE(s.hidden,0)=0 ORDER BY s.name');
+      foreach ($files as &$x) { $x['id'] = (int)$x['id']; $x['size'] = (int)$x['size']; } unset($x);
+      foreach ($used as &$x) { $x['id'] = (int)$x['id']; $x['spare_id'] = (int)$x['spare_id']; $x['qty'] = (float)$x['qty']; } unset($x);
+      foreach ($spares as &$x) { $x['id'] = (int)$x['id']; $x['stock'] = (float)$x['stock']; } unset($x);
+      $co = function_exists('acc_company') ? acc_company() : [];
+      out(['job' => svc_job_out($j) + ['assigned_name' => svc_uname($j['assigned_to'])],
+        'ticket' => ['id' => (int)$t['id'], 'no' => $t['no'], 'title' => $t['title'], 'category' => $t['category'], 'status' => $t['status'], 'priority' => $t['priority'], 'warranty' => $t['warranty'], 'details' => $t['details']],
+        'customer' => $c, 'plant' => svc_plant($t['customer_id']), 'project' => $pj, 'files' => $files, 'spares_used' => $used, 'spares' => $spares,
+        'checklist' => svc_settings()['checklist'], 'slots' => SVC_SLOTS, 'types' => svc_job_types(), 'users' => svc_users(), 'max_files' => SVC_JOB_FILES_MAX,
+        'company' => ['name' => (string)($co['name'] ?? ''), 'address' => (string)($co['address'] ?? ''), 'phone' => (string)($co['phone'] ?? ''), 'email' => (string)($co['email'] ?? ''), 'gstin' => (string)($co['gstin'] ?? '')],
+        'can_write' => can('service', true) ? 1 : 0, 'can_manage' => svc_manager() ? 1 : 0, 'fin' => can('finance') ? 1 : 0, 'fin_write' => can('finance', true) ? 1 : 0, 'today' => date('Y-m-d')]);
+
+    case 'jobs_list': /* GET assigned_to = me (default) | an id | all (another person / all: managers); status = '' | open | Scheduled | In progress | Done | Cancelled;
+                         from / to = visit dates. With no status: every open job (any date) and the done / cancelled ones from `from` (default 30 days back) to `to`. */
+      need('service'); $w = ['s.ticket_id IS NOT NULL']; $p = [];
+      $to = (string)($_GET['assigned_to'] ?? 'me');
+      if ($to === 'me' || $to === '') $w[] = 's.assigned_to=' . (int)$uid; elseif ((int)$to) $w[] = 's.assigned_to=' . (int)$to; elseif ($to !== 'all') fail('Unknown technician');
+      if ($to !== 'me' && $to !== '' && (int)$to !== (int)$uid && !svc_manager()) fail('Only a manager can see the jobs of someone else', 403);
+      $from = svc_date($_GET['from'] ?? ''); $till = svc_date($_GET['to'] ?? ''); $st = (string)($_GET['status'] ?? '');
+      $open = "s.status IN ('Scheduled','In progress')";
+      if ($st === 'open') $w[] = $open; elseif (in_array($st, SVC_JOB_ST, true)) { $w[] = 's.status=?'; $p[] = $st; } elseif ($st !== '') fail('Unknown status');
+      if ($st === '') { $from = $from ?: date('Y-m-d', strtotime('-30 days')); $dd = "COALESCE(NULLIF(s.date,''), substr(s.done_at,1,10), '')";
+        $w[] = "($open OR ($dd >= " . db()->quote($from) . ($till ? " AND $dd <= " . db()->quote($till) : '') . '))'; }
+      else { if ($from) { $w[] = 's.date >= ?'; $p[] = $from; } if ($till) { $w[] = 's.date <= ?'; $p[] = $till; } }
+      $w[] = cust_scope('c');
+      $lim = max(1, min(500, (int)($_GET['limit'] ?? 300)));
+      $rs = rows('SELECT s.id, s.ticket_id, s.customer_id, s.date, s.type, s.status, s.assigned_to, s.technician, s.started_at, s.done_at, s.report_no, s.notes, s.rating' . (can('finance') ? ', s.charge' : '') . ',
+          t.no ticket_no, t.title ticket_title, t.category, t.priority, t.status ticket_status, c.name customer_name, c.phone, c.district, c.address, c.lat, c.lng, u.name assigned_name
+        FROM services s JOIN tickets t ON t.id=s.ticket_id LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN users u ON u.id=s.assigned_to
+        WHERE ' . implode(' AND ', $w) . " ORDER BY CASE WHEN s.date='' THEN 1 ELSE 0 END, s.date, s.id LIMIT $lim", $p);
+      foreach ($rs as &$r) foreach (['id', 'ticket_id', 'customer_id', 'assigned_to', 'rating'] as $k) $r[$k] = $r[$k] === null ? null : (int)$r[$k]; unset($r);
+      out(['rows' => $rs, 'today' => date('Y-m-d'), 'users' => svc_manager() ? svc_users() : [], 'can_manage' => svc_manager() ? 1 : 0]);
+
+    case 'job_start': /* POST id: the technician is on site */
+      need('service', true); [$j, $t] = svc_job($in['id'] ?? 0); svc_job_lock($j);
+      q("UPDATE services SET status='In progress', started_at=COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id=?", [(int)$j['id']]);
+      if ($j['status'] !== 'In progress') svc_log($t['id'], 'job', 'Visit started · ' . $j['type'] . ' · ' . ($_SESSION['name'] ?? ''));
+      if (!$t['assigned_to']) { q('UPDATE tickets SET assigned_to=? WHERE id=?', [(int)($j['assigned_to'] ?: $uid), (int)$t['id']]); $t = svc_ticket($t['id']); }
+      svc_ticket_follow($t, 'In progress', 'visit started');
+      audit('svc_job_start', 'services', (int)$j['id'], svc_label($j, $t));
+      out(['ok' => true, 'status' => 'In progress', 'started_at' => row('SELECT started_at FROM services WHERE id=?', [(int)$j['id']])['started_at'], 'ticket_status' => svc_ticket($t['id'])['status']]);
+
+    case 'job_update': /* POST {id, checklist?, readings?, work_done?, charge?, rating?, feedback?, sign_name?, notes?, no_sign_reason?}: a partial save.
+                          A finished job only takes the rating and the feedback (the customer may rate later). */
+      need('service', true); [$j, $t] = svc_job($in['id'] ?? 0);
+      if ($j['status'] === 'Done') $in = array_intersect_key($in, array_flip(['id', 'rating', 'feedback'])); else svc_job_lock($j);
+      $ch = svc_changed(svc_job_fields($in, $j), $j); svc_job_set($j['id'], $ch);
+      if ($ch) audit('svc_job_update', 'services', (int)$j['id'], svc_label($j, $t) . ' · ' . implode(', ', array_keys($ch)));
+      out(['ok' => true, 'changed' => array_keys($ch)]);
+
+    case 'job_finish': /* POST {id, …the job_update fields}: saves them, checks what is required, numbers the report, writes the meter reading, resolves the ticket */
+      need('service', true); [$j, $t] = svc_job($in['id'] ?? 0); svc_job_lock($j);
+      svc_job_set($j['id'], svc_changed(svc_job_fields($in, $j), $j)); [$j] = svc_job($j['id']);
+      $hasSign = (bool)row("SELECT 1 FROM service_files WHERE job_id=? AND slot='sign'", [(int)$j['id']]);
+      $miss = svc_job_missing(svc_json_arr($j['checklist']), $j['work_done'], $hasSign, svc_no_sign($j['notes']));
+      if ($miss) fail('Still needed before finishing: ' . implode(', ', $miss));
+      $rd = svc_json_arr($j['readings']); $kwh = isset($rd['gen_kwh']) && is_numeric($rd['gen_kwh']) ? (float)$rd['gen_kwh'] : null;
+      db()->exec('BEGIN IMMEDIATE');
+      try { $no = (string)$j['report_no'] !== '' ? $j['report_no'] : svc_job_no();
+        q("UPDATE services SET status='Done', report_no=?, done_at=CURRENT_TIMESTAMP, started_at=COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id=?", [$no, (int)$j['id']]);
+        q('DELETE FROM gen_readings WHERE job_id=?', [(int)$j['id']]); /* finished again after a reopen: one reading per job */
+        if ($kwh !== null) q("INSERT INTO gen_readings(customer_id,date,kwh,source,job_id,user) VALUES(?,?,?,'Job',?,?)", [(int)$t['customer_id'], date('Y-m-d'), $kwh, (int)$j['id'], $_SESSION['name'] ?? '']);
+        db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
+      svc_log($t['id'], 'job_done', 'Visit done · ' . $no . ' · ' . $j['type'] . ($j['work_done'] !== '' ? ' · ' . mb_substr($j['work_done'], 0, 200) : '') . ($hasSign ? '' : ' · ' . SVC_NO_SIGN . svc_no_sign($j['notes'])));
+      $others = (int)row("SELECT COUNT(*) n FROM services WHERE ticket_id=? AND id<>? AND status IN ('Scheduled','In progress')", [(int)$t['id'], (int)$j['id']])['n'];
+      if (!$others) svc_ticket_follow(svc_ticket($t['id']), 'Resolved', 'visit ' . $no . ' done');
+      audit('svc_job_done', 'services', (int)$j['id'], svc_label($j, $t) . ' · ' . $no);
+      out(['ok' => true, 'report_no' => $no, 'status' => 'Done', 'ticket_status' => svc_ticket($t['id'])['status'], 'gen_reading' => $kwh !== null ? 1 : 0]);
+
+    case 'job_reopen': /* POST id, managers: a finished or cancelled job back to work (keeps its report number; finishing again replaces the meter reading) */
+      need('service', true); if (!svc_manager()) fail('Only the admin or an assistant manager can reopen a job', 403);
+      [$j, $t] = svc_job($in['id'] ?? 0); if ($j['status'] !== 'Done' && $j['status'] !== 'Cancelled') fail('This job is not finished');
+      $st = $j['started_at'] ? 'In progress' : 'Scheduled';
+      q('UPDATE services SET status=?, done_at=NULL WHERE id=?', [$st, (int)$j['id']]);
+      svc_log($t['id'], 'job', 'Visit reopened · ' . $j['type'] . ($j['report_no'] ? ' · ' . $j['report_no'] : '')); audit('svc_job_reopen', 'services', (int)$j['id'], svc_label($j, $t));
+      out(['ok' => true, 'status' => $st]);
+
+    case 'job_delete': /* POST id, managers: to the Recycle bin with its photos, spares used and meter reading */
+      need('service', true); if (!svc_manager()) fail('Only the admin or an assistant manager can delete a job', 403);
+      [$j, $t] = svc_job($in['id'] ?? 0); $c = row('SELECT name FROM customers WHERE id=?', [(int)$t['customer_id']]); $jid = (int)$j['id'];
+      db()->exec('BEGIN IMMEDIATE');
+      try { trash_put('Service job', svc_label($j, $t) . ' · ' . ($c['name'] ?? ''), [['services', 'id=?', [$jid]], ['service_files', 'job_id=?', [$jid]], ['spare_moves', 'job_id=?', [$jid]], ['gen_readings', 'job_id=?', [$jid]]],
+          [['tickets', (int)$t['id'], 'the service ticket']]);
+        foreach (['service_files', 'spare_moves', 'gen_readings'] as $tb) q("DELETE FROM $tb WHERE job_id=?", [$jid]);
+        q('DELETE FROM services WHERE id=?', [$jid]); db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
+      svc_log($t['id'], 'job', 'Visit deleted · ' . $j['type'] . ($j['date'] ? ' · ' . svc_dm($j['date']) : '')); audit('svc_job_delete', 'services', $jid, svc_label($j, $t));
+      out(['ok' => true]);
+
+    case 'upload': /* POST multipart {job_id, slot: before | after | sign | other, file}: a photo; a new signature replaces the old one (old one to the Recycle bin) */
+      need('service', true); [$j, $t] = svc_job($_POST['job_id'] ?? 0); svc_job_lock($j);
+      $slot = (string)($_POST['slot'] ?? ''); if (!isset(SVC_SLOTS[$slot])) fail('Choose where this photo belongs');
+      $fl = $_FILES['file'] ?? null; $ext = sec_upload($fl, ['image'], 12);
+      $olds = $slot === 'sign' ? rows("SELECT * FROM service_files WHERE job_id=? AND slot='sign'", [(int)$j['id']]) : [];
+      if ((int)row('SELECT COUNT(*) c FROM service_files WHERE job_id=?', [(int)$j['id']])['c'] - count($olds) >= SVC_JOB_FILES_MAX) fail('This job already has ' . SVC_JOB_FILES_MAX . ' photos. Delete some first');
+      $name = bin2hex(random_bytes(12)) . '.' . $ext;
+      if (!move_uploaded_file($fl['tmp_name'], "$dir/$name")) fail('Could not save the file', 500);
+      foreach ($olds as $o) { trash_put('Service job photo', 'Old customer signature · ' . svc_label($j, $t), [['service_files', 'id=?', [(int)$o['id']]]], [['services', (int)$j['id'], 'the service job']]); q('DELETE FROM service_files WHERE id=?', [(int)$o['id']]); }
+      q('INSERT INTO service_files(job_id,slot,name,path,size,user) VALUES(?,?,?,?,?,?)', [(int)$j['id'], $slot, mb_substr(basename((string)$fl['name']), 0, 120), $name, (int)$fl['size'], $_SESSION['name'] ?? '']);
+      $fid = (int)db()->lastInsertId();
+      if ($slot === 'sign') svc_log($t['id'], 'job', 'Customer signed · ' . $j['type']);
+      audit('svc_upload', 'services', (int)$j['id'], SVC_SLOTS[$slot] . ' · ' . $fl['name']); out(['id' => $fid, 'slot' => $slot]);
+
+    case 'img': /* GET id (&dl=1): a job photo, for whoever can open the job */
+      need('service'); $f = row('SELECT * FROM service_files WHERE id=?', [(int)($_GET['id'] ?? 0)]); if (!$f) fail('Not found', 404); svc_job($f['job_id']);
+      serve_file("$dir/" . basename($f['path']), $f['name'], ['mime' => file_mime($f['path']), 'download' => !empty($_GET['dl']), 'cache' => 'private, max-age=86400']);
+
+    case 'file_del': /* POST id: a photo to the Recycle bin */
+      need('service', true); $f = row('SELECT * FROM service_files WHERE id=?', [(int)($in['id'] ?? 0)]); if (!$f) fail('Not found', 404);
+      [$j, $t] = svc_job($f['job_id']); svc_job_lock($j);
+      trash_put('Service job photo', (SVC_SLOTS[$f['slot']] ?? 'Photo') . ' · ' . $f['name'] . ' · ' . svc_label($j, $t), [['service_files', 'id=?', [(int)$f['id']]]], [['services', (int)$j['id'], 'the service job']]);
+      q('DELETE FROM service_files WHERE id=?', [(int)$f['id']]); audit('svc_file_del', 'services', (int)$j['id'], $f['name']); out(['ok' => true]);
+
+    case 'spare_use': /* POST {job_id, spare_id, qty > 0, note?}: a Used move (qty negative). Going below 0 is allowed (stock may not be entered yet) and reported back. */
+      need('service', true); [$j, $t] = svc_job($in['job_id'] ?? 0); svc_job_lock($j);
+      $sp = row('SELECT * FROM spares WHERE id=? AND COALESCE(hidden,0)=0', [(int)($in['spare_id'] ?? 0)]); if (!$sp) fail('Choose the spare part');
+      $qty = round((float)($in['qty'] ?? 0), 3); if ($qty <= 0 || $qty > 100000) fail('Say how many were used');
+      q("INSERT INTO spare_moves(spare_id,qty,kind,job_id,note,user) VALUES(?,?,'Used',?,?,?)", [(int)$sp['id'], -$qty, (int)$j['id'], svc_txt($in['note'] ?? '', 200), $_SESSION['name'] ?? '']);
+      $mid = (int)db()->lastInsertId(); $stock = svc_stock($sp['id']);
+      svc_log($t['id'], 'job', 'Spare used · ' . $sp['name'] . ' × ' . (0 + $qty) . ' ' . $sp['unit']); audit('svc_spare_use', 'spares', (int)$sp['id'], svc_label($j, $t) . ' · ' . (0 + $qty));
+      out(['id' => $mid, 'stock' => $stock, 'short' => $stock < 0 ? 1 : 0]);
+
+    case 'spare_unuse': /* POST {id (the move), job_id}: take a Used line off the job (to the Recycle bin) */
+      need('service', true); [$j, $t] = svc_job($in['job_id'] ?? 0); svc_job_lock($j);
+      $m = row("SELECT m.*, s.name FROM spare_moves m LEFT JOIN spares s ON s.id=m.spare_id WHERE m.id=? AND m.job_id=? AND m.kind='Used'", [(int)($in['id'] ?? 0), (int)$j['id']]); if (!$m) fail('Not found', 404);
+      trash_put('Spare used', ($m['name'] ?? 'Spare') . ' × ' . (0 + -$m['qty']) . ' · ' . svc_label($j, $t), [['spare_moves', 'id=?', [(int)$m['id']]]], [['services', (int)$j['id'], 'the service job']]);
+      q('DELETE FROM spare_moves WHERE id=?', [(int)$m['id']]);
+      svc_log($t['id'], 'job', 'Spare taken off · ' . ($m['name'] ?? '') . ' × ' . (0 + -$m['qty'])); audit('svc_spare_unuse', 'spares', (int)$m['spare_id'], svc_label($j, $t));
+      out(['ok' => true, 'stock' => svc_stock($m['spare_id'])]);
   }
   fail('Unknown action', 404);
 }

@@ -106,3 +106,27 @@ test('ymd and addMonths', () => {
   assert.strictEqual(SVC.ymd('2026-1-5'), '2026-01-05'); assert.strictEqual(SVC.ymd('05.01.2026'), '2026-01-05'); assert.strictEqual(SVC.ymd('2026-02-30'), '');
   assert.strictEqual(SVC.addMonths('2024-01-31', 1), '2024-02-29'); assert.strictEqual(SVC.addMonths('2026-11-15', 14), '2028-01-15'); assert.strictEqual(SVC.addMonths('x', 1), '');
 });
+
+test('jobMissing: checklist answer, work done and a signature (or a reason) are needed', () => {
+  assert.deepStrictEqual(SVC.jobMissing({}), ['Checklist', 'Work done', 'Customer signature']);
+  assert.deepStrictEqual(SVC.jobMissing({ checklist: [{ item: 'a', state: '' }], work_done: '  ' }), ['Checklist', 'Work done', 'Customer signature']);
+  assert.deepStrictEqual(SVC.jobMissing({ checklist: [{ item: 'a', state: 'Issue' }], work_done: 'Cleaned', has_sign: true }), []);
+  assert.deepStrictEqual(SVC.jobMissing({ checklist: [{ item: 'a', state: 'NA' }], work_done: 'x', no_sign_reason: 'ab' }), ['Customer signature'], 'a reason of 2 letters is not enough');
+  assert.deepStrictEqual(SVC.jobMissing({ checklist: [{ item: 'a', state: 'OK' }], work_done: 'x', no_sign_reason: 'Customer away' }), []);
+  assert.deepStrictEqual(SVC.jobMissing({ checklist: [{ item: 'a', state: 'Bogus' }], work_done: 'x', has_sign: 1 }), ['Checklist']);
+});
+test('jobChecklist: settings items with saved answers; old answers kept at the end', () => {
+  const r = SVC.jobChecklist(['A', 'B'], [{ item: 'B', state: 'OK', note: 'fine' }, { item: 'Z', state: 'Issue', note: 'old' }, { item: 'A', state: 'Nope' }]);
+  assert.deepStrictEqual(r, [{ item: 'A', state: '', note: '' }, { item: 'B', state: 'OK', note: 'fine' }, { item: 'Z', state: 'Issue', note: 'old' }]);
+  assert.deepStrictEqual(SVC.jobChecklist(['A'], null), [{ item: 'A', state: '', note: '' }]);
+});
+test('jobGroup: today / overdue / upcoming / done', () => {
+  const t = '2026-11-29';
+  assert.strictEqual(SVC.jobGroup({ status: 'Scheduled', date: t }, t), 'today');
+  assert.strictEqual(SVC.jobGroup({ status: 'Scheduled', date: '2026-11-20' }, t), 'overdue');
+  assert.strictEqual(SVC.jobGroup({ status: 'Scheduled', date: '2026-12-02' }, t), 'upcoming');
+  assert.strictEqual(SVC.jobGroup({ status: 'Scheduled', date: '' }, t), 'upcoming');
+  assert.strictEqual(SVC.jobGroup({ status: 'In progress', date: '2026-11-01' }, t), 'today', 'a started job is today’s work');
+  assert.strictEqual(SVC.jobGroup({ status: 'Done', date: t }, t), 'done');
+  assert.strictEqual(SVC.jobGroup({ status: 'Cancelled', date: t }, t), 'done');
+});

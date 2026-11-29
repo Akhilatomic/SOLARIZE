@@ -1,0 +1,310 @@
+// Service desk — jobs: the Jobs part of a ticket page, the Add / edit visit window, the phone-first job card, the signature pad,
+// the service report PDF and the My jobs tab. api/service.php (job_*, jobs_list, upload, img, file_del, spare_use, spare_unuse);
+// pure rules SVC.jobMissing / jobChecklist / jobGroup (app55.js).
+//
+// The job card is its own page at #/service/<ticketId>/job/<jobId>. route() reads location.hash.split('/') and calls
+// pgTicket(<ticketId>); pgTicket is wrapped below so that a hash with /job/<id> draws the job card instead of the ticket.
+// The card copies the site survey layout (app42.js): numbered sections with a progress strip, photo slots, "Not saved yet",
+// typed values saved before every redraw (upload, delete, spares, start).
+// Finish job → job_finish on the server (it checks the required items again), then the report PDF is built here
+// (DOC_CSS classes, acPdfFromHtml) and kept on the customer's Documents with docKeep(cid, 'service:<jobId>', …) (GEN_KEEP['service']).
+const SDK_JST = { Scheduled: 'b', 'In progress': 'y', Done: 'g', Cancelled: '' };
+const sdkJobImg = (id, dl) => new URL(`api.php?m=service&a=img&id=${+id}${dl ? '&dl=1' : ''}`, location.href).href;
+const sdkJobHref = (tid, jid) => `#/service/${+tid}/job/${+jid}`;
+const SDK_READ = [['gen_kwh', 'Generation meter (kWh)', 'Cumulative reading on the meter'], ['inverter_error', 'Inverter error code', 'e.g. E-21, or none'], ['ir', 'Insulation resistance (IR)', 'e.g. 20 MΩ'],
+  ['earth', 'Earth resistance', 'e.g. 1.8 Ω'], ['voltage', 'Grid voltage', 'e.g. 238 V'], ['other', 'Other readings', 'String voltages, currents, anything else']];
+const SDK_STEPS = ['Arrival', 'Checklist', 'Readings', 'Photos', 'Spares used', 'Work done', 'Signature', 'Rating'];
+const SDK_STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.55 5.2 5.75.84-4.15 4.05.98 5.72L12 16.72l-5.13 2.7.98-5.72L3.7 9.64l5.75-.84z"/></svg>';
+/* a UTC time from the server → "29 Nov 2026, 10:30" (local) */
+const sdkUtc = s => { if (!s) return ''; const d = new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(d) ? String(s) : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+
+// ---------- the route: #/service/<ticketId>/job/<jobId> ----------
+const sdkTicketPage = pgTicket;
+pgTicket = async function (id) { const m = /^#\/service\/\d+\/job\/(\d+)/.exec(location.hash); return m ? sdkJobCard(+m[1], +id) : sdkTicketPage(id); };
+
+// ---------- Jobs part of the ticket page ----------
+sdkTicketPart('jobs', {
+  order: 10,
+  html: d => { const t = d.ticket, add = d.can_write && !['Closed', 'Cancelled'].includes(t.status);
+    return `<div class="card"><div class="sv-ch"><h3>Visits and jobs</h3>${d.jobs.length ? `<span class="sv-n">${d.jobs.length}</span>` : ''}${add ? '<button type="button" class="btn sm" id="sdkjadd"><i class="i i-plus"></i> Add visit</button>' : ''}</div>
+     ${d.jobs.length ? `<ul class="sdk-jl">${d.jobs.map(j => `<li><a class="sdk-jrow" href="${sdkJobHref(t.id, j.id)}">
+        <span class="sdk-jd"><b>${esc(j.type || 'Visit')}</b><small class="mut">${esc([j.date ? dshort(j.date) : 'No date', j.assigned_name || j.technician || 'Nobody yet'].join(' · '))}</small></span>
+        <span class="sdk-jp">${sdkPill(j.status, SDK_JST)}${j.report_no ? `<small class="mut">${esc(j.report_no)}</small>` : ''}</span><i class="i i-chev sdk-jgo"></i></a>
+        ${d.can_write && !['Done'].includes(j.status) ? `<button type="button" class="ib" data-sdkje="${+j.id}" title="Change this visit" aria-label="Change this visit"><i class="i i-pencil"></i></button>` : ''}</li>`).join('')}</ul>`
+      : `<p class="mut">No visit yet.${add ? ' Press Add visit to plan one and give it to a technician.' : ''}</p>`}</div>`; },
+  bind: (root, d, reload) => {
+    const b = $('#sdkjadd', root); if (b) b.onclick = () => sdkJobModal(d.ticket, null, reload);
+    $$('[data-sdkje]', root).forEach(x => x.onclick = () => sdkJobModal(d.ticket, d.jobs.find(j => j.id == x.dataset.sdkje), reload));
+  },
+});
+
+/* Add visit / change a visit: type, date, who, notes (and cancel for an open visit) */
+async function sdkJobModal(t, j, done) {
+  let b; try { b = await sdkBoot(); } catch (e) { return; }
+  const types = b.service_types || ['Repair / complaint'];
+  const opts = (arr, cur) => arr.map(([v, l]) => `<option value="${esc(v)}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  const notes = j ? String(j.notes || '').split('\n').filter(l => !l.startsWith('Signature not taken: ')).join('\n') : '';
+  const m = modal(`<div class="lvm">
+   <div class="lvh"><span class="lvi"><i class="i i-tool"></i></span><div><h2>${j ? 'Change visit' : 'Add visit'}</h2><small>${esc(t.no)} · ${esc(t.title || t.category || '')}</small></div><button class="lvx" id="sdjx" type="button" title="Close"><i class="i i-x"></i></button></div>
+   <div class="lvb">
+    <div class="two"><div><label>Type of visit</label><select id="sdjty">${opts(types.map(x => [x, x]), j ? j.type : (t.category === 'Cleaning request' ? 'Panel cleaning' : 'Repair / complaint'))}</select></div>
+     <div><label>Visit date</label><input type="date" id="sdjdt" value="${esc(j ? j.date || '' : t.visit_date || today())}"></div></div>
+    <div><label>Technician</label><select id="sdjto">${opts([['', 'Not yet'], ...b.users.map(u => [u.id, u.name + (u.id == ME.id ? ' (me)' : '')])], j ? j.assigned_to : t.assigned_to || '')}</select></div>
+    <div><label>Notes for the technician <span class="mut u-fw400">· optional</span></label><textarea id="sdjno" rows="3" ${SPELL} placeholder="What to carry, landmark, best time…">${esc(notes)}</textarea></div>
+    ${j ? '' : '<div class="lvd"><i class="i i-bell"></i> The technician gets a bell alert. A visit date moves the ticket to Visit scheduled.</div>'}
+   </div>
+   <div class="lvf">${j && j.status !== 'Cancelled' ? '<button class="btn bad" id="sdjcan" type="button">Cancel visit</button>' : ''}${j && j.status === 'Cancelled' ? '<button class="btn sec" id="sdjun" type="button">Plan it again</button>' : ''}<span class="sp"></span><button class="btn sec" id="sdjc" type="button">Close</button><button class="btn" id="sdjs" type="button">${j ? 'Save' : 'Add visit'}</button></div></div>`);
+  m.classList.add('lvmod');
+  $('#sdjx', m).onclick = $('#sdjc', m).onclick = () => m.remove();
+  const send = async (extra, btn) => { btn.disabled = true;
+    const body = Object.assign(j ? { id: j.id } : { ticket_id: t.id }, { type: $('#sdjty', m).value, date: $('#sdjdt', m).value, assigned_to: +$('#sdjto', m).value || 0, notes: $('#sdjno', m).value }, extra || {});
+    try { const r = await api('service', 'job_save', body); m.remove(); toast(j ? 'Visit saved' : 'Visit added'); done && done(r); } catch (e) { btn.disabled = false; } };
+  $('#sdjs', m).onclick = e => send(null, e.currentTarget);
+  if ($('#sdjcan', m)) $('#sdjcan', m).onclick = async e => { const btn = e.currentTarget; if (!await ask('Cancel this visit?')) return; send({ status: 'Cancelled' }, btn); };
+  if ($('#sdjun', m)) $('#sdjun', m).onclick = e => send({ status: 'Scheduled' }, e.currentTarget);
+}
+
+// ---------- signature pad ----------
+// Pointer events (mouse, finger, pen) with pointer capture, as the avatar cropper (app17.js); drawn at the screen's pixel density;
+// smooth strokes (quadratic curves through the midpoints of the points); a pen's pressure changes the line width a little.
+function sdkSignPad(cv) {
+  const cx = cv.getContext('2d'); let dpr = 1, drawing = null, dirty = false, cssW = 0;
+  const size = () => { const r = cv.getBoundingClientRect(); if (!r.width || (r.width === cssW && cv.width)) return; cssW = r.width; dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.strokeStyle = '#1d1d1f'; dirty = false; };
+  size(); const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (!dirty) size(); }) : null; if (ro) ro.observe(cv);
+  const pt = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, w: e.pointerType === 'pen' && e.pressure ? 1.2 + e.pressure * 2.2 : 2.4 }; };
+  const seg = (a, b, c) => { cx.lineWidth = (a.w + c.w) / 2; cx.beginPath(); cx.moveTo((a.x + b.x) / 2, (a.y + b.y) / 2); cx.quadraticCurveTo(b.x, b.y, (b.x + c.x) / 2, (b.y + c.y) / 2); cx.stroke(); };
+  cv.onpointerdown = e => { if (e.button > 0) return; e.preventDefault(); size(); cv.setPointerCapture(e.pointerId); const p = pt(e); drawing = { id: e.pointerId, pts: [p, p] };
+    cx.lineWidth = p.w; cx.beginPath(); cx.arc(p.x, p.y, p.w / 2, 0, Math.PI * 2); cx.fillStyle = '#1d1d1f'; cx.fill(); dirty = true; };
+  cv.onpointermove = e => { if (!drawing || e.pointerId !== drawing.id) return; e.preventDefault();
+    (e.getCoalescedEvents ? e.getCoalescedEvents() : [e]).forEach(ev => { const ps = drawing.pts, p = pt(ev), l = ps[ps.length - 1]; if (Math.hypot(p.x - l.x, p.y - l.y) < 0.8) return; ps.push(p); if (ps.length > 2) seg(ps[ps.length - 3], ps[ps.length - 2], p); if (ps.length > 6) ps.splice(0, ps.length - 3); }); };
+  const end = e => { if (!drawing || (e && e.pointerId !== drawing.id)) return; const ps = drawing.pts; if (ps.length > 1) { const a = ps[ps.length - 2], b = ps[ps.length - 1]; cx.lineWidth = b.w; cx.beginPath(); cx.moveTo((a.x + b.x) / 2, (a.y + b.y) / 2); cx.lineTo(b.x, b.y); cx.stroke(); } drawing = null; };
+  cv.onpointerup = end; cv.onpointercancel = end; cv.onlostpointercapture = end;
+  return {
+    get dirty() { return dirty; },
+    clear() { cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height); cx.restore(); dirty = false; },
+    /* a PNG on a white page, cropped to the ink with a small margin */
+    async png() { const W = cv.width, H = cv.height, px = cx.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (px[(y * W + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) return null; const pad = Math.round(12 * dpr); x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W, x1 + pad); y1 = Math.min(H, y1 + pad);
+      const o = document.createElement('canvas'); o.width = x1 - x0; o.height = y1 - y0; const oc = o.getContext('2d'); oc.fillStyle = '#fff'; oc.fillRect(0, 0, o.width, o.height); oc.drawImage(cv, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+      return new Promise(r => o.toBlob(r, 'image/png')); },
+    stop() { if (ro) ro.disconnect(); },
+  };
+}
+
+// ---------- the job card ----------
+async function sdkJobCard(jid, tid) {
+  const nav = ROUTE_N;
+  let d; try { d = await api('service', 'job_get', undefined, '&id=' + (+jid)); } catch (e) { if (nav === ROUTE_N) $('#main').innerHTML = `<p class="mut">This job could not be opened. <a href="#/service/${+tid}">Back to the ticket</a></p>`; return; }
+  if (nav !== ROUTE_N) return;
+  if (d.ticket.id !== +tid) { history.replaceState(null, '', sdkJobHref(d.ticket.id, jid)); }
+  const j = d.job, t = d.ticket, c = d.customer || {}, p = d.plant || {}, done = j.status === 'Done', cancelled = j.status === 'Cancelled';
+  const w = !!d.can_write, ed = w && !done && !cancelled, rateEd = w && !cancelled;
+  const redraw = () => { if (nav === ROUTE_N) sdkJobCard(jid, t.id); };
+  const files = k => d.files.filter(f => f.slot === k), sign = files('sign').slice(-1)[0];
+  const CK = SVC.jobChecklist(d.checklist, j.checklist), RD = Object.assign({}, j.readings || {});
+  let rating = +j.rating || 0;
+  const tel = sdkTel(c.phone), tel2 = sdkTel(c.alt_phone), map = c.lat && c.lng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.lat + ',' + c.lng)}` : c.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([c.address, c.district].filter(Boolean).join(', '))}` : '';
+  const inv = (p.inverters || []).filter(x => x.make || x.serial).map(x => [x.make, x.serial && 'S/N ' + x.serial].filter(Boolean).join(' ')).join(', ') || [p.inverter_make, p.inverter_capacity && p.inverter_capacity + ' kW'].filter(Boolean).join(' ');
+  const sec = (n, title, body) => `<section class="sv-sec sdk-jsec" id="sdjs${n}"><div class="sv-sh"><span class="sv-no">${n}</span><h3>${title}</h3><span class="sv-st" data-sdjst="${n}"></span></div>${body}</section>`;
+  const dis = ed ? '' : 'disabled';
+  const thumbs = k => files(k).map(f => `<div class="sv-ph"><a href="${esc(sdkJobImg(f.id))}" target="_blank" rel="noopener" title="${esc(f.name)} · ${esc(f.user || '')}"><img loading="lazy" src="${esc(sdkJobImg(f.id))}" alt="${esc(d.slots[k] || 'Photo')}"></a>${ed ? `<button type="button" class="sv-del" data-sdjdel="${+f.id}" title="Delete" aria-label="Delete photo"><i class="i i-x"></i></button>` : ''}</div>`).join('');
+  const slot = (k, hint) => { const fs = files(k); return `<div class="sv-slot"><div class="sv-ch"><h4>${esc(d.slots[k])}</h4>${fs.length ? `<span class="sv-n">${fs.length}</span>` : ''}${ed && fs.length ? `<button type="button" class="btn sec sm" data-sdjup="${k}"><i class="i i-plus"></i> Add</button>` : ''}</div>
+     ${fs.length ? `<div class="sv-grid">${thumbs(k)}</div>` : ed ? `<button type="button" class="sv-drop sdk-drop" data-sdjup="${k}"><i class="i i-upload"></i><b>Add photos</b><span>${esc(hint)}</span></button>` : '<div class="sv-empty">No photo was added.</div>'}</div>`; };
+  const fin = !!d.fin, finW = !!d.fin_write;
+  $('#main').innerHTML = `<div class="card sdk-jhead">
+     <a class="sv-back" href="#/service/${+t.id}"><i class="i i-chev"></i> ${esc(t.no)} · ${esc(t.title || t.category || 'Ticket')}</a>
+     <h2>${esc(j.type || 'Visit')} <span class="sdk-jcu">${esc(c.name || '')}</span></h2>
+     <div class="sdk-pills">${sdkPill(j.status, SDK_JST)}${j.report_no ? ' ' + pill(j.report_no, 'g') : ''} ${sdkWarr(t.warranty)}${t.category ? ' ' + pill(t.category) : ''}</div>
+     <div class="sdk-meta"><span><i class="i i-calendar"></i>${esc(j.date ? dshort(j.date) : 'No date')}</span><span><i class="i i-user"></i>${esc(j.assigned_name || j.technician || 'Nobody yet')}</span>${c.district ? `<span><i class="i i-pin"></i>${esc(c.district)}</span>` : ''}</div>
+     ${done ? `<div class="sdk-jdone"><i class="i i-check"></i><span>Finished ${esc(sdkUtc(j.done_at))}${j.report_no ? ' · report ' + esc(j.report_no) : ''}</span><span class="sp"></span>
+        <button type="button" class="btn sm" id="sdjrep"><i class="i i-file"></i> Report</button>${d.can_manage ? '<button type="button" class="btn sec sm" id="sdjre">Reopen</button>' : ''}</div>` : ''}
+     ${cancelled ? `<div class="sdk-jdone sdk-jcan"><i class="i i-x"></i><span>This visit was cancelled.</span>${d.can_manage ? '<span class="sp"></span><button type="button" class="btn sec sm" id="sdjre">Reopen</button>' : ''}</div>` : ''}
+   </div>
+   <nav class="sdk-jnav" aria-label="Job card steps">${SDK_STEPS.map((x, i) => `<button type="button" data-sdjgo="${i + 1}"><span class="sv-no">${i + 1}</span><span class="sdk-jnt"><b>${x}</b><small data-sdjnv="${i + 1}"></small></span></button>`).join('')}</nav>
+   ${sec(1, 'Arrival', `<div class="card sdk-jarr">
+      <div class="sdk-jbig">${tel ? `<a class="btn sec sdk-tap" href="tel:${esc(tel)}"><i class="i i-phone"></i> Call ${esc(c.phone)}</a>` : ''}${tel2 ? `<a class="btn sec sdk-tap" href="tel:${esc(tel2)}"><i class="i i-phone"></i> ${esc(c.alt_phone)}</a>` : ''}${map ? `<a class="btn sec sdk-tap" href="${esc(map)}" target="_blank" rel="noopener"><i class="i i-pin"></i> Open map</a>` : ''}</div>
+      <dl class="sdk-dl">${[['Address', [c.address, c.landmark && 'Landmark: ' + c.landmark, c.district, c.pincode].filter(Boolean).join(', ')], ['Plant', [p.capacity && p.capacity + ' kW', p.system_type, p.panel_make && [p.panel_make, p.panel_wattage && p.panel_wattage + ' W', p.panel_count && '× ' + p.panel_count].filter(Boolean).join(' ')].filter(Boolean).join(' · ')], ['Inverter', inv], ['Consumer no.', c.consumer_no]]
+        .filter(x => x[1]).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      ${t.details || t.title ? `<div class="sdk-det"><b>Complaint:</b> ${esc(t.title || '')}${t.details ? '\n' + esc(t.details) : ''}</div>` : ''}
+      ${j.notes ? `<div class="sdk-det"><b>Notes:</b> ${esc(j.notes)}</div>` : ''}
+      ${j.started_at ? `<p class="sdk-jok"><i class="i i-clock"></i> Started ${esc(sdkUtc(j.started_at))}</p>` : ed ? '<button type="button" class="btn ok sdk-tap sdk-wide" id="sdjstart"><i class="i i-check"></i> Start job — I am on site</button>' : ''}</div>`)}
+   ${sec(2, 'Checklist', `<div class="card sdk-ck">${CK.map((x, i) => `<div class="sdk-ckr"><div class="sdk-ckt">${esc(x.item)}</div>
+      <div class="sdk-seg" role="group" aria-label="${esc(x.item)}">${SVC.CHECK_STATES.map(v => `<button type="button" data-ck="${i}" data-v="${v}" class="${x.state === v ? 'on' : ''} sdk-s-${v.toLowerCase()}" aria-pressed="${x.state === v}" ${dis}>${v === 'NA' ? 'N/A' : v}</button>`).join('')}</div>
+      <input class="sdk-ckn" data-ckn="${i}" value="${esc(x.note)}" placeholder="Note" aria-label="Note for ${esc(x.item)}" ${SPELL} ${dis}></div>`).join('')}</div>`)}
+   ${sec(3, 'Readings', `<div class="card"><div class="fg sv-fg sdk-rd">${SDK_READ.map(([k, l, ph]) => `<div${k === 'other' ? ' class="full"' : ''}><label>${esc(l)}</label>${k === 'other' ? `<textarea data-rd="${k}" rows="2" placeholder="${esc(ph)}" ${dis}>${esc(RD[k] || '')}</textarea>` : `<input data-rd="${k}" value="${esc(RD[k] || '')}" placeholder="${esc(ph)}" ${k === 'gen_kwh' ? 'inputmode="decimal"' : ''} ${dis}>`}</div>`).join('')}</div>
+      <p class="mut u-fs13">The generation meter reading is also kept in the customer’s generation record when the job is finished.</p></div>`)}
+   ${sec(4, 'Photos before and after', `<div class="sv-slots">${slot('before', 'The plant as you found it: panels, inverter display, DB boxes.')}${slot('after', 'The same views after the work.')}${slot('other', 'Damage, labels, serial plates, anything else.')}</div>`)}
+   ${sec(5, 'Spares used', `<div class="card">${d.spares_used.length ? `<ul class="sdk-spl">${d.spares_used.map(u => `<li><span><b>${esc(u.name || 'Spare')}</b><small class="mut"> × ${esc(String(+u.qty))} ${esc(u.unit || '')}${u.note ? ' · ' + esc(u.note) : ''}</small></span>${ed ? `<button type="button" class="ib" data-sdjsx="${+u.id}" title="Take off" aria-label="Take ${esc(u.name || 'spare')} off"><i class="i i-trash"></i></button>` : ''}</li>`).join('')}</ul>` : '<p class="mut">No spares used.</p>'}
+      ${ed ? (d.spares.length ? `<div class="sdk-spa"><select id="sdjsp" aria-label="Spare part"><option value="">Choose a spare part…</option>${d.spares.map(s => `<option value="${+s.id}">${esc(s.name)} · ${esc(String(+s.stock))} ${esc(s.unit || '')} in stock</option>`).join('')}</select>
+        <input id="sdjsq" type="number" min="0.001" step="any" inputmode="decimal" value="1" aria-label="Quantity"><button type="button" class="btn sec sdk-tap" id="sdjsa"><i class="i i-plus"></i> Add</button></div>` : '<p class="mut u-fs13">No spare parts are set up yet (Spares tab).</p>') : ''}</div>`)}
+   ${sec(6, 'Work done', `<div class="card"><label for="sdjwd">What was done <em>*</em></label><textarea id="sdjwd" rows="4" ${SPELL} placeholder="Cleaned panels, tightened DC connectors, reset the inverter…" ${dis}>${esc(j.work_done || '')}</textarea>
+      ${fin ? `<label for="sdjch">Charge to the customer (₹)</label>${finW && ed ? `<input id="sdjch" type="number" min="0" step="0.01" inputmode="decimal" value="${+j.charge || ''}" placeholder="0 = free (warranty / AMC)">` : `<p>${+j.charge ? esc(inr(j.charge)) : '<span class="mut">No charge</span>'}</p>`}` : ''}</div>`)}
+   ${sec(7, 'Customer signature', `<div class="card sdk-sig">
+      ${sign ? `<div class="sdk-sigimg"><img src="${esc(sdkJobImg(sign.id))}" alt="Customer signature"><small class="mut">Signed · ${esc(sdkUtc(sign.created))}</small></div>${ed ? '<button type="button" class="btn sec sm" id="sdjresign"><i class="i i-pencil"></i> Sign again</button>' : ''}` : ''}
+      ${ed ? `<div class="sdk-pad"${sign ? ' hidden' : ''}><canvas id="sdjcv" aria-label="Signature pad: sign with a finger, pen or mouse"></canvas><span class="sdk-padl">Customer signs here</span>
+        <div class="sdk-padb"><button type="button" class="btn sec sdk-tap" id="sdjclr">Clear</button><button type="button" class="btn sdk-tap" id="sdjsgn"><i class="i i-check"></i> Save signature</button></div></div>` : !sign ? '<div class="sv-empty">Not signed.</div>' : ''}
+      <label for="sdjsn">Signed by (name)</label><input id="sdjsn" value="${esc(j.sign_name || '')}" placeholder="Customer or the person at the site" ${dis}>
+      ${!sign ? `<label for="sdjns">Could not sign? Say why</label><input id="sdjns" value="${esc(j.no_sign_reason || '')}" placeholder="e.g. Customer away, the tenant was at the site" ${SPELL} ${dis}>` : ''}</div>`)}
+   ${sec(8, 'Customer rating', `<div class="card"><div class="sdk-stars" role="radiogroup" aria-label="Rating">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" data-star="${n}" class="${n <= rating ? 'on' : ''}" aria-checked="${n === rating}" aria-label="${n} star${n > 1 ? 's' : ''}" ${rateEd ? '' : 'disabled'}>${SDK_STAR}</button>`).join('')}<span class="mut" id="sdjrt">${rating ? rating + ' of 5' : 'Not rated'}</span></div>
+      <label for="sdjfb">Comment</label><textarea id="sdjfb" rows="2" ${SPELL} placeholder="What the customer said about the visit" ${rateEd ? '' : 'disabled'}>${esc(j.feedback || '')}</textarea></div>`)}
+   ${rateEd ? `<div class="sv-bar sdk-jbar"><span class="mut" id="sdjmsg"></span><span class="sp"></span>${d.can_manage ? '<button type="button" class="ib" id="sdjdel" title="Delete job" aria-label="Delete job"><i class="i i-trash"></i></button>' : ''}<button type="button" class="btn sec sdk-tap" id="sdjsave">Save</button>${ed ? '<button type="button" class="btn ok sdk-tap" id="sdjfin"><i class="i i-check"></i> Finish job</button>' : ''}</div>` : ''}`;
+
+  /* what is on the screen now */
+  const grab = () => {
+    const ck = CK.map((x, i) => ({ item: x.item, state: x.state, note: ($(`[data-ckn="${i}"]`) || {}).value || '' }));
+    const rd = {}; $$('[data-rd]').forEach(i => { if (i.value.trim()) rd[i.dataset.rd] = i.value.trim(); });
+    const o = { checklist: ck, readings: rd, work_done: $('#sdjwd').value, sign_name: $('#sdjsn').value, rating, feedback: $('#sdjfb').value };
+    if ($('#sdjns')) o.no_sign_reason = $('#sdjns').value;
+    if ($('#sdjch')) o.charge = $('#sdjch').value === '' ? 0 : +$('#sdjch').value;
+    return o; };
+  const stat = () => { const g = grab(), ans = g.checklist.filter(x => x.state).length, rdn = Object.keys(g.readings).length, ph = files('before').length + files('after').length;
+    [[!!j.started_at || done, j.started_at || done ? 'Started' : 'Not started'], [ans === g.checklist.length && ans > 0, `${ans} of ${g.checklist.length} answered`], [rdn > 0, rdn ? `${rdn} noted` : 'None yet'],
+     [files('before').length > 0 && files('after').length > 0, ph ? `${files('before').length} before · ${files('after').length} after` : 'No photos'], [d.spares_used.length > 0, d.spares_used.length ? `${d.spares_used.length} item${d.spares_used.length > 1 ? 's' : ''}` : 'None'],
+     [!!g.work_done.trim(), g.work_done.trim() ? 'Written' : 'Required'], [!!sign || (g.no_sign_reason || '').trim().length >= 3, sign ? 'Signed' : (g.no_sign_reason || '').trim().length >= 3 ? 'Not signed, reason given' : 'Required'], [rating > 0, rating ? rating + ' of 5' : 'Not rated']]
+      .forEach(([ok, text], i) => { const nv = $(`[data-sdjnv="${i + 1}"]`), st = $(`[data-sdjst="${i + 1}"]`); if (nv) { nv.textContent = text; nv.closest('button').classList.toggle('svdn', ok); } if (st) { st.textContent = ok ? (i === 4 && !d.spares_used.length ? 'None' : 'Done') : text; st.closest('.sv-sec').classList.toggle('svdn', ok); } }); };
+  stat();
+  $$('[data-sdjgo]').forEach(b => b.onclick = () => { const el = $('#sdjs' + b.dataset.sdjgo); if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); });
+  let dirty = false; const touch = () => { dirty = true; const m = $('#sdjmsg'); if (m) m.textContent = 'Not saved yet'; stat(); };
+  $$('#main [data-ckn], #main [data-rd], #sdjwd, #sdjsn, #sdjns, #sdjch, #sdjfb').forEach(i => i.addEventListener('input', touch));
+  $$('[data-ck]').forEach(b => b.onclick = () => { const i = +b.dataset.ck, v = b.dataset.v; CK[i].state = CK[i].state === v ? '' : v;
+    $$(`[data-ck="${i}"]`).forEach(x => { const on = CK[i].state === x.dataset.v; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); touch(); });
+  $$('[data-star]').forEach(b => b.onclick = () => { const n = +b.dataset.star; rating = rating === n ? 0 : n;
+    $$('[data-star]').forEach(x => { x.classList.toggle('on', +x.dataset.star <= rating); x.setAttribute('aria-checked', +x.dataset.star === rating); }); $('#sdjrt').textContent = rating ? rating + ' of 5' : 'Not rated'; touch(); });
+  const save = async () => { const g = grab(); await api('service', 'job_update', Object.assign({ id: j.id }, done ? { rating: g.rating, feedback: g.feedback } : g)); dirty = false; const m = $('#sdjmsg'); if (m) m.textContent = 'Saved'; };
+  const keep = async () => { if (dirty && rateEd) { try { await save(); } catch (e) { return false; } } return true; }; /* typed values are saved before the page redraws */
+  if ($('#sdjsave')) $('#sdjsave').onclick = async e => { const b = e.currentTarget; b.disabled = true; try { await save(); toast('Job saved'); } catch (x) { } b.disabled = false; };
+  if ($('#sdjstart')) $('#sdjstart').onclick = async e => { e.currentTarget.disabled = true; if (!await keep()) return redraw(); try { await api('service', 'job_start', { id: j.id }); toast('Job started'); } catch (x) { } redraw(); };
+  if ($('#sdjre')) $('#sdjre').onclick = async () => { if (!await ask('Reopen this job?\n\nIt can be changed and finished again; it keeps its report number.')) return; try { await api('service', 'job_reopen', { id: j.id }); } catch (x) { } redraw(); };
+  if ($('#sdjdel')) $('#sdjdel').onclick = async () => { if (!await ask('Delete this job?\n\nIt goes to the Recycle bin with its photos, spares used and meter reading.')) return; try { await api('service', 'job_delete', { id: j.id }); toast('Job deleted'); location.hash = '#/service/' + t.id; } catch (x) { } };
+  if ($('#sdjrep')) $('#sdjrep').onclick = e => sdkReport(d, e.currentTarget);
+  /* photos: several at once, made smaller first (longest side 2000 px, JPEG 0.85 — svShrink, app42.js) */
+  $$('[data-sdjup]').forEach(b => b.onclick = () => { const k = b.dataset.sdjup, inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = 'image/*';
+    inp.onchange = async () => { const list = [...inp.files]; if (!list.length) return; const room = (d.max_files || 40) - d.files.length;
+      if (list.length > room) { sayBad(room > 0 ? `Only ${room} more photo${room > 1 ? 's' : ''} fit on this job` : 'This job already has the most photos it can keep'); if (room <= 0) return; list.length = room; }
+      if (!await keep()) return; b.disabled = true; let n = 0;
+      for (const f of list) { b.textContent = `Uploading ${n + 1} of ${list.length}…`; try { const fd = new FormData(); fd.append('job_id', j.id); fd.append('slot', k); fd.append('file', typeof svShrink === 'function' ? await svShrink(f) : f); await api('service', 'upload', fd); n++; } catch (e) { } }
+      if (n) toast(n === 1 ? 'Photo added' : `${n} photos added`); redraw(); };
+    inp.click(); });
+  $$('[data-sdjdel]').forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); if (!await ask('Delete this photo? It goes to the Recycle bin.')) return; if (!await keep()) return; try { await api('service', 'file_del', { id: +b.dataset.sdjdel }); } catch (x) { } redraw(); });
+  /* spares */
+  if ($('#sdjsa')) $('#sdjsa').onclick = async e => { const sp = +$('#sdjsp').value, qty = +$('#sdjsq').value; if (!sp) return sayBad('Choose the spare part'); if (!(qty > 0)) return sayBad('Say how many were used');
+    e.currentTarget.disabled = true; if (!await keep()) return redraw();
+    try { const r = await api('service', 'spare_use', { job_id: j.id, spare_id: sp, qty }); toast(r.short ? `Added · the stock now shows ${r.stock}: enter the stock that came in on the Spares tab` : 'Spare added', !!r.short); } catch (x) { } redraw(); };
+  $$('[data-sdjsx]').forEach(b => b.onclick = async () => { if (!await ask('Take this spare off the job? The stock goes back.')) return; if (!await keep()) return; try { await api('service', 'spare_unuse', { job_id: j.id, id: +b.dataset.sdjsx }); } catch (x) { } redraw(); });
+  /* signature */
+  let pad = null; const cv = $('#sdjcv');
+  const padOn = () => { if (!pad && cv && !cv.closest('[hidden]')) pad = sdkSignPad(cv); };
+  padOn();
+  if ($('#sdjresign')) $('#sdjresign').onclick = () => { $('.sdk-pad').hidden = false; $('#sdjresign').hidden = true; padOn(); };
+  if ($('#sdjclr')) $('#sdjclr').onclick = () => pad && pad.clear();
+  if ($('#sdjsgn')) $('#sdjsgn').onclick = async e => { if (!pad || !pad.dirty) return sayBad('Ask the customer to sign in the box first');
+    const b = e.currentTarget; b.disabled = true; const blob = await pad.png(); if (!blob) { b.disabled = false; return sayBad('Ask the customer to sign in the box first'); }
+    if (!await keep()) { b.disabled = false; return; }
+    try { const fd = new FormData(); fd.append('job_id', j.id); fd.append('slot', 'sign'); fd.append('file', new File([blob], 'signature.png', { type: 'image/png' })); await api('service', 'upload', fd); toast('Signature saved'); redraw(); } catch (x) { b.disabled = false; } };
+  /* finish */
+  if ($('#sdjfin')) $('#sdjfin').onclick = async e => {
+    const g = grab(), miss = SVC.jobMissing({ checklist: g.checklist, work_done: g.work_done, has_sign: !!sign, no_sign_reason: g.no_sign_reason });
+    if (pad && pad.dirty && !sign) return sayBad('Press Save signature first, or clear the box');
+    if (miss.length) { sayBad('Still needed: ' + miss.join(', ')); const k = { Checklist: 2, 'Work done': 6, 'Customer signature': 7 }[miss[0]]; const el = $('#sdjs' + k); if (el) el.scrollIntoView({ block: 'start' }); return; }
+    if (!await ask(`Finish this job?\n\nThe service report is made and kept on ${c.name || 'the customer'}’s Documents.`)) return;
+    const b = e.currentTarget; b.disabled = true;
+    let r; try { r = await api('service', 'job_finish', Object.assign({ id: j.id }, g)); } catch (x) { b.disabled = false; return; }
+    dirty = false; toast(`Job finished · ${r.report_no}${r.ticket_status === 'Resolved' ? ' · ticket resolved' : ''}`);
+    let d2; try { d2 = await api('service', 'job_get', undefined, '&id=' + (+j.id)); } catch (x) { return redraw(); }
+    if (nav !== ROUTE_N) return;
+    redraw(); sdkReport(d2, null);
+  };
+  /* leaving with unsaved typing: save it on the way out */
+  const leave = () => { window.removeEventListener('hashchange', leave); if (pad) pad.stop(); if (dirty && rateEd) save().catch(() => { }); };
+  window.addEventListener('hashchange', leave);
+}
+
+// ---------- the service report (PDF) ----------
+const SDK_REP_CSS = '.sdk-rph{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}.sdk-rph img{width:112px;height:84px;object-fit:cover;border:1px solid #d1d1d6;border-radius:4px}'
+  + '.sdk-rsg img{display:block;max-height:58px;max-width:200px;margin:0 auto 4px}.sdk-rk{font-size:10.5px;color:#6e6e73;font-weight:600;margin:8px 0 2px}.sdk-ok{color:#1e7a37;font-weight:600}.sdk-is{color:#c4271f;font-weight:600}'
+  + '.sdk-rrd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 14px}.sdk-rrd div{display:flex;gap:6px}.sdk-rrd span{color:#6e6e73}';
+function sdkReportHtml(d) {
+  const j = d.job, t = d.ticket, c = d.customer || {}, p = d.plant || {}, co = d.company || {}, R = j.readings || {};
+  const rows = (j.checklist || []).filter(x => x.item);
+  const inv = (p.inverters || []).filter(x => x.make || x.serial).map(x => [x.make, x.serial && 'S/N ' + x.serial].filter(Boolean).join(' ')).join(', ') || [p.inverter_make, p.inverter_capacity && p.inverter_capacity + ' kW'].filter(Boolean).join(' ');
+  const ph = k => d.files.filter(f => f.slot === k).slice(0, 4);
+  const sign = d.files.filter(f => f.slot === 'sign').slice(-1)[0];
+  const meta = [['Report no.', j.report_no || 'Draft'], ['Date', j.done_at ? sdkUtc(j.done_at).replace(/,.*$/, '') : dshort(today())], ['Ticket', [t.no, t.category].filter(Boolean).join(' · ')],
+    ['Visit', j.type], ['Technician', j.assigned_name || j.technician || ''], ['Time on site', [j.started_at && sdkUtc(j.started_at), j.done_at && sdkUtc(j.done_at).replace(/^.*, /, '')].filter(Boolean).join(' – ')]];
+  const rd = SDK_READ.filter(([k]) => R[k]).map(([k, l]) => `<div><span>${esc(l)}:</span><b>${esc(R[k])}</b></div>`).join('');
+  const stateHtml = s => s === 'OK' ? '<span class="sdk-ok">OK</span>' : s === 'Issue' ? '<span class="sdk-is">Issue</span>' : s === 'NA' ? 'N/A' : '—';
+  return `<div class="doc">
+   <div class="dhead">${coBlock(co)}<h1>SERVICE REPORT</h1></div>
+   <div class="dmeta">${meta.filter(x => x[1]).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+   <div class="dbs"><div class="dbox"><h4>Customer</h4><b>${esc(c.name || '')}</b><div>${esc([c.address, c.district, c.pincode].filter(Boolean).join(', '))}</div><div>${esc([c.phone, c.consumer_no && 'Consumer no. ' + c.consumer_no].filter(Boolean).join(' · '))}</div></div>
+    <div class="dbox"><h4>Plant</h4><div>${esc([p.capacity && p.capacity + ' kW', p.system_type].filter(Boolean).join(' · ') || '—')}</div><div>${esc([p.panel_make, p.panel_wattage && p.panel_wattage + ' W', p.panel_count && '× ' + p.panel_count].filter(Boolean).join(' '))}</div><div>${esc(inv ? 'Inverter: ' + inv : '')}</div></div></div>
+   ${t.title || t.details ? `<div class="dbox"><h4>Complaint</h4>${esc(t.title || '')}${t.details ? `<div class="dsmall">${esc(t.details)}</div>` : ''}</div>` : ''}
+   ${rows.length ? `<table class="dt"><thead><tr><th>#</th><th>Checked</th><th>Result</th><th>Note</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.item)}</td><td>${stateHtml(x.state)}</td><td>${esc(x.note || '')}</td></tr>`).join('')}</tbody></table>` : ''}
+   ${rd ? `<div class="dbox"><h4>Readings</h4><div class="sdk-rrd">${rd}</div></div>` : ''}
+   <div class="dbox"><h4>Work done</h4><div class="dsmall">${esc(j.work_done || '')}</div></div>
+   ${d.spares_used.length ? `<table class="dt"><thead><tr><th>Spare part used</th><th class="r">Qty</th></tr></thead><tbody>${d.spares_used.map(u => `<tr><td>${esc(u.name || '')}</td><td class="r">${esc(String(+u.qty))} ${esc(u.unit || '')}</td></tr>`).join('')}</tbody></table>` : ''}
+   ${ph('before').length ? `<div class="sdk-rk">BEFORE</div><div class="sdk-rph">${ph('before').map(f => `<img src="${esc(sdkJobImg(f.id))}" alt="">`).join('')}</div>` : ''}
+   ${ph('after').length ? `<div class="sdk-rk">AFTER</div><div class="sdk-rph">${ph('after').map(f => `<img src="${esc(sdkJobImg(f.id))}" alt="">`).join('')}</div>` : ''}
+   ${j.rating || j.feedback ? `<div class="dbox"><h4>Customer rating</h4>${j.rating ? `<b>${+j.rating} of 5</b>` : ''}${j.feedback ? `<div class="dsmall">${esc(j.feedback)}</div>` : ''}</div>` : ''}
+   ${sdkRepCharge(d)}
+   <div class="dsig"><div>${esc(j.assigned_name || j.technician || '')}<br>Technician, ${esc(co.name || '')}</div>
+    <div class="sdk-rsg">${sign ? `<img src="${esc(sdkJobImg(sign.id))}" alt="">` : j.no_sign_reason ? `<small>Not signed: ${esc(j.no_sign_reason)}</small><br>` : ''}${esc(j.sign_name || '')}${j.sign_name ? '<br>' : ''}Customer signature</div></div>
+  </div>`;
+}
+/* the charge on the report only for someone who may see money (the server sends it only then) */
+const sdkRepCharge = d => d.fin && +d.job.charge ? `<div class="dbox"><h4>Charge</h4><b>${esc(inr(d.job.charge))}</b></div>` : '';
+/* make the PDF, keep it on the customer's Documents, then offer Download / Share on WhatsApp / Print */
+async function sdkReport(d, btn) {
+  const j = d.job, c = d.customer || {}, name = (typeof acFileName === 'function' ? acFileName('Service report', j.report_no, c.name) : `Service report ${j.report_no || ''}.pdf`);
+  const html = sdkReportHtml(d);
+  if (btn) btn.disabled = true;
+  let file = null; try { file = await acPdfFromHtml(html, DOC_CSS + SDK_REP_CSS, name); } catch (e) { toast('The PDF could not be made: ' + (e.message || e), true); } finally { if (btn) btn.disabled = false; }
+  let kept = null; if (file && j.report_no) kept = await docKeep(c.id, 'service:' + j.id, 'Service report ' + j.report_no, name, file);
+  const m = modal(`<div class="lvm">
+   <div class="lvh"><span class="lvi"><i class="i i-file"></i></span><div><h2>Service report ${esc(j.report_no || '')}</h2><small>${esc(c.name || '')}${kept ? ' · kept on the customer’s Documents' : ''}</small></div><button class="lvx" id="sdrx" type="button" title="Close"><i class="i i-x"></i></button></div>
+   <div class="lvb sdk-repb">${file ? '' : '<p class="over">The PDF could not be made. You can still print the report.</p>'}
+    <button type="button" class="btn sdk-tap" id="sdrdl" ${file ? '' : 'disabled'}><i class="i i-download"></i> Download PDF</button>
+    <button type="button" class="btn sec sdk-tap" id="sdrwa" ${file ? '' : 'disabled'}><i class="i i-whatsapp"></i> Share on WhatsApp</button>
+    <button type="button" class="btn sec sdk-tap" id="sdrpr"><i class="i i-file"></i> Print</button></div></div>`);
+  m.classList.add('lvmod');
+  $('#sdrx', m).onclick = () => m.remove();
+  $('#sdrdl', m).onclick = () => acDownload(file);
+  $('#sdrwa', m).onclick = () => { const phone = String(c.phone || '').trim(); if (!phone.replace(/\D/g, '')) return toast('This customer has no phone number', true);
+    const text = `Dear ${c.name || 'customer'},\n\nThank you for your time. Please find attached the service report ${j.report_no || ''} for the ${j.type || 'service'} visit to your solar plant.\n\nRegards,\n${(ME || {}).name || ''}\n${(d.company || {}).name || ''}`;
+    acWaFile(file, phone, text, null); };
+  $('#sdrpr', m).onclick = () => printDoc('Service report ' + (j.report_no || ''), `<style>${SDK_REP_CSS}</style>${html}`, true);
+}
+
+// ---------- My jobs tab ----------
+const SDK_JF = { to: 'me' };
+const SDK_JG = [['today', 'Today'], ['overdue', 'Overdue'], ['upcoming', 'Upcoming'], ['done', 'Done · last 30 days']];
+sdkTab('jobs', {
+  label: 'My jobs', order: 20,
+  render: async (box, ctx) => {
+    const mg = !!ctx.boot.can_manage;
+    box.innerHTML = `${mg ? `<div class="sdk-filters"><select id="sdjft" aria-label="Whose jobs"><option value="me">My jobs</option><option value="all">Everyone’s jobs</option>${ctx.boot.users.filter(u => u.id != ME.id).map(u => `<option value="${+u.id}">${esc(u.name)}</option>`).join('')}</select></div>` : ''}<div id="sdjbox"><p class="mut">Loading…</p></div>`;
+    if (mg) { $('#sdjft', box).value = SDK_JF.to; $('#sdjft', box).onchange = e => { SDK_JF.to = e.target.value; load(); }; }
+    const card = r => { const tel = sdkTel(r.phone), late = SVC.jobGroup(r, today()) === 'overdue';
+      return `<div class="card sdk-jcard${late ? ' sdk-late' : ''}" data-href="${sdkJobHref(r.ticket_id, r.id)}" role="link" tabindex="0" aria-label="${esc((r.type || 'Visit') + ' · ' + (r.customer_name || ''))}">
+       <div class="sdk-jct"><b>${esc(r.customer_name || '—')}</b>${sdkPill(r.status, SDK_JST)}</div>
+       <div class="sdk-jcm">${esc(r.type || 'Visit')} · <span class="${late ? 'over' : ''}">${esc(r.date ? dshort(r.date) : 'No date')}</span> · ${esc(r.ticket_no)}${r.category ? ' · ' + esc(r.category) : ''}</div>
+       ${r.district || r.address ? `<div class="sdk-jcm mut"><i class="i i-pin"></i> ${esc([r.address, r.district].filter(Boolean).join(', '))}</div>` : ''}
+       ${SDK_JF.to !== 'me' ? `<div class="sdk-jcm mut"><i class="i i-user"></i> ${esc(r.assigned_name || r.technician || 'Nobody')}</div>` : ''}
+       <div class="sdk-jca">${tel ? `<a class="btn sec sm sdk-tap" href="tel:${esc(tel)}"><i class="i i-phone"></i> ${esc(r.phone)}</a>` : ''}${r.report_no ? `<span class="mut u-fs13">${esc(r.report_no)}</span>` : ''}<span class="sp"></span><span class="sdk-open">Open job card <i class="i i-chev"></i></span></div></div>`; };
+    const load = async () => {
+      let d; try { d = await api('service', 'jobs_list', undefined, '&assigned_to=' + encodeURIComponent(SDK_JF.to)); } catch (e) { return; }
+      if (ctx.stale() || !document.body.contains(box)) return;
+      const g = { today: [], overdue: [], upcoming: [], done: [] }; d.rows.forEach(r => g[SVC.jobGroup(r, d.today)].push(r));
+      g.done.sort((a, b) => String(b.done_at || b.date).localeCompare(String(a.done_at || a.date)));
+      ctx.count(`${g.today.length} today${g.overdue.length ? ` · ${g.overdue.length} overdue` : ''} · ${g.upcoming.length} upcoming`);
+      $('#sdjbox', box).innerHTML = d.rows.length ? SDK_JG.filter(([k]) => g[k].length).map(([k, l]) => `<h3 class="sdk-jgh${k === 'overdue' ? ' over' : ''}">${esc(l)} <span class="sv-n">${g[k].length}</span></h3><div class="sdk-jcards">${g[k].map(card).join('')}</div>`).join('')
+        : `<div class="card sdk-soon"><i class="i i-tool"></i><div><b>No jobs ${SDK_JF.to === 'me' ? 'for you' : 'here'}</b><p class="mut">Visits given to ${SDK_JF.to === 'me' ? 'you' : 'this person'} on a service ticket show here.</p></div></div>`;
+    };
+    const go = e => { const cd = e.target.closest('[data-href]'); if (cd && !e.target.closest('a,button,select,input')) location.hash = cd.dataset.href; };
+    box.addEventListener('click', go);
+    box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-href]')) { e.preventDefault(); location.hash = e.target.dataset.href; } });
+    await load();
+  },
+});

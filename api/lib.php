@@ -675,7 +675,7 @@ function strip_fin($r) {
   foreach (['cost', 'paid', 'budget', 'subsidy_amount', 'due', 'total', 'spend', 'amount', 'quote'] as $k) unset($r[$k]);
   if (isset($r['payments'])) $r['payments'] = [];
   if (isset($r['stage_data'])) foreach ($r['stage_data'] as &$d) unset($d['amount']);
-  if (isset($r['services'])) foreach ($r['services'] as &$s) unset($s['cost']);
+  if (isset($r['services'])) foreach ($r['services'] as &$s) unset($s['cost'], $s['charge']); /* charge: a Service desk job's */
   if (isset($r['projects']) && is_array($r['projects'])) foreach ($r['projects'] as &$p) unset($p['cost'], $p['paid'], $p['subsidy_amount']); // customer detail
   if (isset($r['quotes']) && is_array($r['quotes'])) foreach ($r['quotes'] as &$x) unset($x['total']);
   return $r;

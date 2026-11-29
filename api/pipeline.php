@@ -236,12 +236,14 @@ function handle_pipeline($a) {
       audit('amc', 'projects', $pid, 'AMC updated'); out(['ok' => true]);
     case 'services':
       need('projects');
-      out(rows('SELECT * FROM services WHERE project_id=? ORDER BY date DESC, id DESC', [(int)($_GET['id'] ?? 0)]));
+      out(array_map(fn($r) => can('finance') ? $r : array_diff_key($r, ['cost' => 1, 'charge' => 1]), rows('SELECT * FROM services WHERE project_id=? ORDER BY date DESC, id DESC', [(int)($_GET['id'] ?? 0)])));
     case 'service_save':
       need('projects', true);
       $pid = (int)($in['project_id'] ?? 0); if (!row('SELECT 1 FROM projects WHERE id=?', [$pid])) fail('Project not found', 404);
       $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $in['date'] ?? '') ? $in['date'] : fail('Choose a date');
-      $v = [$date, in_array($in['type'] ?? '', SERVICE_TYPES) ? $in['type'] : SERVICE_TYPES[0], ($in['status'] ?? '') === 'Done' ? 'Done' : 'Scheduled', mb_substr(trim((string)($in['technician'] ?? '')), 0, 80), (float)($in['cost'] ?? 0), trim((string)($in['notes'] ?? ''))];
+      /* a Service desk job (api/service.php) may also be In progress or Cancelled: editing it here keeps that status unless it is marked Done */
+      $was = !empty($in['id']) ? (string)(row('SELECT status FROM services WHERE id=? AND project_id=?', [(int)$in['id'], $pid])['status'] ?? '') : '';
+      $v = [$date, in_array($in['type'] ?? '', SERVICE_TYPES) ? $in['type'] : SERVICE_TYPES[0], ($in['status'] ?? '') === 'Done' ? 'Done' : (in_array($was, ['In progress', 'Cancelled'], true) ? $was : 'Scheduled'), mb_substr(trim((string)($in['technician'] ?? '')), 0, 80), (float)($in['cost'] ?? 0), trim((string)($in['notes'] ?? ''))];
       if (!empty($in['id'])) { q('UPDATE services SET date=?,type=?,status=?,technician=?,cost=?,notes=? WHERE id=? AND project_id=?', array_merge($v, [(int)$in['id'], $pid])); $sid = (int)$in['id']; }
       else { q('INSERT INTO services(date,type,status,technician,cost,notes,project_id,user) VALUES(?,?,?,?,?,?,?,?)', array_merge($v, [$pid, $_SESSION['name'] ?? ''])); $sid = (int)db()->lastInsertId(); }
       audit('service', 'projects', $pid, $v[1] . ' ' . $v[2] . ' ' . $date); out(['id' => $sid]);

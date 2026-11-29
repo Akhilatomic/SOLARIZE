@@ -100,6 +100,33 @@ const SVC = (() => {
       return v == null ? '' : String(v);
     });
   }
-  return { STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+  /* Jobs (job card, app58.js). KEEP IN STEP with svc_job_missing in api/service.php: what still stops a job from being finished.
+     job = { checklist: [{item, state OK|Issue|NA|'', note}], work_done, has_sign (a signature photo is saved), no_sign_reason } */
+  const JOB_STATUSES = ['Scheduled', 'In progress', 'Done', 'Cancelled'];
+  const CHECK_STATES = ['OK', 'Issue', 'NA'];
+  function jobMissing(job) {
+    const j = job || {}, m = [];
+    if (!(j.checklist || []).some(c => c && CHECK_STATES.includes(c.state))) m.push('Checklist');
+    if (!String(j.work_done == null ? '' : j.work_done).trim()) m.push('Work done');
+    if (!j.has_sign && String(j.no_sign_reason == null ? '' : j.no_sign_reason).trim().length < 3) m.push('Customer signature');
+    return m;
+  }
+  /* the checklist from the settings items, with the answers already saved kept (matched by item text); saved answers whose item left
+     the settings stay at the end so nothing typed is lost */
+  function jobChecklist(items, saved) {
+    const by = new Map((saved || []).filter(c => c && c.item).map(c => [String(c.item), c]));
+    const out = (items || []).map(it => { const c = by.get(String(it)); by.delete(String(it)); return { item: String(it), state: c && CHECK_STATES.includes(c.state) ? c.state : '', note: c ? String(c.note || '') : '' }; });
+    by.forEach(c => out.push({ item: String(c.item), state: CHECK_STATES.includes(c.state) ? c.state : '', note: String(c.note || '') }));
+    return out;
+  }
+  /* My jobs: which group a job falls in on a given day — 'today' | 'overdue' | 'upcoming' | 'done' (done or cancelled) */
+  function jobGroup(job, todayYmd) {
+    const j = job || {}, d = ymd(j.date), t = ymd(todayYmd);
+    if (j.status === 'Done' || j.status === 'Cancelled') return 'done';
+    if (j.status === 'In progress') return 'today';
+    if (!d) return 'upcoming';
+    return d === t ? 'today' : d < t ? 'overdue' : 'upcoming';
+  }
+  return { JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;

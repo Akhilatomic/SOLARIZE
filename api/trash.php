@@ -13,7 +13,7 @@ const DOCS_NO_PAPERS = "COALESCE(gen,'') NOT LIKE 'kseb:%' AND COALESCE(gen,'') 
 const KSEB_GEN_DAYS = 200; /* owner's rule (2026-11-14): the KSEB papers made in the CRM are kept 200 days (shown on the project's KSEB documents tab) */
 /* paper => [area its maker must be able to open, days the copy is kept (0 = until someone deletes it)] — used by files/keep */
 const GEN_KEEP = ['kseb' => ['checklist', GEN_LIFE_DAYS], 'bank' => ['loans', GEN_LIFE_DAYS], 'quote' => ['quotes', GEN_LIFE_DAYS], 'receipt' => ['payments', GEN_LIFE_DAYS],
-  'tax' => ['finance', 0], 'warranty' => ['customers', 0]];
+  'tax' => ['finance', 0], 'warranty' => ['customers', 0], 'service' => ['service', 0]]; /* service: the job's service report (app58.js), kept until deleted */
 const TRASH_FILE_COLS = ['files' => 'path', 'datasheets' => 'path', 'survey_files' => 'path', 'service_files' => 'path', 'wa_msgs' => 'file_path', 'quote_sign' => 'file'];
 
 /* Meta lead forms: the ids of leads somebody deleted. The sync reads the same leads from Meta again and again, so without this list a
