@@ -1,5 +1,5 @@
 // Customer profile: 2 columns — left: progress + timeline (timestamps); right: organised details with click-to-copy and location sharing.
-const TL_ICON = { lead: 'target', convert: 'userplus', customer: 'user', edit: 'pencil', project: 'project', stage: 'check', receipt: 'receipt', payment: 'coin', service: 'gear', quote: 'receipt', file: 'file', note: 'note', wa: 'whatsapp', disc: 'chat', event: 'calendar' };
+const TL_ICON = { lead: 'target', convert: 'userplus', customer: 'user', edit: 'pencil', project: 'project', stage: 'check', receipt: 'receipt', payment: 'coin', service: 'gear', quote: 'receipt', file: 'file', note: 'note', wa: 'whatsapp', disc: 'chat', event: 'calendar', ticket: 'tool', ticket_done: 'check', claim: 'shield', amc: 'calendar', svc_bill: 'receipt' }; /* ticket … svc_bill: Service desk (api/profile.php) */
 
 function copyText(t, what) {
   const ok = () => toast(`Copied${what ? ' ' + what : ''}`);
@@ -17,7 +17,7 @@ const pfaLine = v => String(v).split(String.fromCharCode(10)).map(x => x.trim())
 /* Customer page tabs in four groups: Overview · Details (the five numbered pages) · Documents · Money. Each view keeps its own key
    (PFT, data-pt), so links that open a view by key still work; every sub-tab button stays in the page, only the other groups' rows are hidden.
    The Details tab shows the total of the red "missing" counts. A group remembers the last sub-tab opened (PFG_LAST, this browser tab only). */
-const PFG = [['overview', 'Overview', 'user', ['overview']], ['details', 'Details', 'clipboard', null], ['docs_g', 'Documents', 'file', ['docs', 'ksebl', 'warranty', 'mnre']], ['money', 'Money', 'wallet', ['pay', 'tax', 'ps', 'comm']]];
+const PFG = [['overview', 'Overview', 'user', ['overview']], ['details', 'Details', 'clipboard', null], ['docs_g', 'Documents', 'file', ['docs', 'ksebl', 'warranty', 'mnre']], ['money', 'Money', 'wallet', ['pay', 'tax', 'ps', 'comm']], ['svc_g', 'Service', 'tool', ['service']]]; /* Service: the Service desk records (app62.js sdkProfileTab), only with Service desk access */
 const PFG_LAST = {};
 const pfGroupOf = (k, pgKeys) => (PFG.find(g => (g[3] || pgKeys).includes(k)) || PFG[0])[0];
 /* Header redesign (2026-11-24): the four group tabs sit at the foot of the header card (underline tabs, .cuh-tabs). A tab is
@@ -140,7 +140,7 @@ async function pgCustomer(id) {
   const cpv = (v, l) => `<button class="pfv inl" data-cp="${esc(v)}" data-l="${l}" title="Click to copy">${esc(v)}<i class="i i-copy"></i></button>`;
   const kw = p0 && +p0.kw ? +p0.kw : +((c.projects || []).find(j => +j.kw) || {}).kw || 0, since = val('created', 'date');
   const meta = [kw ? ['sun', `${kw} kW`] : 0, since ? ['calendar', `Customer since ${since}`] : 0].filter(Boolean).map(([ic, t]) => `<span class="cuh-m"><i class="i i-${ic}"></i>${esc(t)}</span>`).join('');
-  const tabsH = pfTabsHtml([['overview', 'Overview', 'user'], ...PFP.PAGES.map((pg, i) => [pg.key, pg.tab, pg.icon, i + 1]), ...(canR('files') ? [['docs', 'Documents', 'file', 0, c.files.length]] : []), ['ksebl', 'KSEB login', 'lock'], ['warranty', 'Warranty card', 'shield'], ['mnre', 'MNRE warranty card', 'award'], ...(ME.role === 'admin' ? [['pay', 'Payments', 'card']] : []), ...(FIN() ? [['tax', 'Tax bill', 'receipt']] : []), ...(ME.role === 'admin' ? [['ps', 'Purchases and services', 'coin'], ['comm', 'Commission / Incentive', 'users']] : [])], pgKeys, cnt0);
+  const tabsH = pfTabsHtml([['overview', 'Overview', 'user'], ...PFP.PAGES.map((pg, i) => [pg.key, pg.tab, pg.icon, i + 1]), ...(canR('files') ? [['docs', 'Documents', 'file', 0, c.files.length]] : []), ['ksebl', 'KSEB login', 'lock'], ['warranty', 'Warranty card', 'shield'], ['mnre', 'MNRE warranty card', 'award'], ...(ME.role === 'admin' ? [['pay', 'Payments', 'card']] : []), ...(FIN() ? [['tax', 'Tax bill', 'receipt']] : []), ...(ME.role === 'admin' ? [['ps', 'Purchases and services', 'coin'], ['comm', 'Commission / Incentive', 'users']] : []), ...(canR('service') && !BA() && typeof sdkProfileTab === 'function' ? [['service', 'Service desk', 'tool']] : [])], pgKeys, cnt0);
   $('#main').innerHTML = `
    <div class="card cuh"><div class="cuh-top"><div class="cuh-av" aria-hidden="true">${esc(initials)}</div>
      <div class="cuh-id"><h2>${esc(c.name)}</h2><div class="cuh-meta">${p0 ? pill(p0.stage, typeof stepCls === 'function' ? stepCls(p0.stage) : '') : pill('No project yet')}${typeof feasSpot === 'function' ? feasSpot(c.id) : ''}${meta}</div></div>
@@ -189,11 +189,11 @@ async function pgCustomer(id) {
   const bindGoto = () => $$('[data-goto]').forEach(b => b.onclick = () => { showTab(b.dataset.goto); scrollTo({ top: 0, behavior: 'smooth' }); });
   const refresh = () => route();
   /* Purchases and services (admin only): a read-only view of the project's purchases and services, no money (app34.js acProfileTab); editing is in Accounts › Project cost */
-  const showTab = (k, edit) => { if (k === 'ps' && PFT === 'ps' && $('#acx_psb')) return; if (!acLeaveOk()) return; acLeft(); if ((k === 'ps' || k === 'comm' || k === 'pay') && ME.role !== 'admin') k = 'overview'; PFT = k; $$('[data-pt]').forEach(b => b.classList.toggle('on', b.dataset.pt === k)); pfTabsShow(k); $('.pfgrid').hidden = k !== 'overview'; const box = $('#pfbody'); box.innerHTML = '';
+  const showTab = (k, edit) => { if (k === 'ps' && PFT === 'ps' && $('#acx_psb')) return; if (!acLeaveOk()) return; acLeft(); if ((k === 'ps' || k === 'comm' || k === 'pay') && ME.role !== 'admin') k = 'overview'; if (k === 'service' && (!canR('service') || BA() || typeof sdkProfileTab !== 'function')) k = 'overview'; PFT = k; $$('[data-pt]').forEach(b => b.classList.toggle('on', b.dataset.pt === k)); pfTabsShow(k); $('.pfgrid').hidden = k !== 'overview'; const box = $('#pfbody'); box.innerHTML = '';
     if (k === 'plant') renderPlant(box, st.c, id, !!edit, st, refresh);
     else if (pgKeys.includes(k)) renderPfPage(box, st, k, !!edit, refresh);
     if (k === 'ksebl' && typeof renderKsebLogin === 'function') renderKsebLogin(box, st.c, id);
-    if (k === 'docs') renderDocs(box, st.c, id); if (k === 'warranty') renderWarranty(box, st.c, id); if (k === 'mnre') renderMnre(box, st.c, id); if (k === 'tax') renderTax(box, st.c, id); if (k === 'pay') payTab(box, st.c, id); if (k === 'ps') acProfileTab(box, st.c, id); if (k === 'comm') commProfileTab(box, st.c, id); };
+    if (k === 'docs') renderDocs(box, st.c, id); if (k === 'warranty') renderWarranty(box, st.c, id); if (k === 'mnre') renderMnre(box, st.c, id); if (k === 'tax') renderTax(box, st.c, id); if (k === 'pay') payTab(box, st.c, id); if (k === 'ps') acProfileTab(box, st.c, id); if (k === 'comm') commProfileTab(box, st.c, id); if (k === 'service') sdkProfileTab(box, st.c, id); };
   $$('[data-pt]').forEach(b => b.onclick = () => showTab(b.dataset.pt));
   $$('[data-pg]').forEach(b => b.onclick = () => { const g = PFG.find(x => x[0] === b.dataset.pg), keys = $$(`[data-sub-of="${g[0]}"] [data-pt]`).map(x => x.dataset.pt); showTab(g[0] === 'overview' ? 'overview' : (keys.includes(PFG_LAST[g[0]]) ? PFG_LAST[g[0]] : keys[0])); });
   bindGoto();

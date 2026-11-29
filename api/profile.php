@@ -89,6 +89,7 @@ function handle_profile($a) {
     if (!$fin) $detail = trim(preg_replace('/\s*(·\s*)?₹\s?[\d,]+(\.\d+)?/u', '', (string)$detail), " ·"); // no money in the timeline without finance access (e.g. "Tax bill saved · 59 · ₹2,25,000")
     $ev[] = ['seq' => count($ev), 'ts' => $ts, 'kind' => $kind, 'title' => $title, 'detail' => (string)$detail, 'user' => (string)$user] + $extra; };
   $money = fn($v) => $fin ? ' · ₹' . number_format((float)$v) : '';
+  $svcR = can('service') && !is_ba(); /* Service desk events (below) only for people who may open it; a Business Associate never */
 
   // lead origin
   foreach (rows('SELECT * FROM leads WHERE customer_id=?', [$cid]) as $l) {
@@ -114,7 +115,7 @@ function handle_profile($a) {
       $refs[] = ['stage' => $lbl, 'ref' => $sd['ref'], 'date' => $sd['date'], 'amount' => $fin ? (float)$sd['amount'] : null, 'project' => $p['title']];
     }
     foreach (rows('SELECT * FROM payments WHERE project_id=? ORDER BY id', [$p['id']]) as $pay) if ($fin) $add($pay['created'] ?: $pay['date'], 'payment', 'Payment received', '₹' . number_format((float)$pay['amount']) . ($pay['mode'] ? ' · ' . $pay['mode'] : '') . ($pay['note'] ? ' · ' . $pay['note'] : ''));
-    foreach (rows('SELECT * FROM services WHERE project_id=? ORDER BY id', [$p['id']]) as $sv) $add($sv['date'] . ' 00:00:00', 'service', $sv['type'] . ' — ' . $sv['status'], trim(($sv['technician'] ? 'by ' . $sv['technician'] : '') . ($sv['notes'] ? ' · ' . $sv['notes'] : ''), ' ·'), $sv['user'], ['local' => 1]);
+    foreach (rows('SELECT * FROM services WHERE project_id=? ORDER BY id', [$p['id']]) as $sv) $add($sv['date'] . ' 00:00:00', 'service', $sv['type'] . ' — ' . $sv['status'], trim(($sv['technician'] ? 'by ' . $sv['technician'] : '') . ($sv['notes'] ? ' · ' . $sv['notes'] : ''), ' ·'), $sv['user'], ['local' => 1] + ($svcR && $sv['ticket_id'] ? ['link' => '#/service/' . (int)$sv['ticket_id'] . '/job/' . (int)$sv['id']] : []));
     $idx = array_search($p['stage'], $labels, true);
     $done = []; foreach ($steps as $s) $done[$s['stage']] = $s['created'];
     $progress[] = ['id' => (int)$p['id'], 'title' => $p['title'], 'kw' => $p['kw'], 'stage' => $p['stage'], 'idx' => $idx === false ? -1 : $idx, 'key' => $idx === false ? '' : (PIPE[$idx][0] ?? ''), 'loan' => (string)($p['loan'] ?? ''), 'total' => count($labels),
@@ -130,6 +131,29 @@ function handle_profile($a) {
   }
   foreach (rows('SELECT e.*, u.name un FROM events e LEFT JOIN users u ON u.id=e.user_id WHERE e.customer_id=? OR e.project_id IN (SELECT id FROM projects WHERE customer_id=?)', [$cid, $cid]) as $e)
     $add($e['start'], 'event', ($e['type'] ?: 'Event') . ': ' . $e['title'], $e['status'] . ($e['location'] ? ' · ' . $e['location'] : ''), $e['un'], ['local' => 1]);
+
+  /* Service desk (api/service*.php): tickets logged / resolved / closed, visits not on a project, warranty claims raised / fitted, AMC
+     contracts added / renewed, and (finance) service bills and payments. Ticket, contract and bill times are UTC; claim steps and visit dates local. */
+  if ($svcR) {
+    foreach (rows('SELECT t.*, u.name cn FROM tickets t LEFT JOIN users u ON u.id=t.created_by WHERE t.customer_id=? ORDER BY t.id', [$cid]) as $t) {
+      $l = ['link' => '#/service/' . (int)$t['id']]; $tt = $t['no'] . ' · ' . $t['title'];
+      $add($t['created'], 'ticket', 'Service ticket logged: ' . $tt, trim($t['priority'] . ($t['category'] !== '' && $t['category'] !== $t['title'] ? ' · ' . $t['category'] : '') . ' · from ' . $t['source'], ' ·'), $t['cn'] ?? ($t['source'] === 'AMC' ? 'System' : ''), $l);
+      if ($t['resolved_at']) $add($t['resolved_at'], 'ticket_done', 'Service ticket resolved: ' . $tt, '', '', $l);
+      if ($t['closed_at']) $add($t['closed_at'], $t['status'] === 'Cancelled' ? 'ticket' : 'ticket_done', ($t['status'] === 'Cancelled' ? 'Service ticket cancelled: ' : 'Service ticket closed: ') . $tt, '', '', $l); }
+    foreach (rows('SELECT * FROM services WHERE ticket_id IS NOT NULL AND customer_id=? AND (project_id IS NULL OR project_id NOT IN (SELECT id FROM projects WHERE customer_id=?)) ORDER BY id', [$cid, $cid]) as $sv)
+      if ($sv['date']) $add($sv['date'] . ' 00:00:00', 'service', $sv['type'] . ' — ' . $sv['status'], trim(($sv['technician'] ? 'by ' . $sv['technician'] : '') . ($sv['report_no'] ? ' · ' . $sv['report_no'] : ''), ' ·'), $sv['user'], ['local' => 1, 'link' => '#/service/' . (int)$sv['ticket_id'] . '/job/' . (int)$sv['id']]);
+    foreach (rows('SELECT * FROM warranty_claims WHERE customer_id=? ORDER BY id', [$cid]) as $w) {
+      $l = ['link' => $w['ticket_id'] ? '#/service/' . (int)$w['ticket_id'] : '#/service/claims']; $what = $w['no'] . ' · ' . $w['item'] . ($w['make'] !== '' ? ' ' . $w['make'] : '');
+      $add($w['created'], 'claim', 'Warranty claim raised: ' . $what, trim(($w['serial'] !== '' ? 'Serial ' . $w['serial'] : '') . ($w['fault'] !== '' ? ' · ' . $w['fault'] : ''), ' ·'), '', $l);
+      foreach (svc_json_arr($w['log']) as $g) if (($g['status'] ?? '') === 'Fitted' && !empty($g['date']))
+        $add(strlen($g['date']) === 16 ? $g['date'] . ':00' : $g['date'], 'claim', 'Warranty replacement fitted: ' . $what, trim(($w['new_serial'] !== '' ? 'New serial ' . $w['new_serial'] : '') . (($g['note'] ?? '') !== '' ? ' · ' . $g['note'] : ''), ' ·'), $g['user'] ?? '', $l + ['local' => 1]); }
+    foreach (rows('SELECT a.*, pl.name plan FROM amc_contracts a LEFT JOIN amc_plans pl ON pl.id=a.plan_id WHERE a.customer_id=? ORDER BY a.id', [$cid]) as $k)
+      $add($k['created'], 'amc', ($k['renewed_from'] ? 'AMC renewed' : 'AMC contract added') . ($k['plan'] ? ': ' . $k['plan'] : ''), trim($k['start'] . ' to ' . ($k['end'] ?: 'open') . ' · a visit every ' . (int)$k['interval_months'] . ' months' . ((float)$k['price'] ? $money($k['price']) : '') . ($k['status'] !== 'Active' ? ' · ' . $k['status'] : ''), ' ·'), '', ['link' => '#/service/amc']);
+    if ($fin) foreach (rows('SELECT * FROM svc_bills WHERE customer_id=? ORDER BY id', [$cid]) as $b) {
+      $add($b['created'], 'svc_bill', 'Service bill ' . $b['no'], trim(['amc' => 'AMC', 'service' => 'Service', 'spares' => 'Spares'][$b['kind']] ?? $b['kind']) . $money($b['total']) . ' · ' . $b['status'], '', ['link' => '#/service/bills']);
+      foreach (rows('SELECT * FROM svc_payments WHERE bill_id=? ORDER BY id', [(int)$b['id']]) as $y)
+        $add($y['created'], 'payment', 'Service payment received', '₹' . number_format((float)$y['amount']) . ' · ' . $y['mode'] . ($y['receipt_no'] ? ' · receipt ' . $y['receipt_no'] : '') . ' · bill ' . $b['no'], $y['user'], ['link' => '#/service/bills']); }
+  }
 
   usort($ev, fn($x, $y) => strcmp($y['ts'], $x['ts']) ?: $y['seq'] <=> $x['seq']); // newest first; same second → later step first
   out(['events' => $ev, 'progress' => $progress, 'pipe' => array_column(PIPE, 0), 'refs' => array_values(array_filter($refs, fn($r) => $r['ref'] || $r['date'] || $r['amount']))]);

@@ -114,7 +114,9 @@ async function sdkCustField(host, opt = {}) {
 }
 
 // ---------- New ticket window ----------
-// pre = { customer_id, project_id, category, title, source, priority } — a later step opens it from a customer's profile or a reading
+// pre = { customer_id, project_id, category, title, source, priority, visit_date, assigned_to } — opened from a customer's profile, a reading,
+// or pipeline step 4. pre.job_type (one of boot.service_types, e.g. 'AMC visit') also adds that visit (job) to the new ticket on the visit
+// date, given to the same person (app62.js / app6.js amcBoard).
 async function sdkNewTicket(pre = {}) {
   let b; try { b = await sdkBoot(); } catch (e) { return; }
   const opts = (arr, cur) => arr.map(([v, l]) => `<option value="${esc(v)}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('');
@@ -150,7 +152,8 @@ async function sdkNewTicket(pre = {}) {
     const btn = $('#sdks', m); btn.disabled = true;
     try { const r = await api('service', 'save', { customer_id: cust.id, project_id: +$('#sdkpj', m).value || 0, category: $('#sdkcat', m).value, priority: $('#sdkpr', m).value, source: $('#sdksrc', m).value,
         title, details: $('#sdkde', m).value, assigned_to: +$('#sdkto', m).value || 0, visit_date: $('#sdkvd', m).value });
-      m.remove(); toast(`Ticket ${r.no} logged`); location.hash = '#/service/' + r.id; }
+      if (pre.job_type) { try { await api('service', 'job_save', { ticket_id: r.id, type: pre.job_type, date: $('#sdkvd', m).value, assigned_to: +$('#sdkto', m).value || 0 }); } catch (e) { } }
+      m.remove(); toast(`Ticket ${r.no} logged${pre.job_type ? ' with its visit' : ''}`); location.hash = '#/service/' + r.id; }
     catch (e) { btn.disabled = false; }
   };
 }

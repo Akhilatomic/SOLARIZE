@@ -149,9 +149,10 @@ function handle_crud($t, $a) {
       if ($t === 'customers') {
         q('DELETE FROM kseb_logins WHERE customer_id=?', [$id]); q('DELETE FROM plant WHERE customer_id=?', [$id]); q('DELETE FROM subsidy_log WHERE customer_id=?', [$id]); q('DELETE FROM subsidy_track WHERE customer_id=?', [$id]); q('DELETE FROM fees WHERE customer_id=?', [$id]); q('DELETE FROM gen_docs WHERE customer_id=?', [$id]); q('DELETE FROM commissions WHERE customer_id=?', [$id]); q('DELETE FROM cust_cost WHERE customer_id=?', [$id]); q('DELETE FROM acc_track WHERE customer_id=?', [$id]);
         foreach (rows('SELECT id FROM projects WHERE customer_id=?', [$id]) as $p) purge_project($p['id']);
+        trash_purge_service($id); /* tickets, jobs, AMC, claims, bills, readings: in the bin with the customer (trash_spec_customer) */
         qs_purge_where('customer_id=?', [$id]); q('DELETE FROM quotes WHERE customer_id=?', [$id]); q('DELETE FROM messages WHERE customer_id=?', [$id]); q('UPDATE leads SET customer_id=NULL WHERE customer_id=?', [$id]);
       }
-      if ($t === 'projects') { purge_project($id); q('DELETE FROM project_steps WHERE project_id=?', [$id]); q('DELETE FROM stage_data WHERE project_id=?', [$id]); q('DELETE FROM services WHERE project_id=?', [$id]); }
+      if ($t === 'projects') { purge_project($id); q('DELETE FROM project_steps WHERE project_id=?', [$id]); q('DELETE FROM stage_data WHERE project_id=?', [$id]); q('DELETE FROM services WHERE project_id=? AND ticket_id IS NULL', [$id]); }
       if ($t === 'leads' || $t === 'customers') { $col = $t === 'leads' ? 'lead_id' : 'customer_id';
         foreach (rows("SELECT id FROM discussions WHERE $col=?", [$id]) as $d) { q('DELETE FROM disc_msgs WHERE discussion_id=?', [$d['id']]); q('DELETE FROM disc_reads WHERE discussion_id=?', [$d['id']]); }
         q("DELETE FROM discussions WHERE $col=?", [$id]); q("DELETE FROM notifs WHERE $col=?", [$id]); }
@@ -177,7 +178,8 @@ function handle_crud($t, $a) {
       $linked = array_column(rows('SELECT id FROM leads WHERE customer_id=?', [$cu['id']]), 'id');
       db()->exec('BEGIN IMMEDIATE'); /* all or nothing, as in delete */
       trash_put('Customer (reverted to lead)', $cu['name'] . ($projs ? ' · ' . count($projs) . ' project(s)' : '') . ($nf ? " · $nf document(s)" : ''), trash_spec_customer($cu['id'], false), [], [['leads', 'customer_id', $cu['id'], $linked]]);
-      foreach ($pids as $pid) { purge_project($pid); q('DELETE FROM project_steps WHERE project_id=?', [$pid]); q('DELETE FROM stage_data WHERE project_id=?', [$pid]); q('DELETE FROM services WHERE project_id=?', [$pid]); q('DELETE FROM projects WHERE id=?', [$pid]); }
+      foreach ($pids as $pid) { purge_project($pid); q('DELETE FROM project_steps WHERE project_id=?', [$pid]); q('DELETE FROM stage_data WHERE project_id=?', [$pid]); q('DELETE FROM services WHERE project_id=? AND ticket_id IS NULL', [$pid]); q('DELETE FROM projects WHERE id=?', [$pid]); }
+      trash_purge_service($cu['id']); /* in the bin with the customer (trash_spec_customer) */
       foreach (rows('SELECT path FROM files WHERE customer_id=?', [$cu['id']]) as $f) @unlink(dirname(__DIR__) . '/data/uploads/' . basename($f['path']));
       q('DELETE FROM files WHERE customer_id=?', [$cu['id']]);
       $gone = ($projs ? count($projs) . ' project(s) incl. status & ' . (int)$pay['n'] . ' payment(s), ' : '') . ($nf ? "$nf document(s)" : '');

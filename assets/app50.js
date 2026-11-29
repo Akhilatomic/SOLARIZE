@@ -1,5 +1,5 @@
 // Solarize CRM - Ctrl+K quick search (owner's choice 2026-11-20). One box, from anywhere: pages of the menu, leads, customers,
-// projects and quotations (api/find.php), each only as far as the person may open them. ↑ ↓ to move, Enter to open, Esc to close.
+// projects, quotations, service tickets and warranty claims (api/find.php), each only as far as the person may open them. ↑ ↓ to move, Enter to open, Esc to close.
 // Also the Search button in the top bar (and "/" when not typing in a field).
 const QS = { m: null, t: 0, seq: 0, items: [], sel: 0 };
 document.addEventListener('keydown', e => {
@@ -50,6 +50,8 @@ function qsDraw(q, d) {
     groups.push(['Leads', (d.leads || []).map(l => ({ k: 'lead', id: l.id, icon: 'target', title: l.name || 'Lead', sub: [l.phone, l.city, l.status, l.customer_id ? 'now a customer' : ''].filter(Boolean).join(' · ') }))]);
     groups.push(['Customers', (d.customers || []).map(c => ({ k: 'cust', icon: 'users', title: c.name, sub: [c.phone, c.consumer_no, c.district].filter(Boolean).join(' · '), go: '#/customers/' + c.id }))]);
     groups.push(['Projects', (d.projects || []).map(p => ({ k: 'proj', icon: 'project', title: p.title || p.customer || 'Project', sub: [p.customer, p.kw ? p.kw + ' kW' : '', p.stage].filter(Boolean).join(' · '), go: '#/projects/' + p.id }))]);
+    groups.push(['Service tickets', (d.tickets || []).map(t => ({ k: 'ticket', icon: 'tool', title: t.no + (t.title ? ' · ' + t.title : ''), sub: [t.customer, t.status].filter(Boolean).join(' · '), go: '#/service/' + t.id }))]);
+    groups.push(['Warranty claims', (d.claims || []).map(w => ({ k: 'claim', id: w.id, icon: 'shield', title: w.no + ' · ' + [w.item, w.make].filter(Boolean).join(' '), sub: [w.customer, w.serial ? 'Serial ' + w.serial : '', w.new_serial ? 'new ' + w.new_serial : '', w.status].filter(Boolean).join(' · '), go: '#/service/claims' }))]);
     groups.push(['Quotations', (d.quotes || []).map(x => ({ k: 'quote', icon: 'receipt', title: x.number || 'Quotation', sub: [x.who, x.date ? dmy(x.date) : '', x.total ? inr(x.total) : '', x.status].filter(Boolean).join(' · '), go: '#/quotes/' + x.id }))]);
   }
   QS.items = []; QS.sel = 0;
@@ -65,5 +67,6 @@ function qsMark() { const m = QS.m; if (!m) return; $$('.qs-i', m).forEach(b => 
 function qsGo(it) {
   if (QS.m) QS.m.remove();
   if (it.k === 'lead') { if (typeof leadModal === 'function') leadModal(it.id); return; }
+  if (it.k === 'claim' && typeof sdkClaimView === 'function') { location.hash = it.go; setTimeout(() => sdkClaimView(it.id, () => { if (/^#\/service\/?$/.test(location.hash)) route(); })); return; } /* the claims tab, with the claim open */
   location.hash = it.go;
 }

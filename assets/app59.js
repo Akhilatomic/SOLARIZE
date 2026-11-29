@@ -12,7 +12,9 @@ const SDK_KIND = { amc: 'AMC', service: 'Service', spares: 'Spares' };
 const SDK_MODES = ['Cash', 'UPI', 'Bank transfer', 'Cheque', 'Card'];
 const SDK_GSTS = [0, 5, 12, 18, 28];
 const sdkOpt = (arr, cur) => arr.map(([v, l]) => `<option value="${esc(v)}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('');
-const sdkFinW = () => canW('finance') && canW('service');
+const sdkFinW = () => canW('finance') && canW('service'); /* prices (plans, contracts) */
+/* bills and payments: the same rule as svc_bill_writer() (api/service_amc.php) — reads the desk and the money, and writes both, or does the books (Accounts edit) */
+const sdkBillW = () => canR('service') && canR('finance') && ((canW('finance') && canW('service')) || canW('accounts'));
 const sdkD = s => s ? dshort(s) : '';
 const sdkMonths = n => `${+n} month${+n === 1 ? '' : 's'}`;
 
@@ -35,7 +37,7 @@ function sdkAmcCols(fin, td) {
     ['Last visit', r => r.last_done ? esc(sdkD(r.last_done)) : '<span class="mut">None</span>'],
     ['Next visit', r => sdkNextCell(r, td)],
     ...(fin ? [['Bill', r => r.bill_no ? `${pill(r.bill_status, SDK_BILL_ST[r.bill_status])}<br><small class="mut">${esc(r.bill_no)}</small>` : '<span class="mut">Not billed</span>']] : []),
-    ['', r => `<span class="sdk-ra">${ctxW() && r.status !== 'Cancelled' ? `<button type="button" class="btn sec sm" data-arenew="${+r.id}">Renew</button>` : ''}${fin && sdkFinW() && !r.bill_no && r.status !== 'Cancelled' ? `<button type="button" class="btn sec sm" data-abill="${+r.id}">Bill</button>` : ''}<button type="button" class="btn sec sm" data-aopen="${+r.id}">Open</button></span>`, 'sdk-c-ra']];
+    ['', r => `<span class="sdk-ra">${ctxW() && r.status !== 'Cancelled' ? `<button type="button" class="btn sec sm" data-arenew="${+r.id}">Renew</button>` : ''}${fin && sdkBillW() && !r.bill_no && r.status !== 'Cancelled' ? `<button type="button" class="btn sec sm" data-abill="${+r.id}">Bill</button>` : ''}<button type="button" class="btn sec sm" data-aopen="${+r.id}">Open</button></span>`, 'sdk-c-ra']];
 }
 const ctxW = () => !!(SDK.boot && SDK.boot.can_write);
 sdkTab('amc', {
@@ -105,7 +107,7 @@ async function sdkAmcView(id, done) {
     ${d.chain.length > 1 ? `<p class="mut u-fs13">Contract history: ${d.chain.map(x => `${esc(sdkD(x.start))} – ${esc(x.end ? sdkD(x.end) : 'open')} (${esc(x.status)})`).join(' → ')}</p>` : ''}
    </div>
    <div class="lvf">${w && c.status !== 'Cancelled' ? '<button class="btn bad" data-can type="button">Cancel contract</button>' : ''}<span class="sp"></span>
-    ${fin && sdkFinW() && !c.bill_no && c.status !== 'Cancelled' ? '<button class="btn sec" data-bill type="button"><i class="i i-receipt"></i> Bill</button>' : ''}
+    ${fin && sdkBillW() && !c.bill_no && c.status !== 'Cancelled' ? '<button class="btn sec" data-bill type="button"><i class="i i-receipt"></i> Bill</button>' : ''}
     ${w && c.status !== 'Cancelled' ? '<button class="btn sec" data-ren type="button">Renew</button><button class="btn" data-ed type="button"><i class="i i-pencil"></i> Edit</button>' : ''}</div></div>`);
   m.classList.add('lvmod');
   const close = () => m.remove(), again = () => { close(); if (done) done(); };
@@ -241,7 +243,7 @@ sdkTab('bills', {
     box.innerHTML = `<div class="sdk-filters"><span class="sdk-seg" role="group" aria-label="Bills or payments"><button type="button" data-bvw="bills" class="${F.view === 'bills' ? 'on' : ''}">Bills</button><button type="button" data-bvw="pays" class="${F.view === 'pays' ? 'on' : ''}">Payments</button></span>
       <input type="search" id="sdkbq" placeholder="${F.view === 'bills' ? 'Search bill no., customer, phone…' : 'Search receipt no., bill no., customer, reference…'}" value="${esc(F.q)}" aria-label="Search">
       ${F.view === 'bills' ? `<select id="sdkbk" aria-label="Kind">${sdkOpt([['', 'Any kind'], ...Object.entries(SDK_KIND)], F.kind)}</select><select id="sdkbs" aria-label="Status">${sdkOpt([['', 'Any status'], ['open', 'Not fully paid'], ...Object.keys(SDK_BILL_ST).map(s => [s, s])], F.status)}</select>` : ''}
-      <span class="sp"></span>${sdkFinW() ? '<button type="button" class="btn sm" id="sdkbnew"><i class="i i-plus"></i> New bill</button>' : ''}</div>
+      <span class="sp"></span>${sdkBillW() ? '<button type="button" class="btn sm" id="sdkbnew"><i class="i i-plus"></i> New bill</button>' : ''}</div>
      <div id="sdkbt"><p class="mut">Loading…</p></div>`;
     $$('[data-bvw]', box).forEach(x => x.onclick = () => { F.view = x.dataset.bvw; ctx.redraw(); });
     const load = async () => {

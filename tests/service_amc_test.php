@@ -154,7 +154,7 @@ chk(call($eng, 'service', 'amc_cancel', ['id' => $k7])['_code'] === 200 && $one(
 /* ---------- bills: finance only ---------- */
 chk(call($eng, 'service', 'bill_list')['_code'] === 403 && call($eng, 'service', 'bill_save', ['customer_id' => $c1, 'lines' => [['item' => 'x', 'qty' => 1, 'rate' => 1]]])['_code'] === 403, 'engineer (no finance): no bills');
 chk(call($acc, 'service', 'bill_list')['_code'] === 200, 'accounts (finance) reads the bills');
-chk(call($acc, 'service', 'bill_save', ['customer_id' => $c1, 'lines' => [['item' => 'x', 'qty' => 1, 'rate' => 1]]])['_code'] === 403, 'accounts cannot write bills (no service / finance write)');
+chk(call($acc, 'service', 'bill_save', ['customer_id' => $c1, 'lines' => []])['_code'] === 400, 'accounts may write bills (Accounts edit): an empty bill is refused on its lines, not on the role');
 /* the same cases as tests/svc.test.js billTotals */
 $cases = [[[['qty' => 1, 'rate' => 2500, 'gst' => 18]], [2500, 450, 2950, 0]], [[['qty' => 3, 'rate' => 33.33, 'gst' => 18], ['qty' => 1, 'rate' => 100, 'gst' => 0]], [199.99, 18, 218, 0.01]],
   [[['qty' => 1, 'rate' => 10.05, 'gst' => 5]], [10.05, 0.5, 11, 0.45]], [[['qty' => 2, 'rate' => 0.1, 'gst' => 12], ['qty' => 1, 'rate' => 0.2, 'gst' => 12]], [0.4, 0.04, 0, -0.44]],
@@ -169,7 +169,7 @@ $r2 = call($admin, 'service', 'bill_save', ['customer_id' => $c1, 'lines' => [['
 chk(str_ends_with($r2['no'] ?? '', "/SRV/$fy/002") && $r2['total'] == 2950, 'the next bill is 002');
 chk(call($admin, 'service', 'bill_save', ['customer_id' => $c1, 'lines' => [['item' => 'Zero', 'qty' => 1, 'rate' => 0, 'gst' => 18]]])['_code'] === 400 && call($admin, 'service', 'bill_save', ['customer_id' => $c1, 'lines' => [['item' => 'Bad', 'qty' => 0, 'rate' => 5]]])['_code'] === 400, 'a ₹0 bill or a line with qty 0 refused');
 $g = call($acc, 'service', 'bill_get', null, "&id=$b1");
-chk($g['_code'] === 200 && count($g['bill']['lines']) === 2 && $g['bill']['round_off'] == 0.01 && $g['bill']['balance'] == 218 && isset($g['company']) && empty($g['can_write']), 'bill_get: lines, round off, balance, company; accounts cannot write');
+chk($g['_code'] === 200 && count($g['bill']['lines']) === 2 && $g['bill']['round_off'] == 0.01 && $g['bill']['balance'] == 218 && isset($g['company']) && !empty($g['can_write']) && empty($g['can_manage']), 'bill_get: lines, round off, balance, company; accounts may write, not cancel');
 /* payments */
 chk(call($admin, 'service', 'pay_save', ['bill_id' => $b1, 'amount' => 100, 'mode' => 'UPI'])['_code'] === 422, 'a UPI payment needs the reference number');
 chk(call($admin, 'service', 'pay_save', ['bill_id' => $b1, 'amount' => 0, 'mode' => 'Cash'])['_code'] === 400 && call($admin, 'service', 'pay_save', ['bill_id' => $b1, 'amount' => 500, 'mode' => 'Cash'])['_code'] === 400, 'amount 0 or more than the balance refused');

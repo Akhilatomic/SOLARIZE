@@ -474,7 +474,10 @@ async function pgDashboard() {
   const sumTiles = [['<i class="i i-calendar"></i>', d.due_today, 'Follow-ups today', 'today'], ['<i class="i i-alert"></i>', d.overdue, 'Overdue', 'overdue'],
     BA() ? ['<i class="i i-project"></i>', d.proj_active, 'Active projects', 'projects'] : ['<i class="i i-card"></i>', d.dues.length, 'Payments due', 'dues'],
     ['<i class="i i-folder"></i>', d.kseb_pending.length, 'Docs pending', 'docs'],
-    ['<i class="i i-clipboard"></i>', feeDue('feasibility').length, 'Feasibility fee pending', 'fee-feasibility'], ['<i class="i i-receipt"></i>', feeDue('registration').length, 'Registration fee pending', 'fee-registration']]
+    ['<i class="i i-clipboard"></i>', feeDue('feasibility').length, 'Feasibility fee pending', 'fee-feasibility'], ['<i class="i i-receipt"></i>', feeDue('registration').length, 'Registration fee pending', 'fee-registration'],
+    /* Service desk (api/ops.php svc_dash_counts; only sent to people with Service desk access) */
+    ['<i class="i i-tool"></i>', d.svc_open, 'Open service tickets', 'svc'], ['<i class="i i-tool"></i>', d.svc_overdue, 'Service tickets overdue', 'svc-overdue'],
+    ['<i class="i i-tool"></i>', d.amc_due, 'AMC visits due', 'svc-amc'], ['<i class="i i-tool"></i>', d.my_jobs_today, 'My service visits today', 'svc-jobs']]
     .filter(t => +t[1] > 0);
   $('#main').innerHTML =`<div class="dhead"><div><h2>Hello, ${esc(first)}!</h2><div class="mut">${BA() ? 'Here’s how your leads and customers are doing today.' : 'Here’s how Jasper Solar is doing today.'}</div></div><div class="dhr">${QA.length ? `<div class="dqa">${QA.map(q => `<button class="btn sec sm" data-qa="${q[0]}"><i class="i i-plus"></i> ${q[1]}</button>`).join('')}</div>` : ''}<div class="dteam" id="dteam" role="button" tabindex="0" title="Who is online"></div><div class="mut dtime">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div></div>
   <div class="dg">
@@ -517,6 +520,9 @@ async function pgDashboard() {
   const tileGo = k => {
     if (k === 'today' || k === 'overdue') { LF.appt = k; LF.active = 'active'; location.hash = '#/leads'; return; }
     if (k === 'projects') { location.hash = '#/projects'; return; }
+    if (k.startsWith('svc')) { /* app62.js reads #/service/<tab> and #/service/overdue */
+      if (k === 'svc' && typeof SDK !== 'undefined') Object.assign(SDK.f, { status: 'active', overdue: 0 });
+      location.hash = { svc: '#/service/tickets', 'svc-overdue': '#/service/overdue', 'svc-amc': '#/service/amcdue', 'svc-jobs': '#/service/jobs' }[k]; return; }
     if (k === 'dues') {
       const m = dashList('Payments due', d.dues, p => `<span><b>${esc(p.customer || p.title)}</b><small class="mut">${esc(p.title)}</small></span><b class="over">${inr(p.due)}</b>`, 'No payments due');
       $$('.dlr', m).forEach(b => b.onclick = () => { m.remove(); TAB.proj = 'overview'; location.hash = '#/projects/' + d.dues[+b.dataset.i].id; });

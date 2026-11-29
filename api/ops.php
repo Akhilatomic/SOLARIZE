@@ -3,6 +3,8 @@
 
 /* the dashboard's Recent activity: work on leads, customers and projects (not sign-ins, settings, security, backups or commissions) */
 const RECENT_ENTITIES = "'leads','customers','projects','payments','quotes','subsidy','surveys','files','fees','events','receipts'";
+/* … and, for people who read the Service desk, its tickets (audit entity 'tickets': logged, moved, deleted) */
+const RECENT_SVC = ",'tickets'";
 function handle_dashboard() {
   need('dashboard');
   $today = date('Y-m-d'); $month = date('Y-m');
@@ -50,7 +52,7 @@ function handle_dashboard() {
     'sources' => rows("SELECT COALESCE(NULLIF(source,''),'Unknown') s, COUNT(*) n FROM leads WHERE 1=1$L GROUP BY s ORDER BY n DESC"),
     'appts' => rows("SELECT id,name,appt d,status FROM leads WHERE appt<>'' AND appt BETWEEN date('now','-62 day') AND date('now','+180 day')$L"),
     'recent' => rows("SELECT a.user, COALESCE(u.name, a.user) name, a.action, a.entity, a.detail, a.created FROM audit_log a LEFT JOIN users u ON u.username=a.user
-      WHERE a.entity IN (" . RECENT_ENTITIES . ") AND a.action NOT IN ('kseb_login_view','download','download_all','kyc_pdf','doc_autosave')" . ($ba ? ' AND a.user=?' : '') . " ORDER BY a.id DESC LIMIT 8", $ba ? [$_SESSION['username'] ?? ''] : []), // a BA sees only what they did
+      WHERE a.entity IN (" . RECENT_ENTITIES . (can('service') && !$ba ? RECENT_SVC : '') . ") AND a.action NOT IN ('kseb_login_view','download','download_all','kyc_pdf','doc_autosave')" . ($ba ? ' AND a.user=?' : '') . " ORDER BY a.id DESC LIMIT 8", $ba ? [$_SESSION['username'] ?? ''] : []), // a BA sees only what they did
     'lead_year' => $cnt("SELECT COUNT(*) v FROM leads WHERE substr($loc,1,4)=?$L", [date('Y')]),
     'lead_target' => (int)settings()['lead_target'], 'customer_target' => (int)settings()['customer_target'],
     'cust_year' => $cnt("SELECT COUNT(*) v FROM customers WHERE substr($loc,1,4)=?" . $SC['customers'], [date('Y')]),
@@ -58,12 +60,24 @@ function handle_dashboard() {
     /* daily summary: KSEB feasibility / registration fees not paid yet (Finance › Fees "Pending" + "Demanded"), only for Finance › Fees readers */
     'fees_due' => can('fees') ? rows("SELECT f.id, f.customer_id, f.lead_id, f.kind, f.amount, f.demanded, f.demanded_on, COALESCE(c.name, ld.name) customer, COALESCE(c.phone, ld.phone) phone FROM fees f LEFT JOIN customers c ON c.id=f.customer_id LEFT JOIN leads ld ON f.customer_id IS NULL AND ld.id=f.lead_id WHERE (c.id IS NOT NULL OR ld.id IS NOT NULL) AND f.kind IN ('feasibility','registration') AND f.paid=0$C ORDER BY f.demanded DESC, f.id DESC LIMIT 1000") : [],
   ];
+  if (can('service') && !$ba) $extra += svc_dash_counts(); /* Service desk tiles (a BA never has the desk) */
   if (!can('finance')) { $pipeline = $billed = $paid = $spendM = 0; $overdue = []; }
   out($extra + ['finance' => can('finance') ? 1 : 0, 'leads_month' => $leadsM, 'won_month' => $wonM, 'conversion' => $leadsM ? round($wonM / $leadsM * 100) : 0, 'spend_month' => $spendM,
     'cpl' => $adLeadsM ? round($spendM / $adLeadsM) : 0, 'pipeline' => $pipeline, 'billed' => $billed, 'paid' => $paid, 'outstanding' => max(0, $billed - $paid),
     'stages' => $stages, 'pipe_live' => $pipeLive, 'lead_status' => $lstat, 'followups' => $follow, 'subsidy_open' => $sub, 'kseb_pending' => array_slice($kpending, 0, 500), 'dues' => $overdue,
     'customers' => (int)row("SELECT COUNT(*) c FROM customers WHERE 1=1$C")['c'], 'projects' => (int)row("SELECT COUNT(*) c FROM projects WHERE 1=1$P")['c']]);
 }
+
+/* the dashboard's Service desk figures (api/service*.php): active tickets, overdue ones, AMC visits due within 7 days or overdue (the next
+   visit by svc_next_visit, or the visit already planned — the same rule as the AMC tab), and my visits today still to do */
+function svc_dash_counts() {
+  svc_amc_ready(); $done = "('" . implode("','", SVC_DONE) . "')"; $now = db()->quote(svc_now()); $lim = date('Y-m-d', strtotime('+7 days')); $sc = cust_scope('c');
+  $n = fn($sql) => (int)(row($sql)['n'] ?? 0);
+  $amc = 0; foreach (svc_amc_rows("a.status='Active'") as $r) { $nv = $r['open_date'] ?: svc_next_visit($r, $r['last_done'] ?? ''); if ($nv && $nv <= $lim) $amc++; }
+  return ['svc_open' => $n("SELECT COUNT(*) n FROM tickets t LEFT JOIN customers c ON c.id=t.customer_id WHERE t.status NOT IN $done AND $sc"),
+    'svc_overdue' => $n("SELECT COUNT(*) n FROM tickets t LEFT JOIN customers c ON c.id=t.customer_id WHERE t.status NOT IN $done AND t.due_by<>'' AND t.due_by<$now AND $sc"),
+    'amc_due' => $amc,
+    'my_jobs_today' => $n("SELECT COUNT(*) n FROM services s WHERE s.ticket_id IS NOT NULL AND s.assigned_to=" . (int)uid() . " AND s.date=" . db()->quote(date('Y-m-d')) . " AND s.status IN ('Scheduled','In progress')")]; }
 
 function handle_ads($a) {
   need('ads', in_array($a, ['import']));

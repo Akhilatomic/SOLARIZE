@@ -32,7 +32,10 @@ const SVC_AMC_MAX_RUN = 25;  /* automatic AMC tickets made per run at most (a fi
 function svc_amc_ready() { static $ok = false; if ($ok) return; $ok = true;
   if (!row("SELECT 1 FROM settings WHERE k='svc_amc_v1'")) svc_amc_upgrade(db()); }
 function svc_managers() { return array_map(fn($r) => (int)$r['id'], rows("SELECT id FROM users WHERE active=1 AND COALESCE(deleted,0)=0 AND role IN ('admin','assistant_manager') ORDER BY id")); }
-function svc_fin_need() { need('service', true); need('finance', true); }
+/* who may write bills and payments: someone who reads the Service desk and the money, and either writes both (the admin) or does the
+   books (Edit on Accounts — the Accounts role, owner 2026-11-29: "the accounts staff handle billing") */
+function svc_bill_writer() { return can('service') && can('finance') && ((can('service', true) && can('finance', true)) || can('accounts', true)); }
+function svc_fin_need() { if (!svc_bill_writer()) fail('Not allowed for your role', 403); }
 function svc_fin_read() { need('service'); need('finance'); }
 function svc_money($v) { return round((float)$v, 2); }
 
@@ -344,7 +347,7 @@ function svc_amc_handle($a, array $in) {
       foreach ($rs as &$b) unset($b['lines']); unset($b);
       $sum = row("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN b.status<>'Cancelled' THEN b.total END),0) t, COALESCE(SUM(CASE WHEN b.status<>'Cancelled' THEN b.paid END),0) pd $from", $p);
       out(['rows' => $rs, 'total' => (int)$sum['n'], 'sum' => ['total' => svc_money($sum['t']), 'paid' => svc_money($sum['pd']), 'balance' => svc_money($sum['t'] - $sum['pd'])],
-        'can_write' => can('service', true) && can('finance', true) ? 1 : 0, 'can_manage' => svc_manager() && can('finance', true) ? 1 : 0, 'kinds' => SVC_BILL_KINDS, 'modes' => SVC_PAY_MODES]);
+        'can_write' => svc_bill_writer() ? 1 : 0, 'can_manage' => svc_manager() && svc_bill_writer() ? 1 : 0, 'kinds' => SVC_BILL_KINDS, 'modes' => SVC_PAY_MODES]);
 
     case 'pay_list': /* GET from, to, q, customer_id: payments with their bill */
       svc_fin_read(); $w = ['1=1']; $p = [];
@@ -365,7 +368,7 @@ function svc_amc_handle($a, array $in) {
       $tid = svc_bill_ticket($b); $t = $tid ? row('SELECT id, no, title FROM tickets WHERE id=?', [$tid]) : null;
       $ref = $b['kind'] === 'amc' && $b['ref_id'] ? row('SELECT id, start, end, status FROM amc_contracts WHERE id=?', [(int)$b['ref_id']]) : ($b['ref_id'] ? row('SELECT id, type, date, report_no, status FROM services WHERE id=?', [(int)$b['ref_id']]) : null);
       out(['bill' => $b, 'customer' => $cu, 'payments' => $pays, 'company' => acc_company(), 'ticket' => $t, 'ref' => $ref, 'modes' => SVC_PAY_MODES, 'kinds' => SVC_BILL_KINDS,
-        'can_write' => can('service', true) && can('finance', true) ? 1 : 0, 'can_manage' => svc_manager() && can('finance', true) ? 1 : 0, 'created_name' => svc_uname($b['created_by'])]);
+        'can_write' => svc_bill_writer() ? 1 : 0, 'can_manage' => svc_manager() && svc_bill_writer() ? 1 : 0, 'created_name' => svc_uname($b['created_by'])]);
 
     case 'bill_prefill': /* GET contract_id | job_id: what a bill from it starts with (the New bill window opens with it) */
       svc_fin_read(); $from = (int)($_GET['contract_id'] ?? 0) ? 'contract' : 'job';
@@ -454,7 +457,7 @@ function svc_amc_handle($a, array $in) {
           (SELECT b.id FROM svc_bills b WHERE b.ref_id=s.id AND b.kind IN ('service','spares') AND b.status<>'Cancelled' LIMIT 1) bill_id FROM services s WHERE s.ticket_id=? ORDER BY s.date, s.id", [(int)$t['id']]);
       foreach ($jobs as &$j) { $j['id'] = (int)$j['id']; $j['charge'] = (float)$j['charge']; $j['spares'] = (int)$j['spares']; $j['bill_id'] = $j['bill_id'] === null ? null : (int)$j['bill_id'];
         $j['billable'] = $j['status'] === 'Done' && !$j['bill_id'] && ($j['charge'] > 0 || $j['spares'] > 0) ? 1 : 0; } unset($j);
-      out(['bills' => $bills, 'jobs' => $jobs, 'can_write' => can('service', true) && can('finance', true) ? 1 : 0]);
+      out(['bills' => $bills, 'jobs' => $jobs, 'can_write' => svc_bill_writer() ? 1 : 0]);
   }
   fail('Unknown action', 404);
 }

@@ -39,17 +39,35 @@ function trash_put($kind, $label, array $spec, array $needs = [], array $relink 
 }
 // building blocks
 function trash_spec_project($pid) {
-  return [['projects', 'id=?', [$pid]], ['project_steps', 'project_id=?', [$pid]], ['stage_data', 'project_id=?', [$pid]], ['services', 'project_id=?', [$pid]],
+  return [['projects', 'id=?', [$pid]], ['project_steps', 'project_id=?', [$pid]], ['stage_data', 'project_id=?', [$pid]], ['services', 'project_id=? AND ticket_id IS NULL', [$pid]], /* Service desk jobs belong to their ticket (the customer's), not the project */
     ['checklist', 'project_id=?', [$pid]], ['payments', 'project_id=?', [$pid]], ['acc_costs', 'project_id=?', [$pid]], ['files', 'project_id=?', [$pid]], ['notes', "entity='projects' AND entity_id=?", [$pid]]];
 }
 function trash_spec_customer($cid, $withLinked = true) {
   $s = [['customers', 'id=?', [$cid]], ['plant', 'customer_id=?', [$cid]], ['fees', 'customer_id=?', [$cid]], ['gen_docs', 'customer_id=?', [$cid]], ['commissions', 'customer_id=?', [$cid]], ['cust_cost', 'customer_id=?', [$cid]], ['acc_track', 'customer_id=?', [$cid]], ['subsidy_track', 'customer_id=?', [$cid]], ['subsidy_log', 'customer_id=?', [$cid]]];
   foreach (rows('SELECT id FROM projects WHERE customer_id=?', [$cid]) as $p) $s = array_merge($s, trash_spec_project($p['id']));
   $s[] = ['files', 'customer_id=? AND (project_id IS NULL OR project_id=0)', [$cid]];
+  $s = array_merge($s, trash_spec_service($cid)); /* the Service desk rows go with the customer (also on revert to lead: they cannot follow a lead) */
   if ($withLinked) { $s[] = ['quotes', 'customer_id=?', [$cid]]; $s[] = ['quote_sign', 'quote_id IN (SELECT id FROM quotes WHERE customer_id=?)', [$cid]]; $s[] = ['quote_log', 'quote_id IN (SELECT id FROM quotes WHERE customer_id=?)', [$cid]]; $s[] = ['messages', 'customer_id=?', [$cid]]; $s[] = ['notes', "entity='customers' AND entity_id=?", [$cid]];
     $s[] = ['discussions', 'customer_id=?', [$cid]]; $s[] = ['disc_msgs', 'discussion_id IN (SELECT id FROM discussions WHERE customer_id=?)', [$cid]]; }
   return $s;
 }
+/* Service desk (api/service*.php): a customer's tickets with their timeline, jobs (+ photos / signature files), AMC contracts, warranty
+   claims, service bills with their payments, generation readings and automatic WhatsApp rows. Spares used on the jobs (spare_moves) stay:
+   the parts really left the stock. */
+const SVC_TRASH_JOBS = '(SELECT id FROM services WHERE ticket_id IN (SELECT id FROM tickets WHERE customer_id=?) OR (customer_id=? AND ticket_id IS NOT NULL))';
+function trash_spec_service($cid) { $cid = (int)$cid;
+  return [['tickets', 'customer_id=?', [$cid]], ['ticket_log', 'ticket_id IN (SELECT id FROM tickets WHERE customer_id=?)', [$cid]],
+    ['services', 'id IN ' . SVC_TRASH_JOBS, [$cid, $cid]], ['service_files', 'job_id IN ' . SVC_TRASH_JOBS, [$cid, $cid]],
+    ['amc_contracts', 'customer_id=?', [$cid]], ['warranty_claims', 'customer_id=?', [$cid]], ['svc_bills', 'customer_id=?', [$cid]],
+    ['svc_payments', 'bill_id IN (SELECT id FROM svc_bills WHERE customer_id=?)', [$cid]], ['gen_readings', 'customer_id=?', [$cid]], ['wa_queue', 'customer_id=?', [$cid]]]; }
+/* after trash_put(trash_spec_customer(…)): remove the same Service desk rows (their files are in the bin already) */
+function trash_purge_service($cid) { $cid = (int)$cid;
+  q('DELETE FROM service_files WHERE job_id IN ' . SVC_TRASH_JOBS, [$cid, $cid]);
+  q('DELETE FROM notifs WHERE service_id IN (SELECT id FROM tickets WHERE customer_id=?)', [$cid]);
+  q('DELETE FROM services WHERE id IN ' . SVC_TRASH_JOBS, [$cid, $cid]);
+  q('DELETE FROM ticket_log WHERE ticket_id IN (SELECT id FROM tickets WHERE customer_id=?)', [$cid]);
+  q('DELETE FROM svc_payments WHERE bill_id IN (SELECT id FROM svc_bills WHERE customer_id=?)', [$cid]);
+  foreach (['tickets', 'amc_contracts', 'warranty_claims', 'svc_bills', 'gen_readings', 'wa_queue'] as $t) q("DELETE FROM $t WHERE customer_id=?", [$cid]); }
 function trash_spec_lead($lid) {
   return [['leads', 'id=?', [$lid]], ['notes', "entity='leads' AND entity_id=?", [$lid]], ['discussions', 'lead_id=?', [$lid]], ['disc_msgs', 'discussion_id IN (SELECT id FROM discussions WHERE lead_id=?)', [$lid]]];
 }

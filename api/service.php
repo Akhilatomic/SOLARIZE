@@ -87,7 +87,7 @@ function svc_txt($v, $n) { return mb_substr(trim((string)$v), 0, $n); }
 function handle_service($a) {
   $in = body(); $uid = uid();
   /* writes only by POST (some action names, e.g. 'status', are on the router's GET list for other modules) */
-  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
   svc_amc_ready(); svc_more_ready();
   if (in_array($a, SVC_JOB_ACTIONS, true)) svc_job_handle($a, $in);
   if (in_array($a, SVC_AMC_ACTIONS, true)) svc_amc_handle($a, $in);
@@ -99,6 +99,37 @@ function handle_service($a) {
       out(['settings' => ['categories' => $s['categories'], 'due_hours' => $s['due_hours'], 'checklist' => $s['checklist'], 'units_per_kwp_day' => (float)$s['units_per_kwp_day'], 'low_pct' => (int)$s['low_pct'], 'amc_remind_days' => (int)$s['amc_remind_days'], 'wa' => (object)$s['wa']],
         'users' => svc_users(), 'categories' => $s['categories'], 'statuses' => SVC_STATUSES, 'done' => SVC_DONE, 'priorities' => SVC_PRIORITIES, 'sources' => SVC_SOURCES, 'moves' => SVC_MOVES, 'service_types' => svc_job_types(),
         'can_write' => can('service', true) ? 1 : 0, 'can_manage' => svc_manager() ? 1 : 0, 'fin' => can('finance') ? 1 : 0, 'now' => svc_now()]);
+
+    case 'customer_summary': /* GET customer_id: the customer profile's Service tab in one request (assets/app62.js) — summary, tickets
+                                 (active first), jobs with their kept report, AMC contracts, warranty claims, bills (finance only), readings */
+      need('service'); $cid = (int)($_GET['customer_id'] ?? 0); $cu = svc_cust($cid); if (!$cu) fail('Customer not found', 404);
+      $fin = can('finance'); $now = svc_now(); $done = "('" . implode("','", SVC_DONE) . "')";
+      $tk = rows("SELECT t.id, t.no, t.title, t.category, t.priority, t.status, t.source, t.visit_date, t.due_by, t.created, t.resolved_at, t.closed_at, u.name assigned_name,
+          CASE WHEN t.status NOT IN $done AND t.due_by<>'' AND t.due_by<" . db()->quote($now) . " THEN 1 ELSE 0 END overdue
+        FROM tickets t LEFT JOIN users u ON u.id=t.assigned_to WHERE t.customer_id=? ORDER BY CASE WHEN t.status IN $done THEN 1 ELSE 0 END, t.id DESC LIMIT 300", [$cid]);
+      foreach ($tk as &$x) { $x['id'] = (int)$x['id']; $x['overdue'] = (int)$x['overdue']; } unset($x);
+      $rep = []; if (can('files')) foreach (rows("SELECT id, gen FROM files WHERE customer_id=? AND gen LIKE 'service:%' ORDER BY id", [$cid]) as $f) $rep[(int)substr($f['gen'], 8)] = (int)$f['id'];
+      $jobs = rows("SELECT s.id, s.ticket_id, s.type, s.date, s.status, s.report_no, s.done_at, s.rating, s.technician, u.name assigned_name, t.no ticket_no FROM services s LEFT JOIN tickets t ON t.id=s.ticket_id LEFT JOIN users u ON u.id=s.assigned_to
+        WHERE s.ticket_id IS NOT NULL AND (s.customer_id=? OR t.customer_id=?) ORDER BY CASE WHEN s.status IN ('Scheduled','In progress') THEN 0 ELSE 1 END, s.date DESC, s.id DESC LIMIT 300", [$cid, $cid]);
+      foreach ($jobs as &$x) { foreach (['id', 'ticket_id', 'rating'] as $k) $x[$k] = $x[$k] === null ? null : (int)$x[$k]; $x['report_file'] = $rep[$x['id']] ?? null; } unset($x);
+      $amc = array_map(fn($r) => svc_amc_out($r, $fin), svc_amc_rows('a.customer_id=?', [$cid], 'ORDER BY a.id DESC LIMIT 50'));
+      $cur = null; foreach ($amc as $r) if ($r['status'] === 'Active' && (!$cur || $r['start'] > $cur['start'])) $cur = $r;
+      if (!$cur) foreach ($amc as $r) if ($r['status'] === 'Expired' && (!$cur || $r['end'] > $cur['end'])) $cur = $r;
+      $claims = rows('SELECT id, no, ticket_id, item, make, model, serial, fault, status, new_serial, created, updated FROM warranty_claims WHERE customer_id=? ORDER BY id DESC LIMIT 100', [$cid]);
+      foreach ($claims as &$x) { $x['id'] = (int)$x['id']; $x['ticket_id'] = $x['ticket_id'] === null ? null : (int)$x['ticket_id']; } unset($x);
+      $bills = null;
+      if ($fin) { $bills = rows('SELECT id, no, date, kind, total, paid, status FROM svc_bills WHERE customer_id=? ORDER BY date DESC, id DESC LIMIT 100', [$cid]);
+        foreach ($bills as &$x) { $x['id'] = (int)$x['id']; foreach (['total', 'paid'] as $k) $x[$k] = (float)$x[$k]; $x['balance'] = $x['status'] === 'Cancelled' ? 0 : max(0, round($x['total'] - $x['paid'], 2)); } unset($x); }
+      $rd = rows('SELECT id, date, kwh, source, job_id FROM gen_readings WHERE customer_id=? ORDER BY date DESC, id DESC LIMIT 12', [$cid]);
+      foreach ($rd as &$x) { $x['id'] = (int)$x['id']; $x['kwh'] = (float)$x['kwh']; $x['job_id'] = $x['job_id'] === null ? null : (int)$x['job_id']; } unset($x);
+      $g = svc_gen_rows(true, $cid)[0] ?? null; $pl = svc_plant($cid);
+      out(['customer' => ['id' => (int)$cu['id'], 'name' => $cu['name'], 'phone' => $cu['phone']],
+        'summary' => ['warranty' => $pl['warranty'], 'warranty_till' => $pl['warranty_till'], 'open_tickets' => count(array_filter($tk, fn($t) => !in_array($t['status'], SVC_DONE, true))),
+          'overdue_tickets' => count(array_filter($tk, fn($t) => $t['overdue'])),
+          'amc' => $cur ? ['id' => $cur['id'], 'status' => $cur['status'], 'plan_name' => $cur['plan_name'], 'start' => $cur['start'], 'end' => $cur['end'], 'next_visit' => $cur['open_date'] ?: $cur['next_visit'], 'planned' => $cur['open_job'] ? 1 : 0, 'days_left' => $cur['days_left']] : null,
+          'gen' => $g ? ['kwp' => $g['kwp'], 'avg' => $g['avg'], 'expected' => $g['expected'], 'low' => $g['low'], 'readings' => $g['readings'], 'last_date' => $g['last_date'], 'low_ticket' => $g['low_ticket']] : ['kwp' => svc_kwp($cid), 'avg' => null, 'expected' => 0, 'low' => 0, 'readings' => 0, 'last_date' => '', 'low_ticket' => null]],
+        'tickets' => $tk, 'jobs' => $jobs, 'contracts' => $amc, 'claims' => $claims, 'bills' => $bills, 'readings' => $rd,
+        'can_write' => can('service', true) ? 1 : 0, 'fin' => $fin ? 1 : 0, 'bill_write' => svc_bill_writer() ? 1 : 0, 'today' => date('Y-m-d')]);
 
     case 'settings_save': /* service managers: only the parts sent change */
       need('service', true); if (!svc_manager()) fail('Only the admin or an assistant manager can change the Service desk settings', 403);

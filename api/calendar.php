@@ -31,7 +31,12 @@ function handle_calendar($a) {
         WHERE l.appt BETWEEN ? AND ? AND " . lead_scope('l') . ($uf ? ' AND l.assigned_to=' . $uf : ''), [$from, $to])) : [];
       $projects = can('projects') ? rows("SELECT p.id,p.title,p.start,p.end,p.stage,p.engineer,c.name customer FROM projects p LEFT JOIN customers c ON c.id=p.customer_id
         WHERE (p.start BETWEEN ? AND ?) OR (p.end BETWEEN ? AND ?)", [$from, $to, $from, $to]) : [];
-      out(['events' => $events, 'appts' => $appts, 'projects' => $projects, 'users' => rows('SELECT id,name,role FROM users WHERE active=1 ORDER BY name'), 'types' => EV_TYPES]);
+      /* Service desk visits still to do (Scheduled / In progress) on their date, read-only: they are changed on the ticket / job card */
+      $jobs = can('service') && !is_ba() ? rows("SELECT s.id, s.ticket_id, s.type, s.date, s.status, s.assigned_to, COALESCE(u.name, s.technician) tech, c.name customer, c.district, t.no ticket_no, t.title ticket_title
+        FROM services s JOIN tickets t ON t.id=s.ticket_id LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN users u ON u.id=s.assigned_to
+        WHERE s.ticket_id IS NOT NULL AND s.status IN ('Scheduled','In progress') AND s.date<>'' AND s.date BETWEEN ? AND ? AND " . cust_scope('c') . ($uf ? ' AND s.assigned_to=' . $uf : '') . ' ORDER BY s.date, s.id', [$from, $to]) : [];
+      foreach ($jobs as &$j) { $j['id'] = (int)$j['id']; $j['ticket_id'] = (int)$j['ticket_id']; $j['title'] = 'Service: ' . ($j['customer'] ?: $j['ticket_no']) . ' — ' . $j['type']; $j['link'] = '#/service/' . $j['ticket_id'] . '/job/' . $j['id']; } unset($j);
+      out(['events' => $events, 'appts' => $appts, 'projects' => $projects, 'svc_jobs' => $jobs, 'users' => rows('SELECT id,name,role FROM users WHERE active=1 ORDER BY name'), 'types' => EV_TYPES]);
     case 'save':
       $title = trim((string)($in['title'] ?? '')); if ($title === '') fail('Title required');
       $type = in_array($in['type'] ?? '', EV_TYPES) ? $in['type'] : 'Other';

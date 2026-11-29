@@ -1846,3 +1846,12 @@ button.sdk-blr{cursor:pointer}button.sdk-blr:hover{background:var(--blue-tint);b
   .sdk-war-f .btn{flex:1 1 100%}
   .sdk-c-wwh{white-space:normal}
 }
+/* Service desk elsewhere (app62.js): the customer profile's Service tab, the pipeline step 4 link bar, calendar visits */
+.t-svcj{--c:var(--teal-text)}
+.sdk-pf{display:flex;flex-direction:column;gap:14px}
+.sdk-pfh{margin:0;gap:8px;flex-wrap:wrap}.sdk-pfh>.mut{font-size:13px}
+.sdk-pf .sdk-stats{margin:0}
+.sdk-pf .sdk-stat small+small{font-size:11.5px}
+.sdk-pfs{scroll-margin-top:70px}.sdk-pfs .sv-ch{flex-wrap:wrap}
+.sdk-pfs .card.tw{margin:0}
+.sdk-pbar{margin:0 0 12px;gap:8px;flex-wrap:wrap}.sdk-pbar>.mut{font-size:13px}

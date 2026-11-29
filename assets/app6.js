@@ -125,14 +125,17 @@ function amcBoard(body, done, types) {
   const td = today(), w = canW('projects');
   const rows = done.map(p => ({ ...p, next: nextService(p) })).sort((a, b) => (a.next || '9999').localeCompare(b.next || '9999'));
   const od = rows.filter(r => r.next && r.next < td).length, soon = rows.filter(r => r.next && r.next >= td && r.next <= ymd(addD(new Date(), 30))).length, noamc = rows.filter(r => !r.amc_start).length;
-  body.innerHTML = `<div class="grid stats u-mb14">${[['Completed projects', rows.length], ['Service overdue', od], ['Due in 30 days', soon], ['Without AMC', noamc]].map(([l, v]) => `<div class="card stat"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+  const svc = canR('service'), sw = canW('service'); /* the Service desk (app56.js): "+ Service" logs an AMC visit ticket with its job there */
+  body.innerHTML = `${svc ? '<div class="bar sdk-pbar"><span class="mut">AMC contracts, visits, technicians and bills are run in the Service desk.</span><span class="sp"></span><a class="btn sm sec" href="#/service/amc"><i class="i i-tool"></i> Open Service desk</a></div>' : ''}<div class="grid stats u-mb14">${[['Completed projects', rows.length], ['Service overdue', od], ['Due in 30 days', soon], ['Without AMC', noamc]].map(([l, v]) => `<div class="card stat"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
    <div class="card tw fitbox u-p0"><table id="amt"><thead><tr><th>Customer</th><th>System</th><th>AMC period</th><th>Every</th><th>Last service</th><th>Next service</th><th class="right">Actions</th></tr></thead><tbody>
    ${rows.map(p => `<tr class="row" data-id="${p.id}"><td><b>${esc(p.customer)}</b><br><small class="mut">${esc(p.phone || '')}${p.district ? ' · ' + esc(p.district) : ''}</small></td><td>${p.kw} kW<br><small class="mut">${esc(p.title)}</small></td>
      <td>${p.amc_start ? dmy(p.amc_start) + ' – ' + (p.amc_end ? dmy(p.amc_end) : 'open') : '<span class="mut">No AMC</span>'}${p.amc_end && p.amc_end < td ? ' ' + pill('Expired', 'r') : ''}</td><td>${p.amc_start ? (p.amc_interval || 6) + ' months' : '—'}</td>
      <td>${p.svc && p.svc.last_done ? dmy(p.svc.last_done) : '<span class="mut">—</span>'}</td><td>${p.next ? pill(dmy(p.next), p.next < td ? 'r' : p.next <= ymd(addD(new Date(), 30)) ? 'y' : 'g') : '<span class="mut">—</span>'}</td>
-     <td class="right" style="white-space:nowrap">${w ? `<button class="btn sm" data-svc="${p.id}"><i class="i i-plus"></i> Service</button> <button class="btn sm sec" data-amc="${p.id}">AMC</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="mut">No completed projects yet. Projects appear here once they reach “Project completed”.</td></tr>'}</tbody></table></div>`;
+     <td class="right" style="white-space:nowrap">${w || sw ? `<button class="btn sm" data-svc="${p.id}"${sw ? ' title="Log an AMC visit ticket in the Service desk"' : ''}><i class="i i-plus"></i> Service</button>` : ''}${w ? ` <button class="btn sm sec" data-amc="${p.id}">AMC</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="mut">No completed projects yet. Projects appear here once they reach “Project completed”.</td></tr>'}</tbody></table></div>`;
   $$('#amt tr.row').forEach(r => r.onclick = e => { if (!e.target.closest('button')) { TAB.proj = 'amc'; location.hash = '#/projects/' + r.dataset.id; } });
-  $$('[data-svc]', body).forEach(b => b.onclick = () => serviceModal(+b.dataset.svc, {}, types, () => pgPipeline(), rows.find(p => p.id == b.dataset.svc)));
+  $$('[data-svc]', body).forEach(b => b.onclick = () => { const p = rows.find(x => x.id == b.dataset.svc);
+    if (sw && p && +p.customer_id) return sdkNewTicket({ customer_id: p.customer_id, project_id: p.id, category: 'AMC visit', source: 'AMC', title: 'AMC visit — ' + (p.customer || p.title || ''), visit_date: p.next && p.next >= td ? p.next : td, job_type: 'AMC visit' });
+    serviceModal(+b.dataset.svc, {}, types, () => pgPipeline(), p); });
   $$('[data-amc]', body).forEach(b => b.onclick = () => amcModal(rows.find(p => p.id == b.dataset.amc), () => pgPipeline()));
 }
 function amcModal(p, done) {
@@ -193,10 +196,12 @@ async function amcTab(p, box) {
   box.innerHTML = `<div class="grid cols2"><div class="card"><div class="ch"><h3>AMC contract</h3>${canR('service') ? '<a class="btn sm sec" href="#/service/amc" title="AMC contracts, plans, visits and bills">Open in Service desk</a>' : ''}${w ? '<button class="btn sm sec" id="tamc">Edit AMC</button>' : ''}</div>
     ${p.amc_start ? `<p class="u-m0">From <b>${dmy(p.amc_start)}</b> to <b>${p.amc_end ? dmy(p.amc_end) : 'open'}</b>, service every <b>${p.amc_interval || 6} months</b>.</p><p>Next service: ${nx ? pill(dmy(nx), nx < today() ? 'r' : 'g') : '—'}</p>` : '<p class="mut">No AMC set up for this project.</p>'}</div>
    <div class="card"><div class="ch"><h3>Service history (${(p.services || []).length})</h3>${w ? '<button class="btn sm" id="tsvc"><i class="i i-plus"></i> Add service</button>' : ''}</div>
-    ${(p.services || []).map(s => `<div class="act" data-s="${s.id}" style="cursor:pointer"><b>${esc(s.type)}</b> ${pill(s.status, s.status === 'Done' ? 'g' : 'y')} <span class="mut">${dmy(s.date)}</span><br><small>${[s.technician, s.cost ? inr(s.cost) : '', s.notes].filter(Boolean).map(esc).join(' · ')}</small></div>`).join('') || '<p class="mut">No service records yet.</p>'}</div></div>`;
+    ${(p.services || []).map(s => `<div class="act" data-s="${s.id}" style="cursor:pointer"><b>${esc(s.type)}</b> ${pill(s.status, s.status === 'Done' ? 'g' : 'y')} <span class="mut">${dmy(s.date)}</span>${+s.ticket_id ? ` <small class="mut">· Service desk${s.report_no ? ' · ' + esc(s.report_no) : ''}</small>` : ''}<br><small>${[s.technician, s.cost ? inr(s.cost) : '', s.notes].filter(Boolean).map(esc).join(' · ')}</small></div>`).join('') || '<p class="mut">No service records yet.</p>'}</div></div>`;
   if ($('#tamc', box)) $('#tamc', box).onclick = () => amcModal(pp, () => route());
   if ($('#tsvc', box)) $('#tsvc', box).onclick = () => serviceModal(p.id, {}, types, () => route(), { ...pp, next: nx, district: '' });
-  $$('[data-s]', box).forEach(el => el.onclick = () => w && serviceModal(p.id, p.services.find(s => s.id == el.dataset.s), types, () => route(), pp));
+  $$('[data-s]', box).forEach(el => el.onclick = () => { const s = p.services.find(x => x.id == el.dataset.s); if (!s) return;
+    if (+s.ticket_id) { if (canR('service')) location.hash = '#/service/' + +s.ticket_id + '/job/' + +s.id; return; } /* a Service desk visit: changed on its job card */
+    if (w) serviceModal(p.id, s, types, () => route(), pp); });
 }
 
 /* A step was just recorded somewhere (receipt uploaded, fee marked paid in Finance, tax bill issued): if the customer's project is at

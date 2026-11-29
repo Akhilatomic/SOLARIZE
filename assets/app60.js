@@ -8,8 +8,10 @@ const SDK_CLM_PATH = ['Raised', 'Sent to maker', 'Approved', 'Replacement receiv
 const sdkNum = n => n === null || n === undefined || n === '' ? '—' : String(+(+n).toFixed(3));
 const sdkStars = (n, cls = '') => `<span class="sdk-rstars ${cls}" role="img" aria-label="${n ? esc(String(n)) + ' of 5 stars' : 'Not rated'}">${[1, 2, 3, 4, 5].map(i => `<span class="${i <= Math.round(+n || 0) ? 'on' : ''}">${SDK_STAR}</span>`).join('')}</span>`;
 SDK_LOGI.claim = 'shield';
-/* a table in a card with lazy rows; rowHtml(r) → '<tr …>' */
+/* a table in a card with lazy rows; rowHtml(r) → '<tr …>'. This one replaces app59.js's sdkLazyTable(host, cols, rows, empty) (same name,
+   loaded later), so a call without rowHtml (the Bills & payments tab) gets the plain clickable row it expects. */
 function sdkLazyTable(host, cols, rows, rowHtml, empty) {
+  if (typeof rowHtml !== 'function') { empty = rowHtml; rowHtml = r => `<tr class="row" data-id="${+r.id}">${sdkCells(cols, r)}</tr>`; }
   const n0 = Math.min(rows.length, LAZY_FIRST);
   host.innerHTML = `<div class="card tw"><table class="sdk-tbl"><thead><tr>${cols.map(c => `<th${c[2] ? ` class="${c[2]}"` : ''}>${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, n0).map(rowHtml).join('') || `<tr><td colspan="${cols.length}" class="mut">${esc(empty)}</td></tr>`}</tbody></table></div>`;
   const tb = $('table', host); let n = n0;
