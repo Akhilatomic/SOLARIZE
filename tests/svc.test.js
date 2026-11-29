@@ -1,0 +1,108 @@
+// Service desk: the pure rules in assets/app55.js (status moves, due-by, overdue, warranty, AMC visits, low generation, bills, WhatsApp text)
+const test = require('node:test'), assert = require('node:assert');
+const fs = require('node:fs'), path = require('node:path');
+const SVC = require('../assets/app55.js');
+
+test('statuses and priorities', () => {
+  assert.deepStrictEqual(SVC.STATUSES, ['Open', 'Assigned', 'Visit scheduled', 'In progress', 'Waiting for parts', 'Resolved', 'Closed', 'Cancelled']);
+  assert.deepStrictEqual(SVC.PRIORITIES, ['Urgent', 'High', 'Normal', 'Low']);
+  assert.deepStrictEqual(SVC.ACTIVE, ['Open', 'Assigned', 'Visit scheduled', 'In progress', 'Waiting for parts']);
+  assert.ok(SVC.STATUSES.every(s => Array.isArray(SVC.MOVES[s])), 'every status has its moves');
+});
+test('canMove: the normal flow forward', () => {
+  const flow = SVC.STATUSES.slice(0, 7);
+  for (let i = 0; i < flow.length - 1; i++) assert.ok(SVC.canMove(flow[i], flow[i + 1]), flow[i] + ' → ' + flow[i + 1]);
+});
+test('canMove: cancel from any state except Closed; never to itself; unknown refused', () => {
+  SVC.STATUSES.filter(s => s !== 'Closed' && s !== 'Cancelled').forEach(s => assert.ok(SVC.canMove(s, 'Cancelled'), s));
+  assert.ok(!SVC.canMove('Closed', 'Cancelled'));
+  SVC.STATUSES.forEach(s => assert.ok(!SVC.canMove(s, s), s));
+  assert.ok(!SVC.canMove('Nope', 'Open')); assert.ok(!SVC.canMove('Open', 'Nope'));
+  assert.ok(!SVC.canMove('Open', 'Closed'), 'a ticket is resolved before it is closed');
+  assert.ok(!SVC.canMove('Closed', 'In progress'), 'a closed ticket only reopens');
+});
+test('reopen: Resolved, Closed and Cancelled go back to Open', () => {
+  ['Resolved', 'Closed', 'Cancelled'].forEach(s => { assert.ok(SVC.canMove(s, 'Open'), s); assert.ok(SVC.isReopen(s, 'Open'), s); });
+  assert.ok(!SVC.isReopen('Assigned', 'Open'));
+  assert.ok(!SVC.canMove('Visit scheduled', 'Open'));
+});
+test('the PHP status moves are the same as the JS ones', () => {
+  const php = fs.readFileSync(path.join(__dirname, '../api/service.php'), 'utf8');
+  const block = php.slice(php.indexOf('const SVC_MOVES = ['), php.indexOf('];', php.indexOf('const SVC_MOVES = [')));
+  const got = {}; for (const m of block.matchAll(/'([^']+)' => \[([^\]]*)\]/g)) got[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
+  assert.deepStrictEqual(got, SVC.MOVES);
+  const st = /const SVC_STATUSES = \[([^\]]*)\]/.exec(php)[1];
+  assert.deepStrictEqual([...st.matchAll(/'([^']+)'/g)].map(x => x[1]), SVC.STATUSES);
+  assert.ok(php.includes('const SVC_WARRANTY_YEARS = ' + SVC.WARRANTY_YEARS + ';'));
+});
+test('dueBy: hours by priority, settings can change them', () => {
+  assert.strictEqual(SVC.dueBy('2026-11-29 10:15', 'Urgent'), '2026-11-30 10:15');
+  assert.strictEqual(SVC.dueBy('2026-11-29 10:15', 'High'), '2026-12-01 10:15');
+  assert.strictEqual(SVC.dueBy('2026-11-29 10:15', 'Normal'), '2026-12-02 10:15');
+  assert.strictEqual(SVC.dueBy('2026-12-29 23:30', 'Low'), '2027-01-05 23:30', 'across the year end');
+  assert.strictEqual(SVC.dueBy('2026-11-29 10:15', 'Urgent', { Urgent: 4 }), '2026-11-29 14:15');
+  assert.strictEqual(SVC.dueBy('2026-11-29T08:00:00', 'Whatever'), '2026-12-02 08:00', 'unknown priority = Normal; ISO with T accepted');
+  assert.strictEqual(SVC.dueBy('2026-11-29', 'Urgent'), '2026-11-30 00:00');
+  assert.strictEqual(SVC.dueBy('', 'Urgent'), ''); assert.strictEqual(SVC.dueBy('rubbish', 'Urgent'), '');
+});
+test('isOverdue: active and past due only', () => {
+  const now = '2026-11-29 12:00';
+  assert.strictEqual(SVC.isOverdue({ status: 'Open', due_by: '2026-11-29 11:59' }, now), true);
+  assert.strictEqual(SVC.isOverdue({ status: 'In progress', due_by: '2026-11-29 12:00' }, now), false, 'due this minute is not late yet');
+  assert.strictEqual(SVC.isOverdue({ status: 'Assigned', due_by: '2026-11-30 09:00' }, now), false);
+  ['Resolved', 'Closed', 'Cancelled'].forEach(s => assert.strictEqual(SVC.isOverdue({ status: s, due_by: '2026-01-01 00:00' }, now), false, s));
+  assert.strictEqual(SVC.isOverdue({ status: 'Open', due_by: '' }, now), false);
+  assert.strictEqual(SVC.isOverdue(null, now), false);
+});
+test('warranty: warranty_till first, else 5 years from commissioning / installation, else unknown', () => {
+  assert.strictEqual(SVC.warranty({ warranty_till: '2030-03-31' }, '2026-11-29'), 'in');
+  assert.strictEqual(SVC.warranty({ warranty_till: '31-03-2026' }, '2026-11-29'), 'out', 'DD-MM-YYYY');
+  assert.strictEqual(SVC.warranty({ warranty_till: '29/11/2026' }, '2026-11-29'), 'in', 'the last day still counts');
+  assert.strictEqual(SVC.warranty({ commissioned_on: '2022-01-10' }, '2026-11-29'), 'in');
+  assert.strictEqual(SVC.warranty({ commissioned_on: '2021-11-28' }, '2026-11-29'), 'out');
+  assert.strictEqual(SVC.warranty({ installed_on: '2021-11-29' }, '2026-11-29'), 'in', 'installation date when not commissioned');
+  assert.strictEqual(SVC.warranty({ warranty_till: 'soon', commissioned_on: '2025-01-01' }, '2026-11-29'), 'in', 'a bad till date falls back');
+  assert.strictEqual(SVC.warranty({}, '2026-11-29'), 'unknown'); assert.strictEqual(SVC.warranty(null, '2026-11-29'), 'unknown');
+  assert.strictEqual(SVC.warranty({ commissioned_on: '31-02-2024' }, '2026-11-29'), 'unknown', 'an impossible date is no date');
+});
+test('nextAmcVisit: interval after the start or the last visit, within the contract', () => {
+  const c = { start: '2026-01-31', end: '2027-01-30', interval_months: 6, status: 'Active' };
+  assert.strictEqual(SVC.nextAmcVisit(c), '2026-07-31');
+  assert.strictEqual(SVC.nextAmcVisit(c, '2026-08-05'), null, 'the next one would be after the end');
+  assert.strictEqual(SVC.nextAmcVisit({ ...c, end: '2027-12-31' }, '2026-08-05'), '2027-02-05');
+  assert.strictEqual(SVC.nextAmcVisit({ start: '2026-01-31', end: '', interval_months: 1 }), '2026-02-28', 'month end clamped');
+  assert.strictEqual(SVC.nextAmcVisit({ start: '2026-03-01', interval_months: 0 }), '2026-09-01', 'no interval = 6 months');
+  assert.strictEqual(SVC.nextAmcVisit({ ...c, status: 'Expired' }), null);
+  assert.strictEqual(SVC.nextAmcVisit({ ...c, start: '' }), null);
+  assert.strictEqual(SVC.nextAmcVisit(c, '2025-01-01'), '2026-07-31', 'a visit before the start is ignored');
+});
+test('lowGen: last two readings against kWp × units × low %', () => {
+  const rs = [{ date: '2026-10-01', kwh: 1000 }, { date: '2026-11-01', kwh: 1300 }, { date: '2026-11-11', kwh: 1400 }];
+  assert.deepStrictEqual(SVC.lowGen(rs, 5, 4, 70), { avg: 10, expected: 20, low: true });
+  assert.deepStrictEqual(SVC.lowGen([rs[2], rs[0], rs[1]], 3, 4, 70), { avg: 10, expected: 12, low: false }, 'sorted by date first');
+  assert.deepStrictEqual(SVC.lowGen([{ date: '2026-11-01', kwh: 100 }, { date: '2026-11-04', kwh: 133 }], 3, 4, 70), { avg: 11, expected: 12, low: false });
+  assert.deepStrictEqual(SVC.lowGen([rs[0]], 5, 4, 70), { avg: null, expected: 20, low: false }, 'one reading is not enough');
+  assert.deepStrictEqual(SVC.lowGen([{ date: '2026-11-01', kwh: 100 }, { date: '2026-11-01', kwh: 120 }], 5, 4, 70), { avg: null, expected: 20, low: false }, 'same day');
+  assert.deepStrictEqual(SVC.lowGen([{ date: '2026-11-01', kwh: 500 }, { date: '2026-11-05', kwh: 100 }], 5, 4, 70), { avg: null, expected: 20, low: false }, 'meter went back (replaced)');
+  assert.strictEqual(SVC.lowGen(rs, 0, 4, 70).low, false, 'no kWp known: never low');
+  assert.strictEqual(SVC.lowGen([], 5).expected, 20, 'defaults: 4 units per kWp');
+});
+test('billTotals: paise per line, total to the rupee', () => {
+  assert.deepStrictEqual(SVC.billTotals([{ qty: 1, rate: 2500, gst: 18 }]), { taxable: 2500, gst: 450, total: 2950, round_off: 0 });
+  assert.deepStrictEqual(SVC.billTotals([{ qty: 3, rate: 33.33, gst: 18 }, { qty: 1, rate: 100, gst: 0 }]), { taxable: 199.99, gst: 18, total: 218, round_off: 0.01 });
+  assert.deepStrictEqual(SVC.billTotals([{ qty: 1, rate: 10.05, gst: 5 }]), { taxable: 10.05, gst: 0.5, total: 11, round_off: 0.45 });
+  assert.deepStrictEqual(SVC.billTotals([{ qty: 2, rate: 0.1, gst: 12 }, { qty: 1, rate: 0.2, gst: 12 }]), { taxable: 0.4, gst: 0.04, total: 0, round_off: -0.44 });
+  assert.deepStrictEqual(SVC.billTotals([]), { taxable: 0, gst: 0, total: 0, round_off: 0 });
+  assert.deepStrictEqual(SVC.billTotals([{ qty: '2', rate: '1499.5', gst: '18' }, null]), { taxable: 2999, gst: 539.82, total: 3539, round_off: 0.18 });
+});
+test('waText: numbered and named placeholders', () => {
+  assert.strictEqual(SVC.waText('Ticket {{1}} for {{2}} logged', ['SRV-0007', 'No generation']), 'Ticket SRV-0007 for No generation logged');
+  assert.strictEqual(SVC.waText('Hi {{name}}, visit on {{ date }}', { name: 'Ravi', date: '2 Dec' }), 'Hi Ravi, visit on 2 Dec');
+  assert.strictEqual(SVC.waText('{{1}} {{3}}', ['a']), 'a ');
+  assert.strictEqual(SVC.waText('Amount {{amount}}', { amount: 0 }), 'Amount 0');
+  assert.strictEqual(SVC.waText(null, []), '');
+});
+test('ymd and addMonths', () => {
+  assert.strictEqual(SVC.ymd('2026-1-5'), '2026-01-05'); assert.strictEqual(SVC.ymd('05.01.2026'), '2026-01-05'); assert.strictEqual(SVC.ymd('2026-02-30'), '');
+  assert.strictEqual(SVC.addMonths('2024-01-31', 1), '2024-02-29'); assert.strictEqual(SVC.addMonths('2026-11-15', 14), '2028-01-15'); assert.strictEqual(SVC.addMonths('x', 1), '');
+});

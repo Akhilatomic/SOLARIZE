@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 84; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 85; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -18,17 +18,18 @@ $E = [
 
 // role => [read modules, write modules]; '*' = everything
 // Permission modules. 'finance' = every money figure (project values, payments, balances, ad spend, dashboard money cards).
-const MODULES = ['dashboard','calendar','attendance','leaves','leads','customers','projects','checklist','loans','files','folder','whatsapp','quotes','payments','ads','finance','settings','recycle','fees','email','incentive','accounts','survey'];
+const MODULES = ['dashboard','calendar','attendance','leaves','leads','customers','projects','checklist','loans','files','folder','whatsapp','quotes','payments','ads','finance','settings','recycle','fees','email','incentive','accounts','survey','service'];
+// 'service': Service desk - complaints / tickets, technician jobs, AMC, warranty claims, spares, generation (api/service*.php). View = see every ticket; Edit = log, assign, update. Money parts also need 'finance'.
 // 'survey': Site survey — the first stage of a project (api/survey.php). View = see the surveys given to you; Edit = add to survey, fill it in, upload photos
 // 'incentive': View = Finance › Incentive received (my customers the admin shared); Edit = manage every staff member's incentive (api/comm.php)
 const ROLE_NAMES = ['admin' => 'Admin', 'assistant_manager' => 'Assistant manager', 'sales' => 'Sales', 'engineer' => 'Engineer', 'accounts' => 'Accounts', 'ba' => 'Business Associate (BA)'];
 // role => [read modules, write modules]; '*' = everything. Admin can change these in Settings → User access.
 const ROLE_DEFAULTS = [
   'admin' => ['*', '*'],
-  'assistant_manager' => [['attendance','leaves','dashboard','calendar','leads','customers','projects','checklist','loans','files','folder','whatsapp','settings','recycle','fees','email','incentive','survey'], ['attendance','leaves','calendar','leads','customers','projects','checklist','loans','files','folder','whatsapp','recycle','fees','email','survey']],
-  'sales' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','whatsapp','ads','settings','email','incentive','survey'], ['leads','customers','quotes','loans','whatsapp','files','folder','calendar','projects','email','survey']],
-  'engineer' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','settings','fees','email','incentive','survey'], ['projects','checklist','files','customers','folder','calendar','email','survey']],
-  'accounts' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','ads','whatsapp','settings','finance','fees','email','incentive','accounts','survey'], ['quotes','payments','loans','ads','calendar','fees','email','accounts']],
+  'assistant_manager' => [['attendance','leaves','dashboard','calendar','leads','customers','projects','checklist','loans','files','folder','whatsapp','settings','recycle','fees','email','incentive','survey','service'], ['attendance','leaves','calendar','leads','customers','projects','checklist','loans','files','folder','whatsapp','recycle','fees','email','survey','service']],
+  'sales' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','whatsapp','ads','settings','email','incentive','survey','service'], ['leads','customers','quotes','loans','whatsapp','files','folder','calendar','projects','email','survey','service']],
+  'engineer' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','settings','fees','email','incentive','survey','service'], ['projects','checklist','files','customers','folder','calendar','email','survey','service']],
+  'accounts' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','ads','whatsapp','settings','finance','fees','email','incentive','accounts','survey','service'], ['quotes','payments','loans','ads','calendar','fees','email','accounts']],
   // Business Associate: their own leads and customers, their customers' projects (view only), no money. Rows are limited in claims.php (ba_gate, cust_scope).
   'ba' => [['dashboard','leads','customers','projects'], ['leads','customers']],
 ];
@@ -53,7 +54,7 @@ function lead_type_save($t, $in, $id) {
 function cust_from_lead($cid) { return (int)$cid > 0 && (bool)row('SELECT 1 FROM leads WHERE customer_id=? LIMIT 1', [(int)$cid]); }
 // Areas a role never gets, whatever is ticked in Settings → User access or granted by "Can see & claim leads".
 // Business Associates are outside partners: no WhatsApp (inbox, business number, message history), and commission instead of incentive.
-const ROLE_NEVER = ['ba' => ['whatsapp', 'incentive', 'accounts', 'survey']];
+const ROLE_NEVER = ['ba' => ['whatsapp', 'incentive', 'accounts', 'survey', 'service']];
 function claim_grants($role) { return array_values(array_diff(CLAIM_GRANTS, ROLE_NEVER[$role] ?? [])); }
 function roles() {
   static $r = null; if ($r !== null) return $r;
@@ -61,7 +62,7 @@ function roles() {
   try { $o = row("SELECT v FROM settings WHERE k='role_perms'"); } catch (Throwable $e) { $o = null; }
   $saved = $o ? (json_decode($o['v'], true) ?: []) : [];
   // areas added after the admin saved custom access start from their defaults
-  $seen = $saved['_modules'] ?? array_values(array_diff(MODULES, ['attendance', 'leaves', 'incentive', 'accounts', 'survey']));
+  $seen = $saved['_modules'] ?? array_values(array_diff(MODULES, ['attendance', 'leaves', 'incentive', 'accounts', 'survey', 'service']));
   $fresh = array_values(array_diff(MODULES, $seen));
   foreach ($saved as $role => $p) {
     if ($role === '_modules' || $role === 'admin' || !isset(ROLE_DEFAULTS[$role]) || !is_array($p)) continue;
@@ -503,6 +504,34 @@ function migrate($db) {
   }
   require_once __DIR__ . '/qm_seed.php';
   qm_seed($db); // only fills an empty catalogue
+  /* v85: Service desk (api/service*.php, docs/superpowers/specs/2026-11-29-service-desk-design.md). Every table of the module is made
+     here at once; later steps of the build only add to this block. Times: created / updated / *_at are UTC (CURRENT_TIMESTAMP, as in
+     every other table); tickets.due_by is the local (Asia/Kolkata) deadline 'YYYY-MM-DD HH:MM'; visit / bill dates are 'YYYY-MM-DD'. */
+  $addCols = function ($tb, array $defs) use ($db) { $have = array_column($db->query("PRAGMA table_info($tb)")->fetchAll(), 'name');
+    foreach ($defs as $col => $def) if (!in_array($col, $have)) { try { $db->exec("ALTER TABLE $tb ADD COLUMN $col $def"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } } };
+  $db->exec("CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY AUTOINCREMENT, no TEXT, customer_id INTEGER, project_id INTEGER, source TEXT DEFAULT 'Call', category TEXT DEFAULT '', priority TEXT DEFAULT 'Normal', status TEXT DEFAULT 'Open', title TEXT DEFAULT '', details TEXT DEFAULT '', assigned_to INTEGER, visit_date TEXT DEFAULT '', due_by TEXT DEFAULT '', warranty TEXT DEFAULT 'unknown', due_alerted INTEGER DEFAULT 0, resolved_at TEXT, closed_at TEXT, created_by INTEGER, created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP)");
+  /* a ticket's timeline: kind = create / status / assign / note / edit (later steps: job / wa / claim / bill) */
+  $db->exec("CREATE TABLE IF NOT EXISTS ticket_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER, kind TEXT, text TEXT DEFAULT '', user_id INTEGER, user TEXT DEFAULT '', at TEXT DEFAULT CURRENT_TIMESTAMP)");
+  /* services = the job / visit (the old AMC visit log keeps working: its rows keep the free-text technician) */
+  $addCols('services', ['ticket_id' => 'INTEGER', 'customer_id' => 'INTEGER', 'assigned_to' => 'INTEGER', 'checklist' => "TEXT DEFAULT ''", 'readings' => "TEXT DEFAULT ''", 'work_done' => "TEXT DEFAULT ''", 'sign_name' => "TEXT DEFAULT ''",
+    'started_at' => 'TEXT', 'done_at' => 'TEXT', 'report_no' => "TEXT DEFAULT ''", 'charge' => 'REAL DEFAULT 0', 'rating' => 'INTEGER', 'feedback' => "TEXT DEFAULT ''"]);
+  $addCols('notifs', ['service_id' => 'INTEGER']); /* the service ticket a bell line is about */
+  $db->exec("CREATE TABLE IF NOT EXISTS service_files(id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER, slot TEXT, name TEXT, path TEXT, size INTEGER, user TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $db->exec("CREATE TABLE IF NOT EXISTS amc_plans(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, months INTEGER DEFAULT 12, visits_per_year INTEGER DEFAULT 2, price REAL DEFAULT 0, gst REAL DEFAULT 18, includes TEXT DEFAULT '', hidden INTEGER DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $db->exec("CREATE TABLE IF NOT EXISTS amc_contracts(id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, project_id INTEGER, plan_id INTEGER, start TEXT DEFAULT '', end TEXT DEFAULT '', interval_months INTEGER DEFAULT 6, price REAL DEFAULT 0, status TEXT DEFAULT 'Active', renewed_from INTEGER, bill_id INTEGER, note TEXT DEFAULT '', created_by INTEGER, created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $db->exec("CREATE TABLE IF NOT EXISTS svc_bills(id INTEGER PRIMARY KEY AUTOINCREMENT, no TEXT, date TEXT DEFAULT '', customer_id INTEGER, kind TEXT DEFAULT 'service', ref_id INTEGER, lines TEXT DEFAULT '[]', taxable REAL DEFAULT 0, gst REAL DEFAULT 0, total REAL DEFAULT 0, paid REAL DEFAULT 0, status TEXT DEFAULT 'Unpaid', note TEXT DEFAULT '', created_by INTEGER, created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $db->exec("CREATE TABLE IF NOT EXISTS svc_payments(id INTEGER PRIMARY KEY AUTOINCREMENT, bill_id INTEGER, date TEXT DEFAULT '', amount REAL DEFAULT 0, mode TEXT DEFAULT 'Cash', ref_no TEXT DEFAULT '', receipt_no TEXT DEFAULT '', note TEXT DEFAULT '', user TEXT DEFAULT '', created TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $db->exec("CREATE TABLE IF NOT EXISTS warranty_claims(id INTEGER PRIMARY KEY AUTOINCREMENT, no TEXT, customer_id INTEGER, ticket_id INTEGER, item TEXT DEFAULT 'Panel', make TEXT DEFAULT '', model TEXT DEFAULT '', serial TEXT DEFAULT '', fault TEXT DEFAULT '', maker_ref TEXT DEFAULT '', status TEXT DEFAULT 'Raised', log TEXT DEFAULT '[]', new_serial TEXT DEFAULT '', note TEXT DEFAULT '', created_by INTEGER, created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $db->exec("CREATE TABLE IF NOT EXISTS spares(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, unit TEXT DEFAULT 'Nos', qty REAL DEFAULT 0, min_qty REAL DEFAULT 0, rate REAL DEFAULT 0, hidden INTEGER DEFAULT 0, low_alerted INTEGER DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $db->exec("CREATE TABLE IF NOT EXISTS spare_moves(id INTEGER PRIMARY KEY AUTOINCREMENT, spare_id INTEGER, qty REAL DEFAULT 0, kind TEXT DEFAULT 'In', job_id INTEGER, note TEXT DEFAULT '', user TEXT DEFAULT '', created TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $db->exec("CREATE TABLE IF NOT EXISTS gen_readings(id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, date TEXT DEFAULT '', kwh REAL DEFAULT 0, source TEXT DEFAULT 'Manual', job_id INTEGER, user TEXT DEFAULT '', created TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $db->exec("CREATE TABLE IF NOT EXISTS wa_queue(id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, phone TEXT DEFAULT '', event TEXT DEFAULT '', template TEXT DEFAULT '', lang TEXT DEFAULT 'en', params TEXT DEFAULT '[]', ref TEXT DEFAULT '', status TEXT DEFAULT 'queued', error TEXT DEFAULT '', tries INTEGER DEFAULT 0, sent_at TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)");
+  foreach (['tk_status ON tickets(status)', 'tk_cust ON tickets(customer_id)', 'tk_to ON tickets(assigned_to)', 'tk_proj ON tickets(project_id)', 'tk_prio ON tickets(priority)', 'tk_cat ON tickets(category)', 'tk_due ON tickets(due_by)', 'tk_no ON tickets(no)',
+    'tkl_ticket ON ticket_log(ticket_id, id)', 'svc_ticket ON services(ticket_id)', 'svc_cust ON services(customer_id)', 'svc_to ON services(assigned_to, date)', 'notif_service ON notifs(service_id)',
+    'svf_job ON service_files(job_id)', 'amcc_cust ON amc_contracts(customer_id)', 'amcc_proj ON amc_contracts(project_id)', 'amcc_plan ON amc_contracts(plan_id)', 'amcc_status ON amc_contracts(status, end)',
+    'svb_cust ON svc_bills(customer_id)', 'svb_ref ON svc_bills(kind, ref_id)', 'svb_status ON svc_bills(status)', 'svp_bill ON svc_payments(bill_id)',
+    'wcl_cust ON warranty_claims(customer_id)', 'wcl_ticket ON warranty_claims(ticket_id)', 'wcl_status ON warranty_claims(status)', 'spm_spare ON spare_moves(spare_id)', 'spm_job ON spare_moves(job_id)',
+    'genr_cust ON gen_readings(customer_id, date)', 'genr_job ON gen_readings(job_id)', 'waq_status ON wa_queue(status)', 'waq_cust ON wa_queue(customer_id)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 
@@ -653,11 +682,11 @@ function strip_fin($r) {
 }
 
 /* An alert for one user (the bell, desktop and phone notifications): the one place that writes it. $ref = what it is about
-   (customer_id, lead_id, discussion_id - any of them); $from = who caused it (a user id), null for the CRM itself. */
+   (customer_id, lead_id, discussion_id, quote_id, service_id = a service ticket - any of them); $from = who caused it (a user id), null for the CRM itself. */
 function notif_add($to, $kind, $text, array $ref = [], $from = null) {
   $to = (int)$to; if (!$to) return;
   $id = fn($k) => (int)($ref[$k] ?? 0) ?: null;
-  q('INSERT INTO notifs(user_id,kind,discussion_id,customer_id,lead_id,quote_id,from_id,text) VALUES(?,?,?,?,?,?,?,?)', [$to, (string)$kind, $id('discussion_id'), $id('customer_id'), $id('lead_id'), $id('quote_id'), $from === null ? null : (int)$from, (string)$text]);
+  q('INSERT INTO notifs(user_id,kind,discussion_id,customer_id,lead_id,quote_id,service_id,from_id,text) VALUES(?,?,?,?,?,?,?,?,?)', [$to, (string)$kind, $id('discussion_id'), $id('customer_id'), $id('lead_id'), $id('quote_id'), $id('service_id'), $from === null ? null : (int)$from, (string)$text]);
 }
 /* ...from the signed-in person to somebody else (never to themself), cut to 200 characters */
 function notif_from_me($to, $kind, $text, array $ref = []) { if ((int)$to && (int)$to !== uid()) notif_add($to, $kind, mb_substr((string)$text, 0, 200), $ref, uid()); }

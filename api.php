@@ -18,6 +18,7 @@ require __DIR__ . '/api/reset.php';
 require __DIR__ . '/api/wa.php';
 require __DIR__ . '/api/hr.php';
 require __DIR__ . '/api/survey.php';
+require __DIR__ . '/api/service.php';
 require __DIR__ . '/api/disc.php';
 require __DIR__ . '/api/trash.php';
 require __DIR__ . '/api/profile.php';
@@ -57,7 +58,7 @@ try {
   try { housekeeping(); } catch (Throwable $e) { } // hourly: expire 200-day documents, purge the 72-hour recycle bin
   ba_gate($m, $a); // Business Associate: only their own customers, projects and leads
   // CSRF-light: state-changing calls must be POST
-  if ($a !== '' && !in_array($a, ['list', 'get', 'report', 'recent', 'users', 'audit', 'stats', 'backup', 'overview', 'feed', 'config', 'upcoming', 'board', 'services', 'backups', 'backup_get', 'chats', 'thread', 'templates', 'media', 'unread', 'status', 'me', 'today', 'month', 'range', 'pending', 'summary', 'notifs', 'timeline', 'serial', 'zip', 'candidates', 'member', 'feas_left', 'feas_alerts', 'go', 'remarks', 'poll', 'kl_get', 'avatar', 'leaves', 'balances', 'days', 'folders', 'att', 'admin_list', 'boot', 'img', 'owners', 'next', 'presence', 'presence_time', 'office', 'offices', 'milestone', 'review', 'ac_cost', 'ac_materials', 'ac_pending', 'ac_received', 'ac_profit', 'ac_expenses', 'ac_overview', 'ac_tpl', 'ac_receipt', 'ac_tpls', 'ac_tpl_get', 'for_customer', 'cost_get', 'backup_info', 'backup_zip', 'ac_track', 'sign_info', 'signed']) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  if ($a !== '' && !in_array($a, ['list', 'get', 'report', 'recent', 'users', 'audit', 'stats', 'backup', 'overview', 'feed', 'config', 'upcoming', 'board', 'services', 'backups', 'backup_get', 'chats', 'thread', 'templates', 'media', 'unread', 'status', 'me', 'today', 'month', 'range', 'pending', 'summary', 'notifs', 'timeline', 'serial', 'zip', 'candidates', 'member', 'feas_left', 'feas_alerts', 'go', 'remarks', 'poll', 'kl_get', 'avatar', 'leaves', 'balances', 'days', 'folders', 'att', 'admin_list', 'boot', 'img', 'owners', 'next', 'presence', 'presence_time', 'office', 'offices', 'milestone', 'review', 'ac_cost', 'ac_materials', 'ac_pending', 'ac_received', 'ac_profit', 'ac_expenses', 'ac_overview', 'ac_tpl', 'ac_receipt', 'ac_tpls', 'ac_tpl_get', 'for_customer', 'cost_get', 'backup_info', 'backup_zip', 'ac_track', 'sign_info', 'signed', 'cust_find']) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
   if (isset($E[$m])) handle_crud($m, $a);
   switch ($m) {
     case 'dashboard': handle_dashboard();
@@ -77,6 +78,7 @@ try {
     case 'wa': handle_wa($a);
     case 'hr': handle_hr($a);
     case 'survey': handle_survey($a);
+    case 'service': handle_service($a);
     case 'disc': handle_disc($a);
     case 'trash': handle_trash($a);
     case 'profile': handle_profile($a);

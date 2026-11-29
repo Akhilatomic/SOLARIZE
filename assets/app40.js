@@ -2,7 +2,7 @@
 // It reads what the CRM already polls (bell notifications, new leads, leave requests, who is online) — no request of its own.
 // The line changes every few seconds with a short slide; a click opens what it is about. Pure part first (unit tested).
 const SFEED = { i: 0, t: 0, list: [], on: false, hover: false, EVERY: 4500,
-  ICON: { callback: 'phone', assign: 'users', feas: 'clock', mention: 'chat', reply: 'chat', leave: 'leave', sign_req: 'award', signed: 'award', sign_lost: 'award' },
+  ICON: { callback: 'phone', assign: 'users', feas: 'clock', mention: 'chat', reply: 'chat', leave: 'leave', sign_req: 'award', signed: 'award', sign_lost: 'award', svc_assign: 'tool', svc_due: 'tool', amc_due: 'tool', amc_end: 'tool', wa_fail: 'tool', spare_low: 'tool' },
   QS: { sign_req: 1, signed: 1, sign_lost: 1 }, /* signed quotations (app52.js): a line opens its quotation; none when it was deleted (quote_no empty) */
   cut(s, n) { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; },
   /* pure: the lines to show. d = { notifs: [{kind, text, created, customer_id, lead_id, quote_id, quote_no}], leads: n, leave: n, online: n, ago: fn } */

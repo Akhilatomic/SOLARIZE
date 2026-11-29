@@ -1,0 +1,105 @@
+// Service desk — the pure rules (no page, no network): status moves, due-by, overdue, warranty, next AMC visit, low generation,
+// bill totals with GST and WhatsApp text. Browser global SVC; Node: require('../assets/app55.js') (tests/svc.test.js).
+const SVC = (() => {
+  const STATUSES = ['Open', 'Assigned', 'Visit scheduled', 'In progress', 'Waiting for parts', 'Resolved', 'Closed', 'Cancelled'];
+  const DONE = ['Resolved', 'Closed', 'Cancelled']; /* not active: never overdue, left out of "Open (all active)" */
+  const ACTIVE = STATUSES.filter(s => !DONE.includes(s));
+  const PRIORITIES = ['Urgent', 'High', 'Normal', 'Low'];
+  const SOURCES = ['Call', 'WhatsApp', 'Walk-in', 'Visit', 'AMC'];
+  const DUE_HOURS = { Urgent: 24, High: 48, Normal: 72, Low: 168 };
+  /* Status moves. KEEP IDENTICAL to SVC_MOVES in api/service.php.
+     Cancelled from any state that is not Closed; Reopen = back to Open from Resolved, Closed or Cancelled. */
+  const MOVES = {
+    Open: ['Assigned', 'Visit scheduled', 'In progress', 'Waiting for parts', 'Resolved', 'Cancelled'],
+    Assigned: ['Open', 'Visit scheduled', 'In progress', 'Waiting for parts', 'Resolved', 'Cancelled'],
+    'Visit scheduled': ['Assigned', 'In progress', 'Waiting for parts', 'Resolved', 'Cancelled'],
+    'In progress': ['Visit scheduled', 'Waiting for parts', 'Resolved', 'Cancelled'],
+    'Waiting for parts': ['Visit scheduled', 'In progress', 'Resolved', 'Cancelled'],
+    Resolved: ['Closed', 'Open', 'Cancelled'],
+    Closed: ['Open'],
+    Cancelled: ['Open'],
+  };
+  const WARRANTY_YEARS = 5; /* same as SVC_WARRANTY_YEARS in api/service.php */
+  const canMove = (from, to) => from !== to && !!MOVES[from] && MOVES[from].includes(to);
+  const isReopen = (from, to) => to === 'Open' && DONE.includes(from);
+
+  const pad = n => String(n).padStart(2, '0');
+  /* local date-times are naive text 'YYYY-MM-DD HH:MM' (the server's Asia/Kolkata clock); the sums run in UTC so no daylight-saving step can move them */
+  const parseDT = s => { const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(s || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) : NaN; };
+  const fmtDT = ms => { const d = new Date(ms); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+  const fmtD = ms => fmtDT(ms).slice(0, 10);
+  /* deadline = start + the priority's hours (hoursMap from settings; unknown priority = Normal) → 'YYYY-MM-DD HH:MM', '' for a bad start */
+  function dueBy(createdIso, priority, hoursMap) {
+    const t = parseDT(createdIso); if (isNaN(t)) return '';
+    const map = Object.assign({}, DUE_HOURS, hoursMap || {}), h = Math.max(1, +map[priority] || +map.Normal || 72);
+    return fmtDT(t + h * 3600e3);
+  }
+  /* a ticket is overdue while it is active and its due_by has passed (text compare works on the same format) */
+  const isOverdue = (t, nowIso) => !!t && !!t.due_by && !DONE.includes(t.status) && String(t.due_by).slice(0, 16) < String(nowIso || '').slice(0, 16);
+
+  /* a plant date → 'YYYY-MM-DD': 2026-01-31, 31-01-2026, 31/01/2026 or 31.01.2026; '' otherwise */
+  function ymd(v) {
+    const s = String(v == null ? '' : v).trim(); let y, mo, d, m;
+    if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s))) [y, mo, d] = [+m[1], +m[2], +m[3]];
+    else if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(s))) [y, mo, d] = [+m[3], +m[2], +m[1]];
+    else return '';
+    const t = Date.UTC(y, mo - 1, d), x = new Date(t);
+    return x.getUTCFullYear() === y && x.getUTCMonth() === mo - 1 && x.getUTCDate() === d ? fmtD(t) : '';
+  }
+  /* months later, the day kept or clamped to the month's last day (31 Jan + 1 month = 28/29 Feb) */
+  function addMonths(dYmd, n) {
+    const s = ymd(dYmd); if (!s) return '';
+    const [y, m, d] = s.split('-').map(Number), tot = y * 12 + (m - 1) + (+n || 0), ny = Math.floor(tot / 12), nm = tot - ny * 12;
+    const last = new Date(Date.UTC(ny, nm + 1, 0)).getUTCDate();
+    return `${ny}-${pad(nm + 1)}-${pad(Math.min(d, last))}`;
+  }
+  /* in / out of warranty: the plant's warranty_till when given; otherwise WARRANTY_YEARS from commissioned_on (or installed_on);
+     'unknown' when the plant has none of these dates */
+  function warranty(plantData, todayYmd) {
+    const p = plantData || {}, today = ymd(todayYmd); if (!today) return 'unknown';
+    let till = ymd(p.warranty_till);
+    if (!till) { const from = ymd(p.commissioned_on) || ymd(p.installed_on); if (!from) return 'unknown'; till = addMonths(from, WARRANTY_YEARS * 12); }
+    return today <= till ? 'in' : 'out';
+  }
+  /* the next AMC visit of a contract {start, end, interval_months, status}: interval months after the last visit done, or after
+     the start when none was done yet. null when the contract is not Active, has no start, or the visit would fall after its end. */
+  function nextAmcVisit(contract, lastDoneYmd) {
+    const c = contract || {}; if (c.status && c.status !== 'Active') return null;
+    const start = ymd(c.start); if (!start) return null;
+    const iv = Math.max(1, Math.round(+c.interval_months || 6)), last = ymd(lastDoneYmd);
+    const next = addMonths(last && last >= start ? last : start, iv), end = ymd(c.end);
+    return end && next > end ? null : next;
+  }
+  /* low generation between the last two meter readings (cumulative kWh): avg units/day < lowPct % of kWp × unitsPerKwpDay.
+     avg is null (and low false) with fewer than two usable readings. avg / expected rounded to 2 decimals. */
+  function lowGen(readings, kwp, unitsPerKwpDay, lowPct) {
+    const r2 = n => Math.round(n * 100) / 100;
+    const expected = r2(Math.max(0, +kwp || 0) * (+unitsPerKwpDay || 4));
+    const rs = (readings || []).filter(r => r && ymd(r.date) && isFinite(+r.kwh) && r.kwh !== '' && r.kwh !== null).map(r => ({ date: ymd(r.date), kwh: +r.kwh })).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    if (rs.length < 2) return { avg: null, expected, low: false };
+    const a = rs[rs.length - 2], b = rs[rs.length - 1], days = (parseDT(b.date) - parseDT(a.date)) / 864e5;
+    if (days <= 0 || b.kwh < a.kwh) return { avg: null, expected, low: false };
+    const avg = r2((b.kwh - a.kwh) / days);
+    return { avg, expected, low: expected > 0 && avg < expected * (lowPct == null ? 70 : +lowPct) / 100 };
+  }
+  /* Bill totals. Rules: each line's amount (qty × rate) is rounded to the paisa; its GST (amount × gst %) is rounded to the paisa
+     on that line; taxable and GST are the sums of the lines (2 decimals); total = taxable + GST rounded to the whole rupee (half
+     up), and round_off = total − (taxable + GST). All the sums are done in whole paise so no floating-point drift. */
+  function billTotals(lines) {
+    const paise = x => Math.round((+x || 0) * 100 + (x >= 0 ? 1e-7 : -1e-7));
+    let tx = 0, g = 0;
+    (lines || []).forEach(l => { if (!l) return; const amt = paise((+l.qty || 0) * (+l.rate || 0)); tx += amt; g += Math.round(amt * (+l.gst || 0) / 100 + 1e-7); });
+    const exact = tx + g, total = Math.round(exact / 100) * 100;
+    return { taxable: tx / 100, gst: g / 100, total: total / 100, round_off: (total - exact) / 100 };
+  }
+  /* WhatsApp text: {{1}} {{2}} … from an array (Cloud API template style), or {{name}} from an object; a missing value becomes '' */
+  function waText(template, params) {
+    const p = params || {};
+    return String(template == null ? '' : template).replace(/\{\{\s*([\w.]+)\s*\}\}/g, (m, k) => {
+      const v = Array.isArray(p) ? (/^\d+$/.test(k) ? p[+k - 1] : undefined) : p[k];
+      return v == null ? '' : String(v);
+    });
+  }
+  return { STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+})();
+if (typeof module !== 'undefined') module.exports = SVC;

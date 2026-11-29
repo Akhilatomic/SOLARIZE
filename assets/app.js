@@ -55,7 +55,7 @@ const PHONE_NOTES = {};
 let FRAME = false; try { FRAME = window !== window.parent && !!window.frameElement && window.frameElement.classList.contains('mt-f') && !!window.parent.TABS; } catch (e) { }
 const MODS = [ // id, label, icon, perm
   ['dashboard', 'Dashboard', '<i class="i i-dashboard"></i>', 'dashboard'], ['calendar', 'Calendar', '<i class="i i-calendar"></i>', 'calendar'], ['leads', 'Leads', '<i class="i i-target"></i>', 'leads'], ['survey', 'Site survey', '<i class="i i-pin"></i>', 'survey'], ['customers', 'Customers', '<i class="i i-users"></i>', 'customers'],
-  ['projects', 'Project pipeline', '<i class="i i-project"></i>', 'projects'], ['folder', 'Folder', '<i class="i i-file"></i>', 'folder'], ['quotes', 'Quotations', '<i class="i i-receipt"></i>', 'quotes'],
+  ['projects', 'Project pipeline', '<i class="i i-project"></i>', 'projects'], ['folder', 'Folder', '<i class="i i-file"></i>', 'folder'], ['quotes', 'Quotations', '<i class="i i-receipt"></i>', 'quotes'], ['service', 'Service desk', '<i class="i i-tool"></i>', 'service'],
   ['subsidy', 'Subsidy (PM Surya Ghar)', '<i class="i i-coin"></i>', 'checklist'], ['kseb', 'KSEB documentation', '<i class="i i-folder"></i>', 'checklist'], ['bank', 'Bank documentation', '<i class="i i-bank"></i>', 'loans'], ['mnre', 'MNRE Agreement', '<i class="i i-award"></i>', 'loans'],
   ['fees', 'Finance', '<i class="i i-wallet"></i>', 'fees'], ['accounts', 'Accounts', '<i class="i i-ledger"></i>', 'accounts'], ['whatsapp', 'WhatsApp', '<i class="i i-whatsapp"></i>', 'whatsapp'], ['email', 'Email', '<i class="i i-mail"></i>', 'email'], ['ads', 'Meta Ads', '<i class="i i-megaphone"></i>', 'ads'], ['attendance', 'Attendance', '<i class="i i-clock"></i>', 'attendance'], ['leaves', 'Leaves', '<i class="i i-leave"></i>', 'leaves'], ['settings', 'Settings', '<i class="i i-gear"></i>', 'settings'], ['recycle', 'Recycle bin', '<i class="i i-trash"></i>', 'recycle'], ['admin', 'Admin panel', '<i class="i i-shield"></i>', 'admin']];
 const canW = m => ME && (ME.write === '*' || ME.write.includes(m));
@@ -200,7 +200,7 @@ const navSet = a => { try { sessionStorage.setItem(NAVK, JSON.stringify(a.slice(
 function navName(h) {
   const [, mod = 'dashboard', id] = h.split('/'), m = typeof MODS !== 'undefined' && MODS.find(x => x[0] === mod);
   const base = m ? m[1] : mod.charAt(0).toUpperCase() + mod.slice(1);
-  return id && /^\d+$/.test(id) ? ({ customers: 'customer', projects: 'project', quotes: 'quotation', survey: 'site survey', subsidy: 'Subsidy' }[mod] ? (mod === 'subsidy' ? 'Subsidy' : 'the ' + { customers: 'customer', projects: 'project', quotes: 'quotation', survey: 'site survey' }[mod]) : base) : base;
+  return id && /^\d+$/.test(id) ? ({ customers: 'customer', projects: 'project', quotes: 'quotation', survey: 'site survey', service: 'service desk', subsidy: 'Subsidy' }[mod] ? (mod === 'subsidy' ? 'Subsidy' : 'the ' + { customers: 'customer', projects: 'project', quotes: 'quotation', survey: 'site survey', service: 'service desk' }[mod]) : base) : base;
 }
 function navTrack() {
   const box = document.getElementById('navbk'); if (!box) return;
@@ -229,7 +229,7 @@ async function route() {
   $('#title').innerHTML = t ? `<span class="ft t-${t[0]}">${t[2]}</span><span class="ttl">${esc(t[1])}</span>` : '';
   const main = $('#main'); main.className = 'pg-' + mod; main.innerHTML = typeof moSkeleton === 'function' ? moSkeleton() : '<p class="mut">Loading…</p>';
   navTrack(); /* the Back button above every page */
-  const pages = { dashboard: pgDashboard, leads: pgLeads, customers: id ? pgCustomer : pgCustomers, projects: id ? pgProject : pgPipeline, quotes: id ? pgQuote : pgQuotes, folder: pgFolder, recycle: pgRecycle, email: pgEmail, fees: pgFees, calendar: pgCalendar, attendance: pgAttendance, leaves: pgLeaves, survey: id ? pgSurvey : pgSurveys, subsidy: pgSubsidy, kseb: pgKseb, bank: pgBank, mnre: pgMnre, comm: pgComm, accounts: pgAccounts, whatsapp: pgWa, ads: pgAds, settings: pgSettings, admin: pgAdmin };
+  const pages = { dashboard: pgDashboard, leads: pgLeads, customers: id ? pgCustomer : pgCustomers, projects: id ? pgProject : pgPipeline, quotes: id ? pgQuote : pgQuotes, service: id ? pgTicket : pgService, folder: pgFolder, recycle: pgRecycle, email: pgEmail, fees: pgFees, calendar: pgCalendar, attendance: pgAttendance, leaves: pgLeaves, survey: id ? pgSurvey : pgSurveys, subsidy: pgSubsidy, kseb: pgKseb, bank: pgBank, mnre: pgMnre, comm: pgComm, accounts: pgAccounts, whatsapp: pgWa, ads: pgAds, settings: pgSettings, admin: pgAdmin };
   const fn = pages[mod] || pgDashboard;
   if (t && t[0] !== 'admin' && !canR(t[3])) { main.innerHTML = '<p>Not allowed.</p>'; return; }
   try { await fn(id && id !== 'new' ? +id : id); if (nav === ROUTE_N && typeof moPage === 'function') moPage(); } catch (e) { if (!e.error) { if (nav === ROUTE_N) main.innerHTML = `<p class="over">Error: ${esc(e.message || e)}</p>`; console.error(e); } }
@@ -385,8 +385,9 @@ function waOpen(ctx) {
 const RECENT_WORDS = { create: 'added', update: 'updated', delete: 'deleted', convert: 'converted a lead to a customer', claim: 'claimed a lead', unclaim: 'released a lead', assign: 'assigned a lead', reassign: 'reassigned a customer',
   stage: 'moved a project', checklist: 'updated a checklist', receipt: 'added a receipt', payment_receipt: 'issued a payment receipt', quote_save: 'saved a quotation', quote_status: 'changed a quotation status',
   survey_add: 'added a site survey', survey_status: 'updated a site survey', survey_assign: 'assigned a site survey', survey_upload: 'uploaded survey photos', upload: 'uploaded a file', callback: 'set a call back',
-  reschedule: 'rescheduled', add: 'added', status: 'changed the status', remove: 'removed', fees_add: 'added to a fee list', plant: 'updated plant details', import: 'imported', revert: 'reverted a customer to a lead', amc: 'updated AMC', service: 'logged a service' };
-const RECENT_THING = { leads: 'a lead', customers: 'a customer', projects: 'a project', payments: 'a payment', quotes: 'a quotation', subsidy: 'subsidy', surveys: 'a site survey', files: 'a file', fees: 'a fee', events: 'an event', receipts: 'a receipt' };
+  reschedule: 'rescheduled', add: 'added', status: 'changed the status', remove: 'removed', fees_add: 'added to a fee list', plant: 'updated plant details', import: 'imported', revert: 'reverted a customer to a lead', amc: 'updated AMC', service: 'logged a service',
+  svc_create: 'logged a service ticket', svc_update: 'updated a service ticket', svc_status: 'moved a service ticket', svc_delete: 'deleted a service ticket', svc_settings: 'changed the Service desk settings' };
+const RECENT_THING = { leads: 'a lead', customers: 'a customer', projects: 'a project', payments: 'a payment', quotes: 'a quotation', subsidy: 'subsidy', surveys: 'a site survey', files: 'a file', fees: 'a fee', events: 'an event', receipts: 'a receipt', tickets: 'a service ticket' };
 function recentTxt(r) {
   const w = RECENT_WORDS[r.action], t = RECENT_THING[r.entity] || r.entity.replace(/_/g, ' ');
   if (!w) return r.action.replace(/_/g, ' ') + ' · ' + t;
