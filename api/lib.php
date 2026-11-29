@@ -534,6 +534,7 @@ function migrate($db) {
     'genr_cust ON gen_readings(customer_id, date)', 'genr_job ON gen_readings(job_id)', 'waq_status ON wa_queue(status)', 'waq_cust ON wa_queue(customer_id)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
   svc_amc_upgrade($db); /* AMC contracts and bills (Task 3): extra columns, indexes and the one-time copy of the project AMC dates */
   svc_more_upgrade($db); /* claims, spares, generation, feedback (Task 4): alert flags and indexes */
+  svc_wa_upgrade($db); /* automatic WhatsApp (Task 5): queue columns, the bell's link to a queue row */
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 
@@ -572,6 +573,18 @@ function svc_more_upgrade($db) {
     if (!in_array($col, $have($tb))) { try { $db->exec("ALTER TABLE $tb ADD COLUMN $col $def"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   foreach (['wcl_no ON warranty_claims(no)', 'spares_name ON spares(name)', 'svc_done ON services(status, done_at)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
   $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('svc_more_v1','1')");
+}
+
+/* Service desk automatic WhatsApp (api/service_wa.php). Called from migrate() (v85) and by svc_wa_ready() on a database already at v85.
+   wa_queue: ticket_id (the timeline it reports to), text (the click-to-chat text if sending fails), created_by, tried_at (UTC, the last try),
+   fail_alerted (the wa_fail bell sent once), wamid / chat_id (the sent message in the inbox); notifs.wa_queue_id = the row a wa_fail line is about. */
+function svc_wa_upgrade($db) {
+  $have = fn($tb) => array_column($db->query("PRAGMA table_info($tb)")->fetchAll(), 'name');
+  foreach ([['wa_queue', 'ticket_id', 'INTEGER'], ['wa_queue', 'text', "TEXT DEFAULT ''"], ['wa_queue', 'created_by', 'INTEGER'], ['wa_queue', 'tried_at', 'TEXT'], ['wa_queue', 'fail_alerted', 'INTEGER DEFAULT 0'],
+      ['wa_queue', 'wamid', "TEXT DEFAULT ''"], ['wa_queue', 'chat_id', 'INTEGER'], ['notifs', 'wa_queue_id', 'INTEGER']] as [$tb, $col, $def])
+    if (!in_array($col, $have($tb))) { try { $db->exec("ALTER TABLE $tb ADD COLUMN $col $def"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  foreach (['waq_ref ON wa_queue(event, ref)', 'waq_ticket ON wa_queue(ticket_id)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
+  $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('svc_wa_v1','1')");
 }
 
 // v1 (single-table) customers -> projects, once.

@@ -1821,3 +1821,28 @@ button.sdk-blr{cursor:pointer}button.sdk-blr:hover{background:var(--blue-tint);b
   .sdk-clip{max-width:200px}
   .sdk-dtf{flex:1 1 calc(50% - 4px)}.sdk-dtf input{flex:1;min-width:0}
 }
+/* Service desk — automatic WhatsApp messages (app61.js): the settings part, the WhatsApp log tab, the bell's Send by hand */
+.sdk-wa{border-top:1px solid var(--line);padding-top:14px}
+.sdk-wah{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:16px}.sdk-wah .i{width:18px;height:18px;color:var(--green-text)}
+.sdk-wab{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;margin-bottom:10px;font-size:13px}
+.sdk-wab>.i{width:18px;height:18px;flex-shrink:0;margin-top:1px}.sdk-wab>div{display:flex;flex-direction:column;gap:2px;min-width:0}.sdk-wab b{font-size:14px;overflow-wrap:anywhere}
+.sdk-wab-off{background:var(--red-tint);color:var(--red-text)}.sdk-wab-warn{background:var(--orange-tint);color:var(--orange-text)}.sdk-wab-ok{background:var(--green-tint);color:var(--green-text)}
+.sdk-wal{display:flex;flex-direction:column;gap:8px}
+.sdk-war{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.sdk-war-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.sdk-war-h small{font-size:12px}
+.sdk-wasw{margin:0;padding:0;border:0;font-size:14px}
+.sdk-war-f{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.sdk-war-f label{display:flex;flex-direction:column;gap:4px;margin:0;font-size:12px;color:var(--muted);flex:1 1 200px;min-width:0}
+.sdk-war-f label.sdk-walg{flex:0 1 96px}.sdk-war-f input{width:100%;min-width:0}
+.sdk-wachips{display:flex;flex-wrap:wrap;gap:6px}
+.sdk-wachip{display:inline-flex;gap:4px;align-items:center;font-size:12px;padding:2px 8px;border-radius:980px;background:var(--fill-2);color:var(--text-2)}.sdk-wachip b{font-weight:600;color:var(--blue-text)}
+.sdk-wabody{font-size:13px}.sdk-wabody summary{cursor:pointer;color:var(--blue-text)}.sdk-wabody p{margin:6px 0 2px;overflow-wrap:anywhere}.sdk-wabody small{font-size:12px;overflow-wrap:anywhere}
+.sdk-wares{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;overflow-wrap:anywhere}
+.sdk-watbl td{vertical-align:top}.sdk-c-wwh{white-space:nowrap}
+.sdk-wahand{margin-top:6px}
+.sdk-tl .sdk-k-wa>.i{color:var(--green-text)}
+@media(max-width:820px){
+  .sdk-war-f label,.sdk-war-f label.sdk-walg{flex:1 1 calc(50% - 4px)}
+  .sdk-war-f .btn{flex:1 1 100%}
+  .sdk-c-wwh{white-space:normal}
+}

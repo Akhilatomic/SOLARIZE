@@ -160,7 +160,7 @@ async function sdkSettings() {
   let b; try { b = await sdkBoot(true); } catch (e) { return; }
   const s = b.settings, h = s.due_hours;
   const m = modal(`<div class="lvm">
-   <div class="lvh"><span class="lvi"><i class="i i-gear"></i></span><div><h2>Service desk settings</h2><small>Categories, due times, job checklist, generation check</small></div><button class="lvx" id="sdsx" type="button" title="Close"><i class="i i-x"></i></button></div>
+   <div class="lvh"><span class="lvi"><i class="i i-gear"></i></span><div><h2>Service desk settings</h2><small>Categories, due times, job checklist, generation check, WhatsApp messages</small></div><button class="lvx" id="sdsx" type="button" title="Close"><i class="i i-x"></i></button></div>
    <div class="lvb">
     <div><label>Categories <span class="mut u-fw400">· one per line</span></label><textarea id="sdscat" rows="6">${esc(s.categories.join('\n'))}</textarea></div>
     <div><label>Due within (hours) by priority</label><div class="sdk-hrs">${b.priorities.map(p => `<label>${esc(p)}<input type="number" min="1" max="2000" data-hp="${esc(p)}" value="${+h[p] || ''}"></label>`).join('')}</div></div>
@@ -168,15 +168,19 @@ async function sdkSettings() {
     <div class="two"><div><label>Expected units per kWp per day</label><input type="number" step="0.1" min="1" max="8" id="sdsupk" value="${+s.units_per_kwp_day}"></div>
      <div><label>Low generation below (% of expected)</label><input type="number" min="10" max="100" id="sdslow" value="${+s.low_pct}"></div>
      <div><label>AMC visit reminder (days before)</label><input type="number" min="1" max="60" id="sdsamc" value="${+s.amc_remind_days}"></div></div>
-    <div class="lvd"><i class="i i-whatsapp"></i> Automatic WhatsApp messages are set up here in a later step.</div>
+    <div id="sdswa" class="sdk-wa"></div>
    </div>
    <div class="lvf"><button class="btn sec" id="sdsc" type="button">Cancel</button><button class="btn" id="sdss" type="button">Save</button></div></div>`);
   m.classList.add('lvmod');
   $('#sdsx', m).onclick = $('#sdsc', m).onclick = () => m.remove();
   const lines = id => $(id, m).value.split('\n').map(x => x.trim()).filter(Boolean);
-  $('#sdss', m).onclick = async () => { const btn = $('#sdss', m); btn.disabled = true;
+  /* the WhatsApp messages part (app61.js): a getter for {event: {on, template, lang}} (or an error text); none when it could not load, then left as it is */
+  let waGet = null; if (typeof sdkWaSettings === 'function') sdkWaSettings($('#sdswa', m)).then(g => { waGet = g; });
+  $('#sdss', m).onclick = async () => { const btn = $('#sdss', m);
+    const wa = waGet ? waGet() : undefined; if (typeof wa === 'string') return sayBad(wa);
+    btn.disabled = true;
     const due_hours = {}; $$('[data-hp]', m).forEach(i => { if (+i.value > 0) due_hours[i.dataset.hp] = +i.value; });
-    try { await api('service', 'settings_save', { categories: lines('#sdscat'), checklist: lines('#sdschk'), due_hours, units_per_kwp_day: +$('#sdsupk', m).value, low_pct: +$('#sdslow', m).value, amc_remind_days: +$('#sdsamc', m).value });
+    try { await api('service', 'settings_save', { categories: lines('#sdscat'), checklist: lines('#sdschk'), due_hours, units_per_kwp_day: +$('#sdsupk', m).value, low_pct: +$('#sdslow', m).value, amc_remind_days: +$('#sdsamc', m).value, ...(wa ? { wa } : {}) });
       SDK.boot = null; m.remove(); toast('Service desk settings saved'); if (/^#\/service\/?$/.test(location.hash)) pgService(); }
     catch (e) { btn.disabled = false; } };
 }

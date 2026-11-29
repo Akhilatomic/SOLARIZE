@@ -386,8 +386,8 @@ const RECENT_WORDS = { create: 'added', update: 'updated', delete: 'deleted', co
   stage: 'moved a project', checklist: 'updated a checklist', receipt: 'added a receipt', payment_receipt: 'issued a payment receipt', quote_save: 'saved a quotation', quote_status: 'changed a quotation status',
   survey_add: 'added a site survey', survey_status: 'updated a site survey', survey_assign: 'assigned a site survey', survey_upload: 'uploaded survey photos', upload: 'uploaded a file', callback: 'set a call back',
   reschedule: 'rescheduled', add: 'added', status: 'changed the status', remove: 'removed', fees_add: 'added to a fee list', plant: 'updated plant details', import: 'imported', revert: 'reverted a customer to a lead', amc: 'updated AMC', service: 'logged a service',
-  svc_create: 'logged a service ticket', svc_update: 'updated a service ticket', svc_status: 'moved a service ticket', svc_delete: 'deleted a service ticket', svc_settings: 'changed the Service desk settings' };
-const RECENT_THING = { leads: 'a lead', customers: 'a customer', projects: 'a project', payments: 'a payment', quotes: 'a quotation', subsidy: 'subsidy', surveys: 'a site survey', files: 'a file', fees: 'a fee', events: 'an event', receipts: 'a receipt', tickets: 'a service ticket' };
+  svc_create: 'logged a service ticket', svc_update: 'updated a service ticket', svc_status: 'moved a service ticket', svc_delete: 'deleted a service ticket', svc_settings: 'changed the Service desk settings', svc_wa_retry: 'sent a WhatsApp message again', svc_wa_test: 'sent a test WhatsApp message' };
+const RECENT_THING = { leads: 'a lead', customers: 'a customer', projects: 'a project', payments: 'a payment', quotes: 'a quotation', subsidy: 'subsidy', surveys: 'a site survey', files: 'a file', fees: 'a fee', events: 'an event', receipts: 'a receipt', tickets: 'a service ticket', wa_queue: 'a WhatsApp message' };
 function recentTxt(r) {
   const w = RECENT_WORDS[r.action], t = RECENT_THING[r.entity] || r.entity.replace(/_/g, ' ');
   if (!w) return r.action.replace(/_/g, ' ') + ' · ' + t;

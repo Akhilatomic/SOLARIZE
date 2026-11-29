@@ -208,3 +208,13 @@ test('genBackwards: a meter going back', () => {
   assert.strictEqual(SVC.genBackwards(rs, '2026-10-15', 1400), 'more than 2026-11-01');
   assert.strictEqual(SVC.genBackwards([], '2026-10-15', 5), '');
 });
+
+test('WhatsApp settings: template name, language, switched on with no template', () => {
+  assert.strictEqual(SVC.waTpl(' SVC Ticket-Logged_2 '), 'svcticketlogged_2');
+  assert.strictEqual(SVC.waTpl(null), '');
+  assert.strictEqual(SVC.waLang('en_US'), 'en_US');
+  assert.strictEqual(SVC.waLang('ml-IN'), 'mlIN');
+  assert.strictEqual(SVC.waLang(''), 'en');
+  assert.deepStrictEqual(SVC.waOnNoTemplate({ a: { on: 1, template: '' }, b: { on: 0, template: '' }, c: { on: 1, template: 'svc_c' }, d: { on: 1, template: '--' } }), ['a', 'd']);
+  assert.deepStrictEqual(SVC.waOnNoTemplate(undefined), []);
+});

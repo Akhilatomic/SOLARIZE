@@ -2,7 +2,7 @@
 /* Service desk — after-sales work (docs/superpowers/specs/2026-11-29-service-desk-design.md). Module 'service'.
    This file: settings, the ticket list, one ticket (customer, plant, project, jobs, timeline), create / edit / status / note / delete,
    and the bell alert when a ticket is given to someone. Jobs are below (svc_job_handle); AMC plans / contracts, automatic AMC visits,
-   alerts (svc_alerts), bills and payments are in api/service_amc.php; claims, spares, readings and feedback in api/service_more.php; WhatsApp comes later.
+   alerts (svc_alerts), bills and payments are in api/service_amc.php; claims, spares, readings and feedback in api/service_more.php; automatic WhatsApp messages in api/service_wa.php.
    Access: need('service') to read, need('service', true) to write; a Business Associate never has 'service' (ROLE_NEVER).
    Times: created / updated / resolved_at / closed_at / ticket_log.at are UTC (CURRENT_TIMESTAMP); due_by is the local deadline
    'YYYY-MM-DD HH:MM' (Asia/Kolkata, set in api.php), so "overdue" is a plain text compare with date('Y-m-d H:i'). */
@@ -32,7 +32,7 @@ const SVC_DEFAULTS = [
     'DCDB: fuses, SPD and isolator OK', 'ACDB: MCB / RCCB and SPD OK', 'Inverter display normal, no error codes', 'Earthing connections tight, earth pits watered',
     'Lightning arrester connected', 'Net meter / generation meter reading noted'],
   'units_per_kwp_day' => 4.0, 'low_pct' => 70, 'amc_remind_days' => 7,
-  'wa' => [], /* event => {on, template, lang} — filled by the WhatsApp step */
+  'wa' => [], /* event => {on, template, lang}: the automatic WhatsApp messages (SVC_WA_EVENTS, api/service_wa.php) */
 ];
 
 function svc_settings() { $s = kv_get('svc_settings', SVC_DEFAULTS);
@@ -87,11 +87,12 @@ function svc_txt($v, $n) { return mb_substr(trim((string)$v), 0, $n); }
 function handle_service($a) {
   $in = body(); $uid = uid();
   /* writes only by POST (some action names, e.g. 'status', are on the router's GET list for other modules) */
-  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
   svc_amc_ready(); svc_more_ready();
   if (in_array($a, SVC_JOB_ACTIONS, true)) svc_job_handle($a, $in);
   if (in_array($a, SVC_AMC_ACTIONS, true)) svc_amc_handle($a, $in);
   if (in_array($a, SVC_MORE_ACTIONS, true)) svc_more_handle($a, $in);
+  if (in_array($a, SVC_WA_ACTIONS, true)) svc_wa_handle($a, $in);
   switch ($a) {
     case 'boot': /* what every Service desk screen needs once */
       need('service'); $s = svc_settings();
@@ -196,6 +197,8 @@ function handle_service($a) {
         svc_log($id, 'create', 'Ticket logged · ' . $t['priority'] . ($t['category'] !== '' ? ' · ' . $t['category'] : '') . ' · from ' . $t['source']);
         if ($t['assigned_to']) { svc_log($id, 'assign', 'Given to ' . svc_uname($t['assigned_to'])); svc_assign_notif($t, (int)$t['assigned_to']); }
         audit('svc_create', 'tickets', $id, $t['no'] . ' · ' . (row('SELECT name FROM customers WHERE id=?', [$cid])['name'] ?? ''));
+        /* automatic WhatsApp (api/service_wa.php); the automatic AMC tickets send 'amc_due' from svc_alerts() instead */
+        if ($t['source'] !== 'AMC') svc_wa_queue('ticket_logged', $cid, ['ticket_no' => $t['no'], 'category' => $t['category'] !== '' ? $t['category'] : $t['title']], 'ticket:' . $id, $id);
         out(['id' => $id, 'no' => $t['no'], 'status' => $t['status'], 'due_by' => $t['due_by'], 'warranty' => $t['warranty']]);
       }
       $ch = array_filter($f, fn($v, $k) => (string)$v !== (string)($old[$k] ?? ''), ARRAY_FILTER_USE_BOTH);
@@ -350,11 +353,13 @@ function svc_job_handle($a, array $in) {
         if (!$t['assigned_to'] && $j2['assigned_to']) { q('UPDATE tickets SET assigned_to=?, updated=CURRENT_TIMESTAMP WHERE id=?', [(int)$j2['assigned_to'], (int)$t['id']]); svc_log($t['id'], 'assign', 'Given to ' . $j2['technician']); $t = svc_ticket($t['id']); }
         if ($j2['date'] !== '') { svc_ticket_follow($t, 'Visit scheduled', 'visit on ' . svc_dm($j2['date'])); if ((string)$t['visit_date'] === '') q('UPDATE tickets SET visit_date=? WHERE id=?', [$j2['date'], (int)$t['id']]); }
         if ($j2['assigned_to']) svc_job_notif($j2, $t, (int)$j2['assigned_to']);
+        svc_wa_visit($j2, $t);
         audit('svc_job_add', 'services', $id, svc_label($j2, $t));
         out(['id' => $id, 'status' => 'Scheduled', 'ticket_status' => svc_ticket($t['id'])['status']]);
       }
       $ch = svc_changed($f, $j); svc_job_set($id, $ch); [$j2] = svc_job($id);
       if (isset($ch['assigned_to']) && $j2['assigned_to']) svc_job_notif($j2, $t, (int)$j2['assigned_to']);
+      if (isset($ch['date']) || isset($ch['assigned_to']) || ($ch['status'] ?? '') === 'Scheduled') svc_wa_visit($j2, $t); /* a new date or technician: the customer hears again */
       $what = array_values(array_diff(array_keys($ch), ['technician']));
       if ($what) { svc_log($t['id'], 'job', 'Visit ' . (($ch['status'] ?? '') === 'Cancelled' ? 'cancelled' : 'changed') . ' · ' . $j2['type'] . ($j2['date'] ? ' · ' . svc_dm($j2['date']) : '') . ($j2['technician'] ? ' · ' . $j2['technician'] : ''));
         audit('svc_job_edit', 'services', $id, svc_label($j2, $t) . ' · ' . implode(', ', $what)); }
@@ -435,6 +440,8 @@ function svc_job_handle($a, array $in) {
       if (!$others) svc_ticket_follow(svc_ticket($t['id']), 'Resolved', 'visit ' . $no . ' done');
       audit('svc_job_done', 'services', (int)$j['id'], svc_label($j, $t) . ' · ' . $no);
       svc_rating_check($j['id']);
+      svc_wa_queue('job_done', $t['customer_id'], ['report_no' => $no, 'ticket_no' => $t['no']], 'done:' . $j['id'] . ':' . $no, $t['id']);
+      svc_wa_queue('feedback_request', $t['customer_id'], ['ticket_no' => $t['no']], 'feedback:' . $j['id'], $t['id']);
       out(['ok' => true, 'report_no' => $no, 'status' => 'Done', 'ticket_status' => svc_ticket($t['id'])['status'], 'gen_reading' => $kwh !== null ? 1 : 0]);
 
     case 'job_reopen': /* POST id, managers: a finished or cancelled job back to work (keeps its report number; finishing again replaces the meter reading) */

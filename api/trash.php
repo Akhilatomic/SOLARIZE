@@ -139,6 +139,7 @@ function housekeeping($force = false) {
   if (!row("SELECT 1 FROM settings WHERE k='proj_dupes_v1'")) { try { proj_dupes(); } catch (Throwable $e) { error_log('duplicate projects: ' . $e->getMessage()); } q("INSERT OR REPLACE INTO settings(k,v) VALUES('proj_dupes_v1','1')"); }
   try { callback_alerts(); } catch (Throwable $e) { } /* also when nobody has the CRM open */
   try { svc_alerts(true); } catch (Throwable $e) { error_log('service alerts: ' . $e->getMessage()); } /* Service desk: overdue tickets, AMC visits due / ending, expiry (api/service_amc.php) */
+  try { svc_wa_run(); } catch (Throwable $e) { error_log('service WhatsApp: ' . $e->getMessage()); } /* automatic WhatsApp messages: retries of failed ones (api/service_wa.php) */
   try { disc_reminders(true); } catch (Throwable $e) { }
   try { claim_release(); } catch (Throwable $e) { } /* claimed leads not converted in time → unlocked */
   try { lead_autolost(); } catch (Throwable $e) { } /* new leads nobody attended within 24 hours → Lost */

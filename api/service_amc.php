@@ -157,6 +157,7 @@ function svc_alerts($force = false) {
   foreach (rows("SELECT a.id, a.customer_id, a.end, c.name, pl.name plan FROM amc_contracts a LEFT JOIN customers c ON c.id=a.customer_id LEFT JOIN amc_plans pl ON pl.id=a.plan_id
       WHERE a.status='Active' AND a.end<>'' AND a.end>=? AND a.end<=? AND COALESCE(a.end_alerted,0)=0", [$today, date('Y-m-d', strtotime('+' . SVC_AMC_END_DAYS . ' days'))]) as $c) {
     if (!q('UPDATE amc_contracts SET end_alerted=1 WHERE id=? AND COALESCE(end_alerted,0)=0', [(int)$c['id']])->rowCount()) continue;
+    svc_wa_queue('amc_ending', $c['customer_id'], ['end_date' => date('j M Y', strtotime($c['end'])), 'plan' => $c['plan'] ?: 'AMC'], 'amc_end:' . $c['id'] . ':' . $c['end']);
     foreach ($mg as $u) notif_add($u, 'amc_end', mb_substr('AMC ends on ' . date('j M Y', strtotime($c['end'])) . ': ' . ($c['name'] ?? '') . ($c['plan'] ? ' · ' . $c['plan'] : '') . ' — renew it from the AMC tab', 0, 200), ['customer_id' => (int)$c['customer_id']]);
     $n['amc_end']++; }
   $lim = date('Y-m-d', strtotime('+' . max(1, (int)svc_settings()['amc_remind_days']) . ' days'));
@@ -166,6 +167,7 @@ function svc_alerts($force = false) {
     $nx = svc_next_visit($c, $c['last_done']); if ($nx === null || $nx > $lim) continue;
     if (!q("UPDATE amc_contracts SET visit_alerted=? WHERE id=? AND COALESCE(visit_alerted,'')<>?", [$nx, (int)$c['id'], $nx])->rowCount()) continue; /* this visit was made once already */
     [$tid, , $no] = svc_amc_make_visit($c, $nx);
+    svc_wa_queue('amc_due', $c['customer_id'], ['date' => date('j M Y', strtotime($nx)), 'plan' => $c['plan_name'] ?: 'AMC'], 'amc_due:' . $c['id'] . ':' . $nx, $tid);
     foreach ($mg as $u) notif_add($u, 'amc_due', mb_substr("AMC visit due " . date('j M', strtotime($nx)) . ($nx < $today ? ' (overdue)' : '') . ': ' . ($c['customer_name'] ?? '') . " · $no — give it to a technician", 0, 200), ['service_id' => $tid, 'customer_id' => (int)$c['customer_id']]);
     $n['amc_due']++; }
   $n += svc_more_alerts_slow(); /* low generation (api/service_more.php) */
@@ -403,6 +405,7 @@ function svc_amc_handle($a, array $in) {
         db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
       audit('svc_bill_add', 'svc_bills', $id, "$no · " . (svc_cust($cid)['name'] ?? '') . ' · ' . $tt['total']);
       svc_tlog($tid, 'bill', "Bill $no issued · " . acc_inr($tt['total']));
+      svc_wa_queue('bill_issued', $cid, ['bill_no' => $no, 'amount' => acc_inr($tt['total'])], 'bill:' . $id, $tid);
       out(['id' => $id, 'no' => $no, 'status' => 'Unpaid'] + $tt);
 
     case 'bill_cancel': /* POST managers {id, note?}: keeps its number; only a bill with no payments */
@@ -433,6 +436,7 @@ function svc_amc_handle($a, array $in) {
       $nb = svc_bill_out(svc_bill_sync($b['id']));
       audit($old ? 'svc_pay_edit' : 'svc_pay_add', 'svc_bills', (int)$b['id'], $b['no'] . " · $rno · $amt · $mode");
       svc_tlog(svc_bill_ticket($b), 'bill', ($old ? 'Payment changed' : 'Payment received') . ' · ' . acc_inr($amt) . " · $mode · receipt $rno");
+      if (!$old) svc_wa_queue('payment_received', $b['customer_id'], ['receipt_no' => $rno, 'amount' => acc_inr($amt)], 'pay:' . $id, svc_bill_ticket($b));
       out(['id' => $id, 'receipt_no' => $rno, 'bill_status' => $nb['status'], 'paid' => $nb['paid'], 'balance' => $nb['balance']]);
 
     case 'pay_delete': /* POST managers {id}: to the Recycle bin; the bill's paid / status follow */

@@ -188,6 +188,11 @@ const SVC = (() => {
     const prev = rs.filter(r => r.date < d).sort((a, b) => a.date < b.date ? 1 : -1)[0], next = rs.filter(r => r.date > d).sort((a, b) => a.date < b.date ? -1 : 1)[0];
     return prev && prev.kwh > k ? 'less than ' + prev.date : next && next.kwh < k ? 'more than ' + next.date : '';
   }
-  return { CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+  /* automatic WhatsApp settings (app61.js). KEEP IN STEP with settings_save in api/service.php: a template name is lower case letters,
+     digits and _; a language code is letters and _ ('en' when none). waOnNoTemplate: the events switched on with no template name. */
+  const waTpl = v => String(v == null ? '' : v).trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+  const waLang = v => String(v == null ? '' : v).replace(/[^A-Za-z_]/g, '') || 'en';
+  const waOnNoTemplate = wa => Object.keys(wa || {}).filter(k => wa[k] && +wa[k].on && !waTpl(wa[k].template));
+  return { waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;
