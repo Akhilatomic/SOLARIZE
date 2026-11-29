@@ -139,6 +139,55 @@ const SVC = (() => {
     if (!d) return 'upcoming';
     return d === t ? 'today' : d < t ? 'overdue' : 'upcoming';
   }
-  return { amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+  /* Warranty claims (app60.js). Claim moves. KEEP IDENTICAL to SVC_CLAIM_FWD / SVC_CLAIM_BACK in api/service_more.php (tests/svc.test.js
+     compares them). Forward: anyone who can write; back one step: managers only, and from Closed only to the status it was closed from. */
+  const CLAIM_STATUSES = ['Raised', 'Sent to maker', 'Approved', 'Rejected', 'Replacement received', 'Fitted', 'Closed'];
+  const CLAIM_ITEMS = ['Panel', 'Inverter', 'Meter', 'Other'];
+  const CLAIM_FWD = {
+    Raised: ['Sent to maker'],
+    'Sent to maker': ['Approved', 'Rejected'],
+    Approved: ['Replacement received'],
+    Rejected: ['Closed'],
+    'Replacement received': ['Fitted'],
+    Fitted: ['Closed'],
+    Closed: [],
+  };
+  const CLAIM_BACK = {
+    Raised: [],
+    'Sent to maker': ['Raised'],
+    Approved: ['Sent to maker'],
+    Rejected: ['Sent to maker'],
+    'Replacement received': ['Approved'],
+    Fitted: ['Replacement received'],
+    Closed: ['Fitted', 'Rejected'],
+  };
+  /* the status before the current one, from a claim's log [{status, date, user, note}] */
+  const claimPrev = log => { const l = log || []; return l.length >= 2 ? String((l[l.length - 2] || {}).status || '') : ''; };
+  function claimMoves(status, manager, from) {
+    const m = (CLAIM_FWD[status] || []).slice();
+    if (manager) { let b = CLAIM_BACK[status] || []; if (status === 'Closed' && b.includes(from)) b = [from]; m.push(...b); }
+    return m;
+  }
+  const claimIsBack = (from, to) => (CLAIM_BACK[from] || []).includes(to) && !(CLAIM_FWD[from] || []).includes(to);
+  /* how far along the happy path a status is (the stepper): Rejected sits where Approved would be */
+  const claimStep = st => { const path = ['Raised', 'Sent to maker', 'Approved', 'Replacement received', 'Fitted', 'Closed']; return st === 'Rejected' ? 2 : path.indexOf(st); };
+  /* Spares. KEEP IDENTICAL to svc_spare_low in api/service_more.php: low when a minimum is set and the stock is at or below it, or the
+     stock went below zero. Stock = the sum of the moves (In +, Adjust ±, Used −). */
+  const spareLow = (stock, min) => { const s = +stock || 0, m = +min || 0; return (m > 0 && s <= m + 1e-9) || s < -1e-9; };
+  const spareStock = moves => Math.round((moves || []).reduce((t, m) => t + (+(m && m.qty) || 0), 0) * 1000) / 1000;
+  /* Feedback: count, rated, average (2 decimals), low (≤ 2) and the count per star, from rows [{rating}] */
+  function feedbackStats(rows) {
+    const by = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; let n = 0, sum = 0, low = 0, rated = 0;
+    (rows || []).forEach(r => { if (!r) return; n++; const x = +r.rating; if (x >= 1 && x <= 5) { rated++; sum += x; by[Math.round(x)]++; if (x <= 2) low++; } });
+    return { count: n, rated, avg: rated ? Math.round(sum / rated * 100) / 100 : null, low, by_stars: by };
+  }
+  /* a meter reading going backwards against the latest earlier one (or past the next later one): the reason, '' when fine */
+  function genBackwards(readings, dateYmd, kwh) {
+    const d = ymd(dateYmd), k = +kwh; if (!d || !isFinite(k)) return '';
+    const rs = (readings || []).filter(r => r && ymd(r.date)).map(r => ({ date: ymd(r.date), kwh: +r.kwh }));
+    const prev = rs.filter(r => r.date < d).sort((a, b) => a.date < b.date ? 1 : -1)[0], next = rs.filter(r => r.date > d).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+    return prev && prev.kwh > k ? 'less than ' + prev.date : next && next.kwh < k ? 'more than ' + next.date : '';
+  }
+  return { CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;

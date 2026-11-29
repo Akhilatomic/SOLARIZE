@@ -533,6 +533,7 @@ function migrate($db) {
     'wcl_cust ON warranty_claims(customer_id)', 'wcl_ticket ON warranty_claims(ticket_id)', 'wcl_status ON warranty_claims(status)', 'spm_spare ON spare_moves(spare_id)', 'spm_job ON spare_moves(job_id)',
     'genr_cust ON gen_readings(customer_id, date)', 'genr_job ON gen_readings(job_id)', 'waq_status ON wa_queue(status)', 'waq_cust ON wa_queue(customer_id)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
   svc_amc_upgrade($db); /* AMC contracts and bills (Task 3): extra columns, indexes and the one-time copy of the project AMC dates */
+  svc_more_upgrade($db); /* claims, spares, generation, feedback (Task 4): alert flags and indexes */
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 
@@ -558,6 +559,19 @@ function svc_amc_upgrade($db) {
     $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('svc_amc_mig_v1','1')");
   }
   $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('svc_amc_v1','1')");
+}
+
+/* Service desk claims / spares / generation / feedback (api/service_more.php). From migrate() (v85) and svc_more_ready() when a database
+   already at v85 lacks the flag 'svc_more_v1'. Safe to run again:
+   - warranty_claims.serial_unknown = the claim's Panel / Inverter serial is not in the customer's plant list (a warning, allowed);
+   - gen_readings.low_alerted = the low-generation bell alert went out for this (latest) reading;
+   - services.rating_alerted = the managers were told about a rating of 2 or less on this job (re-armed above 2). */
+function svc_more_upgrade($db) {
+  $have = fn($tb) => array_column($db->query("PRAGMA table_info($tb)")->fetchAll(), 'name');
+  foreach ([['warranty_claims', 'serial_unknown', 'INTEGER DEFAULT 0'], ['gen_readings', 'low_alerted', 'INTEGER DEFAULT 0'], ['services', 'rating_alerted', 'INTEGER DEFAULT 0']] as [$tb, $col, $def])
+    if (!in_array($col, $have($tb))) { try { $db->exec("ALTER TABLE $tb ADD COLUMN $col $def"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  foreach (['wcl_no ON warranty_claims(no)', 'spares_name ON spares(name)', 'svc_done ON services(status, done_at)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
+  $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('svc_more_v1','1')");
 }
 
 // v1 (single-table) customers -> projects, once.

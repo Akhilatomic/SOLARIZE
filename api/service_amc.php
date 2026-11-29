@@ -16,7 +16,7 @@
      counters seq_srv_FY / seq_srr_FY in settings, given inside BEGIN IMMEDIATE and never below the highest number in use.
    Alerts (svc_alerts, from housekeeping() and the bell poll), each fired once by an atomic UPDATE … WHERE flag … + rowCount():
    svc_due (tickets.due_alerted), amc_due (amc_contracts.visit_alerted = the visit date), amc_end (amc_contracts.end_alerted),
-   and Active contracts past their end become Expired. */
+   and Active contracts past their end become Expired; spare_low and gen_low come from api/service_more.php. */
 
 const SVC_AMC_GET = ['plan_list', 'amc_list', 'amc_get', 'bill_list', 'bill_get', 'bill_prefill', 'pay_list', 'ticket_bills'];
 const SVC_AMC_ACTIONS = ['plan_list', 'plan_save', 'plan_delete', 'amc_list', 'amc_get', 'amc_save', 'amc_renew', 'amc_cancel', 'alerts_run',
@@ -147,6 +147,7 @@ function svc_alerts($force = false) {
     $to = $t['assigned_to'] && svc_user_ok($t['assigned_to']) ? [(int)$t['assigned_to']] : svc_managers();
     foreach ($to as $u) notif_add($u, 'svc_due', mb_substr($t['no'] . ' · ' . ($t['name'] ?? '') . ' · ' . $t['title'] . ' — was due ' . date('j M, g:i A', strtotime($t['due_by'])), 0, 200), ['service_id' => (int)$t['id'], 'customer_id' => (int)$t['customer_id']]);
     $n['svc_due']++; }
+  $n += svc_more_alerts_fast(); /* spares low (api/service_more.php) */
   if (!$force) { $last = (int)json_decode((string)(row("SELECT v FROM settings WHERE k='svc_alerts_at'")['v'] ?? '0'));
     if (time() - $last < 600) return $n; }
   kv_set('svc_alerts_at', time());
@@ -167,6 +168,7 @@ function svc_alerts($force = false) {
     [$tid, , $no] = svc_amc_make_visit($c, $nx);
     foreach ($mg as $u) notif_add($u, 'amc_due', mb_substr("AMC visit due " . date('j M', strtotime($nx)) . ($nx < $today ? ' (overdue)' : '') . ': ' . ($c['customer_name'] ?? '') . " · $no — give it to a technician", 0, 200), ['service_id' => $tid, 'customer_id' => (int)$c['customer_id']]);
     $n['amc_due']++; }
+  $n += svc_more_alerts_slow(); /* low generation (api/service_more.php) */
   return $n; }
 
 /* ---------- bills ---------- */

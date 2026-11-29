@@ -158,3 +158,53 @@ test('billStatus / payNeedsRef', () => {
   assert.strictEqual(SVC.payNeedsRef('Cash'), false); assert.strictEqual(SVC.payNeedsRef(' cash '), false);
   assert.strictEqual(SVC.payNeedsRef('UPI'), true); assert.strictEqual(SVC.payNeedsRef('Cheque'), true);
 });
+
+// ---------- Task 4: claims, spares, feedback, generation ----------
+test('claimMoves: forward for everyone, one step back for managers', () => {
+  assert.deepStrictEqual(SVC.claimMoves('Raised', false), ['Sent to maker']);
+  assert.deepStrictEqual(SVC.claimMoves('Sent to maker', false), ['Approved', 'Rejected']);
+  assert.deepStrictEqual(SVC.claimMoves('Sent to maker', true), ['Approved', 'Rejected', 'Raised']);
+  assert.deepStrictEqual(SVC.claimMoves('Rejected', false), ['Closed']);
+  assert.deepStrictEqual(SVC.claimMoves('Closed', false), []);
+  assert.deepStrictEqual(SVC.claimMoves('Closed', true, 'Rejected'), ['Rejected'], 'back from Closed: where it came from');
+  assert.deepStrictEqual(SVC.claimMoves('Closed', true, 'Fitted'), ['Fitted']);
+  assert.deepStrictEqual(SVC.claimMoves('Closed', true, ''), ['Fitted', 'Rejected'], 'no log: either');
+  assert.deepStrictEqual(SVC.claimMoves('Nope', true), []);
+  assert.ok(SVC.claimIsBack('Fitted', 'Replacement received') && !SVC.claimIsBack('Replacement received', 'Fitted'));
+  assert.strictEqual(SVC.claimPrev([{ status: 'Raised' }, { status: 'Sent to maker' }, { status: 'Rejected' }]), 'Sent to maker');
+  assert.strictEqual(SVC.claimPrev([{ status: 'Raised' }]), '');
+  assert.ok(SVC.CLAIM_STATUSES.every(s => Array.isArray(SVC.CLAIM_FWD[s]) && Array.isArray(SVC.CLAIM_BACK[s])), 'every status has both lists');
+  assert.strictEqual(SVC.claimStep('Rejected'), 2); assert.strictEqual(SVC.claimStep('Closed'), 5);
+});
+test('the PHP claim moves are the same as the JS ones', () => {
+  const php = fs.readFileSync(path.join(__dirname, '../api/service_more.php'), 'utf8');
+  const read = name => { const i = php.indexOf(`const ${name} = [`), block = php.slice(i, php.indexOf('];', i)); const got = {};
+    for (const m of block.matchAll(/'([^']+)' => \[([^\]]*)\]/g)) got[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]); return got; };
+  assert.deepStrictEqual(read('SVC_CLAIM_FWD'), SVC.CLAIM_FWD);
+  assert.deepStrictEqual(read('SVC_CLAIM_BACK'), SVC.CLAIM_BACK);
+  const st = /const SVC_CLAIM_ST = \[([^\]]*)\]/.exec(php)[1];
+  assert.deepStrictEqual([...st.matchAll(/'([^']+)'/g)].map(x => x[1]), SVC.CLAIM_STATUSES);
+  const it = /const SVC_CLAIM_ITEMS = \[([^\]]*)\]/.exec(php)[1];
+  assert.deepStrictEqual([...it.matchAll(/'([^']+)'/g)].map(x => x[1]), SVC.CLAIM_ITEMS);
+});
+test('spareLow and spareStock', () => {
+  assert.strictEqual(SVC.spareLow(2, 2), true, 'at the minimum');
+  assert.strictEqual(SVC.spareLow(2.5, 2), false);
+  assert.strictEqual(SVC.spareLow(0, 0), false, 'no minimum set: not low');
+  assert.strictEqual(SVC.spareLow(-1, 0), true, 'below zero is always low');
+  assert.strictEqual(SVC.spareStock([{ qty: 10 }, { qty: -3 }, { qty: -0.5 }, { qty: 2 }]), 8.5);
+  assert.strictEqual(SVC.spareStock([]), 0);
+});
+test('feedbackStats: average, low, stars', () => {
+  const s = SVC.feedbackStats([{ rating: 5 }, { rating: 2 }, { rating: 4 }, { rating: null }, { rating: 1 }]);
+  assert.deepStrictEqual(s, { count: 5, rated: 4, avg: 3, low: 2, by_stars: { 1: 1, 2: 1, 3: 0, 4: 1, 5: 1 } });
+  assert.strictEqual(SVC.feedbackStats([{ rating: 5 }, { rating: 4 }, { rating: 4 }]).avg, 4.33);
+  assert.strictEqual(SVC.feedbackStats([]).avg, null);
+});
+test('genBackwards: a meter going back', () => {
+  const rs = [{ date: '2026-10-01', kwh: 1000 }, { date: '2026-11-01', kwh: 1300 }];
+  assert.strictEqual(SVC.genBackwards(rs, '2026-11-10', 1200), 'less than 2026-11-01');
+  assert.strictEqual(SVC.genBackwards(rs, '2026-11-10', 1350), '');
+  assert.strictEqual(SVC.genBackwards(rs, '2026-10-15', 1400), 'more than 2026-11-01');
+  assert.strictEqual(SVC.genBackwards([], '2026-10-15', 5), '');
+});

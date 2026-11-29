@@ -2,7 +2,7 @@
 /* Service desk — after-sales work (docs/superpowers/specs/2026-11-29-service-desk-design.md). Module 'service'.
    This file: settings, the ticket list, one ticket (customer, plant, project, jobs, timeline), create / edit / status / note / delete,
    and the bell alert when a ticket is given to someone. Jobs are below (svc_job_handle); AMC plans / contracts, automatic AMC visits,
-   alerts (svc_alerts), bills and payments are in api/service_amc.php; claims, spares, readings and WhatsApp come in later steps.
+   alerts (svc_alerts), bills and payments are in api/service_amc.php; claims, spares, readings and feedback in api/service_more.php; WhatsApp comes later.
    Access: need('service') to read, need('service', true) to write; a Business Associate never has 'service' (ROLE_NEVER).
    Times: created / updated / resolved_at / closed_at / ticket_log.at are UTC (CURRENT_TIMESTAMP); due_by is the local deadline
    'YYYY-MM-DD HH:MM' (Asia/Kolkata, set in api.php), so "overdue" is a plain text compare with date('Y-m-d H:i'). */
@@ -87,10 +87,11 @@ function svc_txt($v, $n) { return mb_substr(trim((string)$v), 0, $n); }
 function handle_service($a) {
   $in = body(); $uid = uid();
   /* writes only by POST (some action names, e.g. 'status', are on the router's GET list for other modules) */
-  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
-  svc_amc_ready();
+  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  svc_amc_ready(); svc_more_ready();
   if (in_array($a, SVC_JOB_ACTIONS, true)) svc_job_handle($a, $in);
   if (in_array($a, SVC_AMC_ACTIONS, true)) svc_amc_handle($a, $in);
+  if (in_array($a, SVC_MORE_ACTIONS, true)) svc_more_handle($a, $in);
   switch ($a) {
     case 'boot': /* what every Service desk screen needs once */
       need('service'); $s = svc_settings();
@@ -413,6 +414,7 @@ function svc_job_handle($a, array $in) {
       if ($j['status'] === 'Done') $in = array_intersect_key($in, array_flip(['id', 'rating', 'feedback'])); else svc_job_lock($j);
       $ch = svc_changed(svc_job_fields($in, $j), $j); svc_job_set($j['id'], $ch);
       if ($ch) audit('svc_job_update', 'services', (int)$j['id'], svc_label($j, $t) . ' · ' . implode(', ', array_keys($ch)));
+      if (array_key_exists('rating', $ch)) svc_rating_check($j['id']); /* a low rating on a finished job: the managers hear once (api/service_more.php) */
       out(['ok' => true, 'changed' => array_keys($ch)]);
 
     case 'job_finish': /* POST {id, …the job_update fields}: saves them, checks what is required, numbers the report, writes the meter reading, resolves the ticket */
@@ -432,6 +434,7 @@ function svc_job_handle($a, array $in) {
       $others = (int)row("SELECT COUNT(*) n FROM services WHERE ticket_id=? AND id<>? AND status IN ('Scheduled','In progress')", [(int)$t['id'], (int)$j['id']])['n'];
       if (!$others) svc_ticket_follow(svc_ticket($t['id']), 'Resolved', 'visit ' . $no . ' done');
       audit('svc_job_done', 'services', (int)$j['id'], svc_label($j, $t) . ' · ' . $no);
+      svc_rating_check($j['id']);
       out(['ok' => true, 'report_no' => $no, 'status' => 'Done', 'ticket_status' => svc_ticket($t['id'])['status'], 'gen_reading' => $kwh !== null ? 1 : 0]);
 
     case 'job_reopen': /* POST id, managers: a finished or cancelled job back to work (keeps its report number; finishing again replaces the meter reading) */
@@ -482,7 +485,7 @@ function svc_job_handle($a, array $in) {
       $sp = row('SELECT * FROM spares WHERE id=? AND COALESCE(hidden,0)=0', [(int)($in['spare_id'] ?? 0)]); if (!$sp) fail('Choose the spare part');
       $qty = round((float)($in['qty'] ?? 0), 3); if ($qty <= 0 || $qty > 100000) fail('Say how many were used');
       q("INSERT INTO spare_moves(spare_id,qty,kind,job_id,note,user) VALUES(?,?,'Used',?,?,?)", [(int)$sp['id'], -$qty, (int)$j['id'], svc_txt($in['note'] ?? '', 200), $_SESSION['name'] ?? '']);
-      $mid = (int)db()->lastInsertId(); $stock = svc_stock($sp['id']);
+      $mid = (int)db()->lastInsertId(); svc_spare_rearm($sp['id']); $stock = svc_stock($sp['id']); /* the low-stock alert itself comes from svc_alerts() */
       svc_log($t['id'], 'job', 'Spare used · ' . $sp['name'] . ' × ' . (0 + $qty) . ' ' . $sp['unit']); audit('svc_spare_use', 'spares', (int)$sp['id'], svc_label($j, $t) . ' · ' . (0 + $qty));
       out(['id' => $mid, 'stock' => $stock, 'short' => $stock < 0 ? 1 : 0]);
 
@@ -490,7 +493,7 @@ function svc_job_handle($a, array $in) {
       need('service', true); [$j, $t] = svc_job($in['job_id'] ?? 0); svc_job_lock($j);
       $m = row("SELECT m.*, s.name FROM spare_moves m LEFT JOIN spares s ON s.id=m.spare_id WHERE m.id=? AND m.job_id=? AND m.kind='Used'", [(int)($in['id'] ?? 0), (int)$j['id']]); if (!$m) fail('Not found', 404);
       trash_put('Spare used', ($m['name'] ?? 'Spare') . ' × ' . (0 + -$m['qty']) . ' · ' . svc_label($j, $t), [['spare_moves', 'id=?', [(int)$m['id']]]], [['services', (int)$j['id'], 'the service job']]);
-      q('DELETE FROM spare_moves WHERE id=?', [(int)$m['id']]);
+      q('DELETE FROM spare_moves WHERE id=?', [(int)$m['id']]); svc_spare_rearm($m['spare_id']); /* back above the minimum: the next drop alerts again */
       svc_log($t['id'], 'job', 'Spare taken off · ' . ($m['name'] ?? '') . ' × ' . (0 + -$m['qty'])); audit('svc_spare_unuse', 'spares', (int)$m['spare_id'], svc_label($j, $t));
       out(['ok' => true, 'stock' => svc_stock($m['spare_id'])]);
   }
