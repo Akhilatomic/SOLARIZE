@@ -1936,3 +1936,4 @@ button.sdk-blr{cursor:pointer}button.sdk-blr:hover{background:var(--blue-tint);b
 .pill.rfr-by{background:var(--teal-tint);color:var(--teal-text)}.pill.rfr-by .i{width:11px;height:11px;vertical-align:-1px;margin-right:3px}
 @media(max-width:560px){.rfr-grid{grid-template-columns:minmax(0,1fr)}.rfr-rate small{flex-basis:100%}.rfr-li{flex-wrap:wrap}.rfr-act .btn{flex:1 1 auto;justify-content:center}.rfr-wf .btn{flex:1 1 auto;justify-content:center}}
 #ltb .nm .rfr-by{max-width:96px;flex:0 1 auto}
+.tabs.rfr-sts{max-width:100%;min-width:0} /* phone: the status filter wraps inside the page instead of widening it */

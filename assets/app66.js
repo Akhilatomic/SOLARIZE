@@ -31,7 +31,7 @@ async function pgReferrals() {
       <button class="btn sec sm" id="rfrrsv" type="button">Save rate</button><small class="mut" id="rfrrh">New rewards use this rate. A reward that is already waiting keeps the rate it was made with.</small></div>` : ''}
    <div class="fstats" id="rfrst"></div>
    <div class="bar fbar"><input type="search" id="rfrq" placeholder="${rew ? 'Search by customer, referrer, phone…' : 'Search by name, phone, note…'}" value="${esc(REFP.q)}" aria-label="Search">
-     ${rew ? `<div class="tabs u-m0">${sts.map(([k, l]) => `<button type="button" data-rfrs="${esc(k)}" class="${REFP.st === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>` : ''}<span class="mut" id="rfrcnt"></span></div>
+     ${rew ? `<div class="tabs u-m0 rfr-sts">${sts.map(([k, l]) => `<button type="button" data-rfrs="${esc(k)}" class="${REFP.st === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>` : ''}<span class="mut" id="rfrcnt"></span></div>
    <div class="card tw u-p0"><table id="rfrtb" class="ftb rfr-tb" data-min="${rew ? (adm ? 980 : 760) : (fin ? 900 : 640)}"></table></div>
    <p class="mut rfr-foot">${rew ? `kW comes from the customer’s projects, else the plant capacity, else the lead. A waiting reward follows the kW until it is approved.${fin ? '' : ' Amounts are shown to people with Finance access.'}${adm ? '' : ' Only the admin approves and pays.'}`
      : 'To say who referred a lead or a customer, use “Referred by” on the lead or on the customer’s profile. Referred = leads and customers; Converted = the ones who became customers.'}</p>`;

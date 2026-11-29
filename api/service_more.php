@@ -396,7 +396,7 @@ function svc_more_handle($a, array $in) {
     case 'feedback_list': /* GET rating = N (N or less), from / to (done date), q, limit: Done jobs with a rating or a comment; average, count, low (≤ 2), by stars */
       need('service'); $w = ["s.ticket_id IS NOT NULL", "s.status='Done'", "(s.rating IS NOT NULL OR COALESCE(s.feedback,'')<>'')"]; $p = [];
       $rt = (int)($_GET['rating'] ?? 0); if ($rt >= 1 && $rt <= 5) $w[] = 's.rating IS NOT NULL AND s.rating<=' . $rt;
-      $dd = "substr(COALESCE(s.done_at, s.date),1,10)";
+      $dd = "COALESCE(date(s.done_at, '+330 minutes'), s.date)"; /* done_at is UTC: the day it was finished in India */
       if (($f = svc_date($_GET['from'] ?? '')) !== '') { $w[] = "$dd>=?"; $p[] = $f; }
       if (($t = svc_date($_GET['to'] ?? '')) !== '') { $w[] = "$dd<=?"; $p[] = $t; }
       $q = svc_txt($_GET['q'] ?? '', 60);

@@ -16,63 +16,63 @@ tar -C "$ROOT" --exclude=.git --exclude=data --exclude='*.zip' --exclude=.superp
 PID=$!
 for i in $(seq 1 50); do curl -s -o /dev/null "http://localhost:$PORT/" && break; sleep 0.2; done
 RC=0
-"$PHP" "$TMP/tests/qm_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/kseb_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/meta_err_test.php" || RC=1
-"$PHP" "$TMP/tests/comm_api_test.php" "http://localhost:$PORT" || RC=1
-"$PHP" "$TMP/tests/ba_whatsapp_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/milestone_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/profile_pages_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/folder_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/import_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/acc_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/lead_autolost_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/claim_unlock_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/pipe_flex_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/disc_remind_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/presence_time_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/proj_dupe_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/fee_sync_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/dash_fees_test.php" "http://localhost:$PORT" || RC=1
-"$PHP" "$TMP/tests/lead_feas_test.php" "http://localhost:$PORT" || RC=1
-"$PHP" "$TMP/tests/company_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/doc_keep_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/upload_scan_test.php" "http://localhost:$PORT" || RC=1
-"$PHP" "$TMP/tests/onboard_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/control_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/backup_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/track_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/remember_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/meta_gone_test.php" || RC=1
-"$PHP" "$TMP/tests/acc_groups_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/acc_prices_test.php" || RC=1
-"$PHP" "$TMP/tests/capacity_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/harden_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/att_auto_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/leave_sync_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/survey_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/acc_sup_load_test.php" || RC=1
-"$PHP" "$TMP/tests/acc_sup_v2_test.php" || RC=1
-"$PHP" "$TMP/tests/acc_sup_v3_test.php" || RC=1
-"$PHP" "$TMP/tests/acc_sup_v4_test.php" || RC=1
-"$PHP" "$TMP/tests/acc_sup_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/sec_fix_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/workflow_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/subsidy_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/tax_draft_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/lead_quote_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/quote_sign_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/feas_pop_test.php" "http://localhost:$PORT" || RC=1
-"$PHP" "$TMP/tests/feas_reset_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/find_test.php" "http://localhost:$PORT" || RC=1
-"$PHP" "$TMP/tests/service_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/service_job_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/service_amc_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/service_more_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/service_wa_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/service_integration_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/tasks_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
-"$PHP" "$TMP/tests/referral_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/qm_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/kseb_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/meta_err_test.php" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/comm_api_test.php" "http://localhost:$PORT" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/ba_whatsapp_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/milestone_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/profile_pages_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/folder_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/import_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/lead_autolost_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/claim_unlock_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/pipe_flex_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/disc_remind_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/presence_time_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/proj_dupe_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/fee_sync_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/dash_fees_test.php" "http://localhost:$PORT" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/lead_feas_test.php" "http://localhost:$PORT" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/company_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/doc_keep_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/upload_scan_test.php" "http://localhost:$PORT" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/onboard_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/control_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/backup_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/track_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/remember_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/meta_gone_test.php" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_groups_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_prices_test.php" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/capacity_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/harden_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/att_auto_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/leave_sync_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/survey_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_sup_load_test.php" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_sup_v2_test.php" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_sup_v3_test.php" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_sup_v4_test.php" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_sup_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/sec_fix_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/workflow_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/subsidy_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/tax_draft_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/lead_quote_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/quote_sign_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/feas_pop_test.php" "http://localhost:$PORT" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/feas_reset_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/find_test.php" "http://localhost:$PORT" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_job_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_amc_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_more_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_wa_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_integration_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/tasks_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/referral_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 # last: a total reset wipes the shared test database
-"$PHP" "$TMP/tests/quote_sign_reset_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/quote_sign_reset_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 exit $RC

@@ -423,7 +423,7 @@ function svc_job_handle($a, array $in) {
       $from = svc_date($_GET['from'] ?? ''); $till = svc_date($_GET['to'] ?? ''); $st = (string)($_GET['status'] ?? '');
       $open = "s.status IN ('Scheduled','In progress')";
       if ($st === 'open') $w[] = $open; elseif (in_array($st, SVC_JOB_ST, true)) { $w[] = 's.status=?'; $p[] = $st; } elseif ($st !== '') fail('Unknown status');
-      if ($st === '') { $from = $from ?: date('Y-m-d', strtotime('-30 days')); $dd = "COALESCE(NULLIF(s.date,''), substr(s.done_at,1,10), '')";
+      if ($st === '') { $from = $from ?: date('Y-m-d', strtotime('-30 days')); $dd = "COALESCE(NULLIF(s.date,''), date(s.done_at, '+330 minutes'), '')";
         $w[] = "($open OR ($dd >= " . db()->quote($from) . ($till ? " AND $dd <= " . db()->quote($till) : '') . '))'; }
       else { if ($from) { $w[] = 's.date >= ?'; $p[] = $from; } if ($till) { $w[] = 's.date <= ?'; $p[] = $till; } }
       $w[] = cust_scope('c');

@@ -78,7 +78,7 @@ function svc_plan_out(array $p, $fin) { foreach (['id', 'months', 'visits_per_ye
 function svc_plan_interval(?array $pl) { return $pl ? max(1, min(24, (int)round(12 / max(1, (int)$pl['visits_per_year'])))) : 6; }
 
 /* ---------- contracts ---------- */
-const SVC_AMC_LAST = "(SELECT MAX(COALESCE(substr(s.done_at,1,10), NULLIF(s.date,''))) FROM services s WHERE s.status='Done' AND (s.contract_id=a.id OR (a.project_id IS NOT NULL AND s.project_id=a.project_id AND s.ticket_id IS NULL AND s.contract_id IS NULL)))";
+const SVC_AMC_LAST = "(SELECT MAX(COALESCE(date(s.done_at, '+330 minutes'), NULLIF(s.date,''))) FROM services s WHERE s.status='Done' AND (s.contract_id=a.id OR (a.project_id IS NOT NULL AND s.project_id=a.project_id AND s.ticket_id IS NULL AND s.contract_id IS NULL)))";
 const SVC_AMC_OPEN = "FROM services s WHERE s.status IN ('Scheduled','In progress') AND (s.contract_id=a.id OR (a.project_id IS NOT NULL AND s.project_id=a.project_id AND s.ticket_id IS NULL AND s.contract_id IS NULL)) ORDER BY s.date, s.id LIMIT 1";
 function svc_amc_rows($where, array $p = [], $tail = '', $scope = true) { /* $scope false: every customer (the alerts run in anyone's request) */
   return rows("SELECT a.*, c.name customer_name, c.phone, c.district, p.kw, p.title project_title, pl.name plan_name, pl.gst plan_gst, pl.months plan_months, pl.visits_per_year,
