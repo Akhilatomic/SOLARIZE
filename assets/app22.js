@@ -580,7 +580,8 @@ function qmWaText(d, calc, st) {
     `• Quotation no: ${d.number || '—'}${dt ? ` (${dt}${days ? `, valid for ${days} days` : ''})` : ''}`,
     `• Plant: ${plant}${panels}`,
     d.kseb_sep ? `• Package price (KSEB charges extra): ${rs(d.price)}` : `• Package price (incl. KSEB charges): ${rs(d.price)}`];
-  if (d.kseb_sep && calc.kseb.total > 0) out.push(`• KSEB charges (paid separately): ${rs(calc.kseb.total)}`);
+  if (d.kseb_sep && calc.kseb.total > 0) out.push(`• KSEB charges (paid separately): ${rs(calc.kseb.total)}`, `• Total payable incl. KSEB charges: ${rs(+d.price + calc.kseb.total)}`);
+  if (calc.kseb.refund > 0) out.push(`• Refundable by KSEB later: ${rs(calc.kseb.refund)} (${calc.kseb.refundPct}% of the registration fee)`);
   if (calc.subsidy > 0) out.push(`• PM Surya Ghar subsidy: ${rs(calc.subsidy)} (credited to your bank account after commissioning)`, `• Cost after subsidy: ${rs(calc.net)}`);
   if (L && L.emis && L.emis.length) { const e = L.emis[L.emis.length - 1];
     out.push(`• SBI Surya Ghar loan: pay ${rs(L.margin)} first, EMI about ${rs(e.before)} a month for ${Math.round(e.months / 12)} years (about ${rs(e.after)} once the subsidy is credited)`); }

@@ -189,6 +189,10 @@ var QM = (function () {
       ];
       kseb = { rows: rows, total: rows.reduce(function (s, r) { return s + r.amount; }, 0) };
     }
+    /* KSEB refunds reg_refund_pct (80%) of the registration fee itself, not the GST on it (owner, 2026-11-29); quotations frozen
+       before the setting existed have none, so they reprint without the line */
+    kseb.refundPct = num(ks.reg_refund_pct);
+    kseb.refund = Math.round(num(ks.reg_per_kw) * plantKw * kseb.refundPct / 100);
 
     var ls = settings.loan || {}, loan = null;
     if (doc.loan) {

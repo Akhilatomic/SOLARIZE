@@ -93,6 +93,14 @@
 .qp-sub2{background:#e6f4ea;color:#14663a}
 .qp-net{background:#1e2638;color:#fff}
 .qp-gnote{font-size:10px;line-height:14px;color:#6b7280}
+/* KSEB charges paid separately (doc.kseb_sep): KSEB total + total payable under the subsidy boxes */
+.qp-kpay{display:flex;gap:10px}
+.qp-kpay>div{flex:1;padding:10px 12px 8px;border-radius:12px;border:1px solid #e5e7eb;color:#1e2638}
+.qp-kpay small{display:block;font-size:10px;font-weight:700;line-height:9px;letter-spacing:.06em;color:#6b7280}
+.qp-kpay b{display:block;font-size:17px;line-height:24px;white-space:nowrap}
+.qp-kpay span{display:block;font-size:10px;line-height:14px;color:#6b7280}
+.qp-kpay .qp-ktp{border-color:#d8363d}
+.qp-kpay .qp-ktp b{color:#d8363d}
 .qp-sign{display:flex;gap:34px;margin-top:64px}
 .qp-sign>div{flex:1;border-top:1px solid #1e2638;padding-top:4px;font-size:10.5px;line-height:15px;color:#6b7280}
 /* seal and signature (ticked per quotation): the signature sits on the signatory line, the seal across the line at its right end
@@ -231,6 +239,7 @@
 .qp-ks td{padding:6px;border-bottom:1px solid #eef0f4;vertical-align:top;overflow-wrap:anywhere}
 .qp-ks td small{display:inline-block;max-width:100%;font-size:10px;color:#6b7280}
 .qp-ks tr.qp-tot td{border-bottom:0;color:#d8363d;font-weight:700}
+.qp-ks tr.qp-krf td{border-top:1px dashed #e5e7eb;border-bottom:0;color:#14663a;font-weight:600}
 
 /* pages whose content runs past the footer get tighter spacing (added by qpPaginate) */
 .qp-tight .qp-sec{margin:12px 0 7px}

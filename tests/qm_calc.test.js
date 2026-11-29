@@ -427,3 +427,11 @@ test('calc: kseb_sep marks KSEB charges as paid on top of the price (default: in
   assert.equal(c.kseb.total, 1000 + 3000 + 300);
   assert.equal(c.net, 200000 - c.subsidy); /* the price itself is not changed by the switch */
 });
+
+test('calc: KSEB refunds reg_refund_pct of the registration fee without GST; none when the setting is missing (old frozen quotes)', () => {
+  const lines = { inverter: [{ kw: 3, qty: 1 }] };
+  const c = QM.calc({ price: 200000 }, lines, Object.assign({}, SET, { kseb: Object.assign({}, SET.kseb, { reg_gst: 18, reg_refund_pct: 80 }) }), R);
+  assert.equal(c.kseb.refund, 2400); /* 80% of 3 × ₹1,000, not of the ₹3,540 with GST */
+  assert.equal(c.kseb.refundPct, 80);
+  assert.equal(QM.calc({ price: 200000 }, lines, SET, R).kseb.refund, 0);
+});

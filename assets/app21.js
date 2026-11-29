@@ -120,10 +120,14 @@ function qpCover(doc, lines, calc, st, ctx) {
     + `<div class="qp-money"><div class="qp-gross"><span>Gross amount (${calc.ksebSep ? 'excluding' : 'including'} KSEB charges)</span><b>₹ ${QM.inr(doc.price)}</b></div>`
     + `<div class="qp-pr2"><div class="qp-sub2"><small>SUBSIDY</small><b>− ${qpRs(calc.subsidy)}</b><span>Credited to your bank account after commissioning</span></div>`
     + `<div class="qp-net"><small>COST AFTER SUBSIDY</small><b>${qpRs(calc.net)}</b><span>${qpRs(doc.price)} − ${qpRs(calc.subsidy)}</span></div></div>`
-    + (calc.ksebSep ? (calc.kseb.total > 0 ? `<p class="qp-gnote">KSEB charges of ${qpRs(calc.kseb.total)} are paid separately, on top of the gross amount<span class="qp-kpg"></span>.</p>` : '')
-      : calc.kseb.total > 0 && +doc.price > calc.kseb.total ? `<p class="qp-gnote">Gross amount = plant cost ${qpRs(doc.price - calc.kseb.total)} + KSEB charges ${qpRs(calc.kseb.total)}<span class="qp-kpg"></span>.</p>` : '') + '</div></div>'
+    + (calc.ksebSep ? (calc.kseb.total > 0 ? `<div class="qp-kpay"><div><small>KSEB CHARGES</small><b>+ ${qpRs(calc.kseb.total)}</b><span>Paid separately, on top of the gross amount</span></div>`
+        + `<div class="qp-ktp"><small>TOTAL PAYABLE (INCL. KSEB)</small><b>${qpRs(+doc.price + calc.kseb.total)}</b><span>${qpRs(doc.price)} + ${qpRs(calc.kseb.total)}</span></div></div>`
+        + `<p class="qp-gnote">KSEB charges are listed item by item<span class="qp-kpg"></span>.${qpRefund(calc)}</p>` : '')
+      : calc.kseb.total > 0 && +doc.price > calc.kseb.total ? `<p class="qp-gnote">Gross amount = plant cost ${qpRs(doc.price - calc.kseb.total)} + KSEB charges ${qpRs(calc.kseb.total)}<span class="qp-kpg"></span>.${qpRefund(calc)}</p>` : '') + '</div></div>'
     + `<div class="qp-sign${seal ? ' qp-ss' : ''}"><div>${seal}For ${esc(qpTitleCase(co.name || ''))} (authorised signatory)</div><div>Customer acceptance (signature and date)</div></div>`);
 }
+
+const qpRefund = calc => calc.kseb.refund > 0 ? ` ${calc.kseb.refundPct}% of the KSEB registration fee (${qpRs(calc.kseb.refund)}) is refunded by KSEB later.` : '';
 
 const qpLogo = r => {
   r = String(r || '');
@@ -211,7 +215,8 @@ function qpTerms(doc, calc, st, ctx, fill) {
   const kseb = calc.kseb.rows.map((r, i) => {
     const m = /^(.*?)\s*(\([^()]*\))\s*$/.exec(r.label || '');
     return `<tr><td>${i + 1}</td><td>${m && m[1] ? `${esc(m[1])} <small>${esc(m[2])}</small>` : esc(r.label)}</td><td><b>${QM.inr(r.amount)}</b></td></tr>`;
-  }).join('') + `<tr class="qp-tot"><td></td><td>Total</td><td>${QM.inr(calc.kseb.total)}</td></tr>`;
+  }).join('') + `<tr class="qp-tot"><td></td><td>Total</td><td>${QM.inr(calc.kseb.total)}</td></tr>`
+    + (calc.kseb.refund > 0 ? `<tr class="qp-krf"><td></td><td>Refundable by KSEB later <small>(${calc.kseb.refundPct}% of the registration fee, without GST)</small></td><td>${QM.inr(calc.kseb.refund)}</td></tr>` : '');
   return qpPage('qp-terms', ctx, qpHead(ctx) + qpH1('Delivery, payment &amp; terms<span class="qp-contd">(continued)</span>')
     + '<div class="qp-two qp-t1">' + qpCard('Delivery & installation', '<ul class="qp-del">' + del.map((t, i) => `<li>${qpIcon(i)}<span>${qpRich(fill(t))}</span></li>`).join('') + '</ul>')
     + `<div class="qp-subx"><div class="qp-subl"><small>MNRE SUBSIDY</small><span>(PM Surya Ghar)</span><b>₹ ${QM.inr(calc.subsidy)}</b></div><div class="qp-vr"></div><div class="qp-subt">${esc(stext)}</div></div></div>`
