@@ -145,7 +145,7 @@ async function pgCustomer(id) {
    <div class="card cuh"><div class="cuh-top"><div class="cuh-av" aria-hidden="true">${esc(initials)}</div>
      <div class="cuh-id"><h2>${esc(c.name)}</h2><div class="cuh-meta">${p0 ? pill(p0.stage, typeof stepCls === 'function' ? stepCls(p0.stage) : '') : pill('No project yet')}${typeof feasSpot === 'function' ? feasSpot(c.id) : ''}${meta}</div></div>
      <div class="cuh-act">${c.phone ? `<a class="btn call" href="tel:${esc(c.phone)}"><i class="i i-phone"></i> Call</a>${BA() ? '' : `<button class="btn sec" id="wa"><i class="i i-whatsapp"></i> WhatsApp</button>`}` : ''}<button class="btn sec" id="dsc">${discBtnLabel(id)}</button><button class="btn sec cuh-more" id="pfmore" title="More: edit, project cost, KYC PDF…" aria-label="More actions"><i class="i i-dots"></i></button></div></div>
-    <div class="cuh-facts">${c.phone ? fact('Phone', cpv(c.phone, 'phone')) : ''}${c.consumer_no ? fact('Consumer no.', cpv(c.consumer_no, 'consumer no.')) : ''}${c.kseb_section ? fact('KSEB section', esc(c.kseb_section)) : ''}${c.district ? fact('District', esc(c.district)) : ''}${fact('Owner', own)}</div>
+    <div class="cuh-facts">${c.phone ? fact('Phone', cpv(c.phone, 'phone')) : ''}${c.consumer_no ? fact('Consumer no.', cpv(c.consumer_no, 'consumer no.')) : ''}${c.kseb_section ? fact('KSEB section', esc(c.kseb_section)) : ''}${c.district ? fact('District', esc(c.district)) : ''}${fact('Owner', own)}${typeof refField === 'function' && (c.referrer || w) ? fact('Referred by', '<span id="pfrefby"></span>') : ''}${c.ref_as && typeof REF !== 'undefined' ? fact('Referrals', typeof refNavOk === 'function' && refNavOk() ? `<a href="#/referrals/${+c.ref_as.id}" id="pfrefas">${esc(REF.asTxt(c.ref_as))}</a>` : `<span id="pfrefas">${esc(REF.asTxt(c.ref_as))}</span>`) : ''}</div>
     ${tabsH.tabs}${tabsH.subs}</div>
    <div id="pfbody"></div>
    <div class="pfgrid" ${PFT === 'overview' ? '' : 'hidden'}>
@@ -171,6 +171,7 @@ async function pgCustomer(id) {
   // actions
   $('#dsc').onclick = () => discOpen(id);
   if ($('#pftsk') && typeof tskLinkBox === 'function') tskLinkBox($('#pftsk'), { customer_id: id }, c.name); /* its open tasks, the projects' too (app64.js) */
+  if ($('#pfrefby') && typeof refField === 'function') refField($('#pfrefby'), { customer_id: id, referrer: c.referrer || null, can: w, who: c.name, skip_customer: id, compact: 1, onChange: r => { c.referrer = r; } }); /* who referred this customer (app66.js) */
   if ($('#wa')) $('#wa').onclick = () => waOpen({ name: c.name, phone: c.phone, customer_id: id });
 
   /* Expense: the latest project's Project cost sheet (c.projects is newest first) */

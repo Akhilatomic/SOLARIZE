@@ -179,7 +179,7 @@ function sideAuto() {
   $('#bg').onclick = e => on() ? (s.classList.contains('mini') ? show() : hide()) : drawer(e);
   s.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse' || !on()) return; clearTimeout(tHide); if (s.classList.contains('mini')) tOpen = setTimeout(show, 120); });
   s.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse' || !on()) return; clearTimeout(tOpen); if (!s.classList.contains('mini')) later(); });
-  s.addEventListener('click', e => { const a = e.target.closest('a'); if (!a || !on()) return; if (a.classList.contains('sgh') && /^#\/(fees|comm)(\/|$)/.test(location.hash)) return; hide(); });
+  s.addEventListener('click', e => { const a = e.target.closest('a'); if (!a || !on()) return; if (a.classList.contains('sgh') && /^#\/(fees|comm|referrals)(\/|$)/.test(location.hash)) return; hide(); });
   s.addEventListener('focusin', e => { if (on() && e.target.matches(':focus-visible')) show(); });
   s.addEventListener('focusout', e => { if (on() && !s.contains(e.relatedTarget) && !s.matches(':hover')) later(); });
   document.addEventListener('pointerdown', e => { if (on() && !s.contains(e.target) && !e.target.closest('#bg') && !s.classList.contains('mini')) hide(); });
@@ -229,7 +229,7 @@ async function route() {
   $('#title').innerHTML = t ? `<span class="ft t-${t[0]}">${t[2]}</span><span class="ttl">${esc(t[1])}</span>` : '';
   const main = $('#main'); main.className = 'pg-' + mod; main.innerHTML = typeof moSkeleton === 'function' ? moSkeleton() : '<p class="mut">Loading…</p>';
   navTrack(); /* the Back button above every page */
-  const pages = { dashboard: pgDashboard, leads: pgLeads, customers: id ? pgCustomer : pgCustomers, projects: id ? pgProject : pgPipeline, quotes: id ? pgQuote : pgQuotes, service: id ? pgTicket : pgService, tasks: pgTasks, folder: pgFolder, recycle: pgRecycle, email: pgEmail, fees: pgFees, calendar: pgCalendar, attendance: pgAttendance, leaves: pgLeaves, survey: id ? pgSurvey : pgSurveys, subsidy: pgSubsidy, kseb: pgKseb, bank: pgBank, mnre: pgMnre, comm: pgComm, accounts: pgAccounts, whatsapp: pgWa, ads: pgAds, settings: pgSettings, admin: pgAdmin };
+  const pages = { dashboard: pgDashboard, leads: pgLeads, customers: id ? pgCustomer : pgCustomers, projects: id ? pgProject : pgPipeline, quotes: id ? pgQuote : pgQuotes, service: id ? pgTicket : pgService, tasks: pgTasks, folder: pgFolder, recycle: pgRecycle, email: pgEmail, fees: pgFees, calendar: pgCalendar, attendance: pgAttendance, leaves: pgLeaves, survey: id ? pgSurvey : pgSurveys, subsidy: pgSubsidy, kseb: pgKseb, bank: pgBank, mnre: pgMnre, comm: pgComm, referrals: pgReferrals, accounts: pgAccounts, whatsapp: pgWa, ads: pgAds, settings: pgSettings, admin: pgAdmin };
   const fn = pages[mod] || pgDashboard;
   if (t && t[0] !== 'admin' && !canR(t[3])) { main.innerHTML = '<p>Not allowed.</p>'; return; }
   try { await fn(id && id !== 'new' ? +id : id); if (nav === ROUTE_N && typeof moPage === 'function') moPage(); } catch (e) { if (!e.error) { if (nav === ROUTE_N) main.innerHTML = `<p class="over">Error: ${esc(e.message || e)}</p>`; console.error(e); } }
@@ -740,7 +740,7 @@ async function pgLeads() {
     const loc = l => { const c = l.city || '', o = l.location || l.address || ''; return o && o.toLowerCase() !== c.toLowerCase() ? (c ? c + ' · ' + o : o) : c; };
     const cell = {
       date: l => `<td class="dt" title="${esc(dmy(l.created) + (l.added_by ? ' · added by ' + l.added_by : ''))}">${dshort(l.created)}<small>${esc(l.added_by || '')}</small></td>`,
-      name: l => ed(l, 'name', `<div class="nm">${l.notify ? '<span class="ndot" title="New lead — not contacted yet"></span>' : ''}<b>${esc(l.name)}</b>${BA() ? '' : ltBadge(l.lead_type || (l.meta_id || l.source === 'Meta Ads' ? 'meta' : 'office'))}${l.feas != null && !l.customer_id ? '<span class="pill y" title="On Finance › Feasibility fee — becomes a customer when the feasibility is paid">Feasibility</span>' : ''}</div>`, l.name),
+      name: l => ed(l, 'name', `<div class="nm">${l.notify ? '<span class="ndot" title="New lead — not contacted yet"></span>' : ''}<b>${esc(l.name)}</b>${BA() ? '' : ltBadge(l.lead_type || (l.meta_id || l.source === 'Meta Ads' ? 'meta' : 'office'))}${l.referrer_name ? `<span class="pill rfr-by" title="Referred by ${esc(l.referrer_name)}"><i class="i i-userplus"></i>${esc(l.referrer_name)}</span>` : ''}${l.feas != null && !l.customer_id ? '<span class="pill y" title="On Finance › Feasibility fee — becomes a customer when the feasibility is paid">Feasibility</span>' : ''}</div>`, l.name),
       phone: l => ed(l, 'phone', `<span class="ph">${esc(l.phone)}</span>`),
       status: l => ed(l, 'status', pill(l.status, stageCls(l.status))),
       city: l => ed(l, 'city', `<span class="clip">${esc(loc(l))}</span>`, loc(l)),
@@ -873,7 +873,7 @@ async function leadModal(id) {
   const w = canW('leads') && (!id || !!l.can_edit);
   const lock = id ? `<div class="lockbar">${ownerCell(l)}${l.assigned_to ? `<span class="mut">${l.assigned_to == ME.id ? 'This lead is locked to you.' : 'Locked — only the owner can work on it.'}${l.claimed_at ? ' Claimed ' + agoStr(l.claimed_at) + '.' : ''}${claimLeft(l) ? ` Unlocks for everyone on ${claimLeft(l).when} unless it becomes a customer.` : ''}</span>${claimChip(l)}` : `<span class="mut">Not claimed yet. Claim it to see the full number and start working on it. ${ME.can_claim ? claimRule() : ''}</span>`}<span class="sp"></span>${l.assigned_to && (isAdm() || l.assigned_to == ME.id) ? '<button class="btn sm sec" id="mul"><i class="i i-lock"></i> Unclaim</button>' : ''}${canReassignLead(l) ? `<button class="btn sm sec" id="mas"><i class="i i-users"></i> ${l.assigned_to ? 'Reassign' : 'Assign'}</button>` : ''}</div>` : '';
   const m = modal(`<div class="lmh"><div class="lmt"><div><small class="mut">${id ? 'Lead' : 'New lead'}${id && l.source ? ' · ' + esc(l.source) : ''}</small><h2>${id ? esc(l.name || 'Lead') : 'Add a new lead'}</h2></div><button class="lvx" id="cx2" title="Close (Esc)"><i class="i i-x"></i></button></div>${lock}${leadTabs(l)}</div>
-   <div class="lmb"><div class="ltp ltp-d"><div class="two">${F.map(f => fld(f, l)).join('')}</div><label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea></div>${leadSitePane(l)}${leadPlantPane(l)}
+   <div class="lmb"><div class="ltp ltp-d"><div class="two">${F.map(f => fld(f, l)).join('')}</div><label>Referred by</label><div id="lrefby"></div><label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea></div>${leadSitePane(l)}${leadPlantPane(l)}
    ${id ? `<div class="ltp-d"><p class="mut u-fs12">Added by ${esc(l.added_by || '—')} on ${dmy(l.created)}</p>` + (canR('tasks') ? '<div class="card u-mt10" id="ltsk"></div>' : '') + noteBox('leads', id, l.notes_log) + `<div class="card u-mt10"><h3>Messages sent</h3>${(l.messages || []).map(x => `<div class="act">${esc(x.text)}<br><small>${esc(x.user)} · ${x.created}</small></div>`).join('') || '<p class="mut">None</p>'}</div></div>` : ''}</div>
    <div class="lmf">${w ? '<button class="btn" id="sv">Save</button>' : ''}<button class="btn sec" id="cx">Close</button>${id && w ? `<button class="btn sec${l.callback_at && l.callback_at <= cbNow() ? ' cbdue' : ''}" id="lcbk">${cbBtnTxt(l)}</button>` : ''}
    ${id && l.can_edit !== 0 ? '<button class="btn sec" id="lds"><i class="i i-chat"></i> Discussion</button>' : ''}${id && l.phone && w ? (BA() ? '' : '<button class="btn ok" id="wa">WhatsApp</button>') + '<a class="btn call" href="tel:' + esc(l.phone) + '"><i class="i i-phone"></i> Call</a>' : ''}
@@ -887,12 +887,16 @@ async function leadModal(id) {
   if (!id || w) phoneSameWatch(m, { mod: 'leads', lead: id || 0 });
   bindLeadTabs(m, l, w);
   if ($('#ltsk', m) && typeof tskLinkBox === 'function') tskLinkBox($('#ltsk', m), { lead_id: id }, 'Lead · ' + (l.name || '')); /* its open tasks (app64.js) */
+  /* "Referred by" (app66.js): saved at once on an existing lead, sent with the save on a new one; a reminder while the source is Referral and nobody is chosen */
+  const srcSel = $('[data-k="source"]', m), rfh = $('#lrefby', m) && typeof refField === 'function' ? refField($('#lrefby', m), { lead_id: id || 0, referrer: l.referrer || null, can: w, who: l.name || '', source: () => srcSel ? srcSel.value : '', onChange: () => { if (id && location.hash.startsWith('#/leads')) route(); } }) : null; /* the list behind shows the new name */
+  if (srcSel && rfh) srcSel.addEventListener('change', () => rfh.redraw());
   const cl = $('.lockbar .claim', m); if (cl) cl.onclick = async () => { if (await claimLead(id, l.name)) { m.remove(); leadModal(id); if (location.hash.startsWith('#/leads')) route(); } };
   if ($('#mul', m)) $('#mul', m).onclick = async () => { if (await unlockLead(id, l.assigned_to == ME.id)) { m.remove(); route(); } };
   if ($('#mas', m)) $('#mas', m).onclick = async () => { if (await assignLead(l)) { m.remove(); route(); } };
   if ($('#oc', m)) $('#oc', m).onclick = () => m.remove();
   if (w) $('#sv', m).onclick = async () => { const o = { ...l, id, ...collect(m), ...leadExtra(m) }; if (!o.name) return sayBad('Name required'); if (BA()) o.lead_type = 'own';
-    if (!o.lead_type) { const lt = $('[data-k="lead_type"]', m); if (lt) { lt.focus(); lt.classList.add('bad'); } return sayBad('Choose the lead type: Own lead, Office or Meta'); } await api('leads', 'save', o); m.remove(); route(); };
+    if (!o.lead_type) { const lt = $('[data-k="lead_type"]', m); if (lt) { lt.focus(); lt.classList.add('bad'); } return sayBad('Choose the lead type: Own lead, Office or Meta'); } delete o.referrer; delete o.referrer_id; if (!id && rfh && rfh.id()) { o.referrer_id = rfh.id(); o.referrer_phone = rfh.phone(); }
+    const sv = await api('leads', 'save', o); if (sv.referrer_error) sayBad('The lead is saved, but “Referred by” was not set: ' + sv.referrer_error); m.remove(); route(); };
   if ($('#lcbk', m)) $('#lcbk', m).onclick = () => callbackBox(l, () => { const b = $('#lcbk', m); if (b) { b.innerHTML = cbBtnTxt(l); b.classList.toggle('cbdue', !!l.callback_at && l.callback_at <= cbNow()); } });
   if ($('#wa', m)) $('#wa', m).onclick = () => waOpen({ name: l.name, phone: l.phone, lead_id: id });
   if ($('#lds', m)) $('#lds', m).onclick = () => { m.remove(); discOpen({ lead_id: id }); };
@@ -1075,17 +1079,19 @@ const CF = [{ k: 'name', l: 'Consumer name (as on the KSEB bill)' }, { k: 'phone
 function customerModal(id, c = {}) {
   /* Meta only comes from a lead: a customer added here is Own lead or Office */
   const cf = CF.filter(f => !(f.k === 'lead_type' && BA())).map(f => f.k === 'lead_type' ? { ...f, opts: LT_OPTS.filter(o => o[0] !== 'meta') } : f);
-  const m = modal(`<h2 class="u-mt0">New customer</h2><div class="two">${cf.map(f => fld(f, c)).join('')}</div><label>Notes</label><textarea data-k="notes" rows="2">${esc(c.notes || '')}</textarea>${id ? '' : onbHtml()}
+  const m = modal(`<h2 class="u-mt0">New customer</h2><div class="two">${cf.map(f => fld(f, c)).join('')}</div>${id ? '' : '<label>Referred by</label><div id="crefby"></div>'}<label>Notes</label><textarea data-k="notes" rows="2">${esc(c.notes || '')}</textarea>${id ? '' : onbHtml()}
    <div class="bar u-mt14"><button class="btn" id="sv">Save</button><button class="btn sec" id="cx">Close</button></div>`);
   $('#cx', m).onclick = () => m.remove(); if (!id) onbBind(m);
   phoneSameWatch(m, { mod: 'customers', customer: id || 0 });
   const lt = $('[data-k="lead_type"]', m);
+  const rfh = $('#crefby', m) && typeof refField === 'function' ? refField($('#crefby', m), { customer_id: 0, referrer: null, can: true, who: 'this customer' }) : null; /* "Referred by" (app66.js): sent with the save */
   $('#sv', m).onclick = async () => { const o = { ...c, id, ...collect(m) }; if (!o.name) return sayBad('Name required'); if (BA()) o.lead_type = 'own';
     if (!o.lead_type) { if (lt) lt.focus(); return sayBad('Choose the lead type: Own lead or Office'); }
     /* a new customer goes with the approved quotation and the plant cost, in one request */
+    delete o.referrer; delete o.referrer_id; if (!id && rfh && rfh.id()) { o.referrer_id = rfh.id(); o.referrer_phone = rfh.phone(); }
     let body = o; if (!id) { delete o.id; body = onbForm(m, o); if (!body) return; }
     const b = $('#sv', m); b.disabled = true;
-    try { const r = await api('customers', 'save', body); m.remove(); location.hash = '#/customers/' + r.id; } catch (x) { b.disabled = false; } };
+    try { const r = await api('customers', 'save', body); if (r.referrer_error) sayBad('The customer is saved, but “Referred by” was not set: ' + r.referrer_error); m.remove(); location.hash = '#/customers/' + r.id; } catch (x) { b.disabled = false; } };
 }
 /* KSEB office: typing the consumer number (11 + section code + …) or picking the section office fills the electrical
    sub division, division and circle (and an empty section). A field the user typed stays; one we filled follows the office.

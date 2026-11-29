@@ -1893,3 +1893,46 @@ button.sdk-blr{cursor:pointer}button.sdk-blr:hover{background:var(--blue-tint);b
 .tsk-bt{overflow-wrap:anywhere}.tsk-bn{margin:4px 0 0;font-size:13px}.tsk-more{display:inline-block;margin-top:6px;font-size:12px}
 @media(max-width:560px){.tsk-grid{grid-template-columns:minmax(0,1fr)}.tsk-qa>*{flex:1 1 100%}.tsk-qa select,.tsk-qa input[type=date]{width:100%}.tsk-f select{flex:1 1 100%;width:100%}.tsk-r{padding:10px}}
 @media(max-width:880px){.pfgrid>.pfleft>.pftskc{order:2}} /* customer Overview on a phone: the Tasks box after "To complete" */
+/* ---------- Referral tracking (assets/app66.js, api/referral.php): the #/referrals page, the referrer window, the "Referred by" picker and field ---------- */
+.t-refr{--tc:var(--teal)} /* side menu: Finance › Referrals */
+.rfr-tabs{margin-bottom:12px;flex-wrap:wrap}.rfr-n{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--fill-2);color:var(--text-2);font-size:11px;line-height:18px;text-align:center}
+.rfr-rate{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:10px 14px;margin:0 0 12px}.rfr-rate>label{margin:0;font-weight:600}
+.rfr-rin{display:inline-flex;align-items:center;gap:6px;color:var(--text-2)}.rfr-rin input{width:110px;min-width:0;text-align:right}
+.rfr-rall{display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:400;font-size:13px;cursor:pointer}.rfr-rall input{width:auto;margin:0}
+.rfr-rate small{flex:1 1 240px;font-size:12px}
+.rfr-tb .rfr-row{cursor:pointer}.rfr-tb .rfr-row:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.rfr-due{color:var(--orange-text)}.rfr-go{color:var(--faint)}.rfr-tb td.rfr-none{text-align:center;padding:28px 12px}
+.rfr-act{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rfr-foot{font-size:12px;margin:10px 2px}
+/* the windows: referrer, edit, payment, picker */
+.rfr-m>div{max-width:620px}.rfr-m.rfr-pk>div{max-width:520px}
+.rfr-w label{display:block;margin-top:10px}.rfr-wh h2{margin:2px 0 0;overflow-wrap:anywhere}
+.rfr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.rfr-wf{margin-top:14px;flex-wrap:wrap;gap:8px}
+.rfr-payto{display:flex;align-items:flex-start;gap:8px;margin:10px 0 0;padding:8px 10px;border-radius:8px;background:var(--fill-2);font-size:13px;overflow-wrap:anywhere}.rfr-payto .i{margin-top:2px;color:var(--muted)}
+.rfr-note{margin:10px 0 0;font-size:13px;color:var(--text-2);overflow-wrap:anywhere}
+.rfr-fcs{display:flex;flex-wrap:wrap;gap:10px 22px;margin:12px 0 0;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.rfr-fc{display:flex;flex-direction:column;gap:2px;min-width:0}.rfr-fc>span{font-size:12px;color:var(--muted)}.rfr-fc>b{font-weight:600;overflow-wrap:anywhere}
+.rfr-h{display:flex;align-items:center;gap:8px;margin:16px 0 6px;font-size:14px}
+.rfr-list{border:1px solid var(--line);border-radius:10px;overflow:hidden}.rfr-list:empty{display:none}
+.rfr-li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--line);min-width:0}.rfr-li:last-child{border-bottom:0}
+.rfr-lm{display:flex;flex-direction:column;align-items:flex-start;gap:1px;flex:1;min-width:0;overflow-wrap:anywhere}.rfr-lm small{font-size:12px}
+.rfr-ls{display:flex;align-items:center;gap:8px;flex:none}
+.rfr-nil{margin:8px 10px;font-size:13px}.rfr-meta{font-size:12px;margin:12px 0 0}
+.rfr-cur{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;padding:8px 10px;border-radius:8px;background:var(--fill-2)}.rfr-cur>span{display:inline-flex;align-items:center;gap:6px;flex:1;min-width:0;overflow-wrap:anywhere}
+.rfr-pr{margin-top:6px;border:1px solid var(--line);border-radius:8px;max-height:260px;overflow:auto;background:var(--white)}.rfr-pr>p{margin:10px}
+.rfr-ph{display:flex;gap:8px;align-items:center;width:100%;padding:8px 10px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;cursor:pointer;color:var(--text);font:inherit}
+.rfr-ph:last-child{border-bottom:0}.rfr-ph:hover,.rfr-ph:focus-visible{background:var(--fill-2);outline:0}.rfr-ph:disabled{opacity:.5;cursor:default}
+.rfr-ph>.i{color:var(--muted);flex:none}.rfr-ph>span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}.rfr-ph small{font-size:12px}
+.rfr-new{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}.rfr-new>summary{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;color:var(--blue-text);list-style:none}
+.rfr-new>summary::-webkit-details-marker{display:none}.rfr-new .btn{margin-top:10px}
+/* the "Referred by" field on a lead, the new-customer form and the customer profile header */
+.rfr-f{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;min-width:0}
+.rfr-fw{display:inline-flex;align-items:center;gap:6px;min-width:0;font-weight:550}.rfr-fw.mut{font-weight:400}.rfr-fw .i{width:14px;height:14px;color:var(--muted);flex:none}
+.rfr-fn{overflow-wrap:anywhere}.rfr-fw small{font-weight:400;font-size:12px}
+.rfr-hint{flex:1 1 100%;font-size:12px;color:var(--orange-text)}
+#lrefby,#crefby{min-height:34px}#lrefby.rfr-nudge,#crefby.rfr-nudge{padding:6px 10px;border-radius:8px;background:var(--orange-tint)}
+.cuh-fv .rfr-fw{font-size:15px}
+.pill.rfr-by{background:var(--teal-tint);color:var(--teal-text)}.pill.rfr-by .i{width:11px;height:11px;vertical-align:-1px;margin-right:3px}
+@media(max-width:560px){.rfr-grid{grid-template-columns:minmax(0,1fr)}.rfr-rate small{flex-basis:100%}.rfr-li{flex-wrap:wrap}.rfr-act .btn{flex:1 1 auto;justify-content:center}.rfr-wf .btn{flex:1 1 auto;justify-content:center}}
+#ltb .nm .rfr-by{max-width:96px;flex:0 1 auto}

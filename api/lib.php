@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 86; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 87; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -545,6 +545,20 @@ function migrate($db) {
   $addCols('notifs', ['task_id' => 'INTEGER']); /* the task a bell line is about */
   foreach (['tsk_to ON tasks(assigned_to, status, due_date)', 'tsk_by ON tasks(created_by, status)', 'tsk_cust ON tasks(customer_id)', 'tsk_lead ON tasks(lead_id)', 'tsk_proj ON tasks(project_id)',
     'tsk_due ON tasks(remind_sent, status, due_date)', 'notif_task ON notifs(task_id)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
+  /* v87: Referral tracking (api/referral.php, the same design note, Part 2). referrers = a customer (customer_id) or a typed person;
+     phone_key = the phone's last 10 digits (one row per phone). leads.referrer_id / customers.referrer_id = who referred them: added
+     here and deliberately NOT in $E above, so the generic leads/save and customers/save never write them (only referral/set, a new
+     record's referrer_id, lead → customer and customer → lead do). referral_rewards = one row per referred customer; paid_on is
+     'YYYY-MM-DD' (local), approved_at / created / updated are UTC. notifs.ref_id = the reward a ref_new bell line is about. */
+  $db->exec("CREATE TABLE IF NOT EXISTS referrers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT DEFAULT '', phone TEXT DEFAULT '', phone_key TEXT DEFAULT '', customer_id INTEGER, pay_to TEXT DEFAULT '', note TEXT DEFAULT '',
+    created_by INTEGER, created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $db->exec("CREATE TABLE IF NOT EXISTS referral_rewards(id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, referrer_id INTEGER, kw REAL DEFAULT 0, rate REAL DEFAULT 0, amount REAL DEFAULT 0, auto INTEGER DEFAULT 1,
+    status TEXT DEFAULT 'Pending', approved_by INTEGER, approved_at TEXT, paid_on TEXT DEFAULT '', mode TEXT DEFAULT '', ref_no TEXT DEFAULT '', note TEXT DEFAULT '', reject_reason TEXT DEFAULT '', paid_by INTEGER,
+    created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $addCols('leads', ['referrer_id' => 'INTEGER']); $addCols('customers', ['referrer_id' => 'INTEGER']); $addCols('notifs', ['ref_id' => 'INTEGER']);
+  $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS rrw_cust ON referral_rewards(customer_id)'); /* one reward per referred customer */
+  foreach (['refr_phone ON referrers(phone_key)', 'refr_cust ON referrers(customer_id)', 'refr_by ON referrers(created_by)', 'rrw_ref ON referral_rewards(referrer_id)', 'rrw_status ON referral_rewards(status)',
+    'lead_referrer ON leads(referrer_id)', 'cust_referrer ON customers(referrer_id)', 'notif_ref ON notifs(ref_id)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 
@@ -744,11 +758,11 @@ function strip_fin($r) {
 }
 
 /* An alert for one user (the bell, desktop and phone notifications): the one place that writes it. $ref = what it is about
-   (customer_id, lead_id, discussion_id, quote_id, service_id = a service ticket, task_id = a staff task - any of them); $from = who caused it (a user id), null for the CRM itself. */
+   (customer_id, lead_id, discussion_id, quote_id, service_id = a service ticket, task_id = a staff task, ref_id = a referral reward - any of them); $from = who caused it (a user id), null for the CRM itself. */
 function notif_add($to, $kind, $text, array $ref = [], $from = null) {
   $to = (int)$to; if (!$to) return;
   $id = fn($k) => (int)($ref[$k] ?? 0) ?: null;
-  q('INSERT INTO notifs(user_id,kind,discussion_id,customer_id,lead_id,quote_id,service_id,task_id,from_id,text) VALUES(?,?,?,?,?,?,?,?,?,?)', [$to, (string)$kind, $id('discussion_id'), $id('customer_id'), $id('lead_id'), $id('quote_id'), $id('service_id'), $id('task_id'), $from === null ? null : (int)$from, (string)$text]);
+  q('INSERT INTO notifs(user_id,kind,discussion_id,customer_id,lead_id,quote_id,service_id,task_id,ref_id,from_id,text) VALUES(?,?,?,?,?,?,?,?,?,?,?)', [$to, (string)$kind, $id('discussion_id'), $id('customer_id'), $id('lead_id'), $id('quote_id'), $id('service_id'), $id('task_id'), $id('ref_id'), $from === null ? null : (int)$from, (string)$text]);
 }
 /* ...from the signed-in person to somebody else (never to themself), cut to 200 characters */
 function notif_from_me($to, $kind, $text, array $ref = []) { if ((int)$to && (int)$to !== uid()) notif_add($to, $kind, mb_substr((string)$text, 0, 200), $ref, uid()); }

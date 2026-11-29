@@ -48,6 +48,7 @@ function trash_spec_customer($cid, $withLinked = true) {
   $s[] = ['files', 'customer_id=? AND (project_id IS NULL OR project_id=0)', [$cid]];
   $s = array_merge($s, trash_spec_service($cid)); /* the Service desk rows go with the customer (also on revert to lead: they cannot follow a lead) */
   $s[] = ['tasks', 'customer_id=?', [$cid]]; /* staff tasks linked to the customer or its projects (api/tasks.php), removed by tsk_purge_for */
+  $s[] = ['referral_rewards', 'customer_id=?', [$cid]]; /* the referral reward for this customer (api/referral.php), removed by ref_customer_gone */
   if ($withLinked) { $s[] = ['quotes', 'customer_id=?', [$cid]]; $s[] = ['quote_sign', 'quote_id IN (SELECT id FROM quotes WHERE customer_id=?)', [$cid]]; $s[] = ['quote_log', 'quote_id IN (SELECT id FROM quotes WHERE customer_id=?)', [$cid]]; $s[] = ['messages', 'customer_id=?', [$cid]]; $s[] = ['notes', "entity='customers' AND entity_id=?", [$cid]];
     $s[] = ['discussions', 'customer_id=?', [$cid]]; $s[] = ['disc_msgs', 'discussion_id IN (SELECT id FROM discussions WHERE customer_id=?)', [$cid]]; }
   return $s;
@@ -79,7 +80,7 @@ function trash_crud($t, $id) {
   $r = row("SELECT * FROM $t WHERE id=?", [$id]); if (!$r) return;
   switch ($t) {
     case 'leads': trash_put('Lead', $r['name'] . ($r['phone'] ? ' · ' . $r['phone'] : ''), trash_spec_lead($id)); break;
-    case 'customers': trash_put('Customer', $r['name'] . ' (with projects, documents, quotes)', trash_spec_customer($id), [], [['leads', 'customer_id', $id, array_column(rows('SELECT id FROM leads WHERE customer_id=?', [$id]), 'id')]]); break;
+    case 'customers': trash_put('Customer', $r['name'] . ' (with projects, documents, quotes)', trash_spec_customer($id), [], array_merge([['leads', 'customer_id', $id, array_column(rows('SELECT id FROM leads WHERE customer_id=?', [$id]), 'id')]], ref_relink($id))); break; /* ref_relink: a referrers row of this customer gets its link back on restore */
     case 'projects': trash_put('Project', ($r['title'] ?: 'Project') . ' · ' . (row('SELECT name FROM customers WHERE id=?', [$r['customer_id']])['name'] ?? ''), trash_spec_project($id), [['customers', $r['customer_id'], 'the customer']]); break;
     case 'quotes': trash_put('Quotation', ($r['number'] ?: 'Quote') . ' · ₹' . number_format((float)$r['total']), [['quotes', 'id=?', [$id]], ['quote_sign', 'quote_id=?', [$id]], ['quote_log', 'quote_id=?', [$id]], ['notes', "entity='quotes' AND entity_id=?", [$id]]]); break;
     case 'payments': trash_put('Payment', '₹' . number_format((float)$r['amount']) . ' · ' . $r['date'] . ' · ' . (row('SELECT title FROM projects WHERE id=?', [$r['project_id']])['title'] ?? ''), [['payments', 'id=?', [$id]]], [['projects', $r['project_id'], 'the project']]); break;

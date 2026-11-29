@@ -89,7 +89,7 @@ const TABS = {
     side.addEventListener('click', e => {
       const h = tabLink(e); if (!h || e.button) return;
       if (e.ctrlKey || e.metaKey || e.shiftKey) { e.preventDefault(); return TABS.open(h); } /* as in a browser */
-      if (e.target.closest('a').classList.contains('sgh') && /^(fees|comm)$/.test(TABS.mod())) return; /* the Finance heading only folds its list while a Finance page is in front */
+      if (e.target.closest('a').classList.contains('sgh') && /^(fees|comm|referrals)$/.test(TABS.mod())) return; /* the Finance heading only folds its list while a Finance page is in front */
       e.preventDefault(); TABS.go(h, true);
     });
     side.addEventListener('auxclick', e => { const h = tabLink(e); if (h && e.button === 1) { e.preventDefault(); TABS.open(h); } });
@@ -159,8 +159,8 @@ const TABS = {
     for (const f of TABS.stack.children) { const t = TABS.get(f.dataset.id); if (t) f.title = TABS.label(t); }
     /* side menu: the entry of the page in front is marked */
     $$('aside a[data-m]').forEach(x => x.classList.toggle('on', x.dataset.m === mod));
-    $$('aside a[data-sub]').forEach(x => x.classList.toggle('on', !!c && x.getAttribute('href') === c.hash));
-    const g = $('#feesg'); if (g && /^(fees|comm)$/.test(mod)) g.classList.add('open');
+    $$('aside a[data-sub]').forEach(x => x.classList.toggle('on', !!c && (x.getAttribute('href') === c.hash || (x.dataset.sub === 'referrals' && mod === 'referrals')))); /* Referrals keeps its mark on #/referrals/rewards and #/referrals/<id> */
+    const g = $('#feesg'); if (g && /^(fees|comm|referrals)$/.test(mod)) g.classList.add('open');
   },
   /* ---- called by the page-frames ---- */
   note(id, hash, title) {

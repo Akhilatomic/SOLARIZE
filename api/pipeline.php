@@ -171,6 +171,7 @@ function handle_pipeline($a) {
           q("UPDATE leads SET customer_id=?, status='Won', notify=0, updated=CURRENT_TIMESTAMP WHERE id=?", [$cid, $l['id']]);
           q('UPDATE tasks SET customer_id=? WHERE lead_id=? AND customer_id IS NULL', [$cid, $l['id']]); /* the lead's tasks show on the new customer too */
           onboard_store($cid, $onb);
+          ref_on_convert($l['id'], $cid); /* who referred the lead → the customer, and the referral reward starts */
           audit('convert', 'leads', $l['id'], "→ customer $cid");
         }
       }

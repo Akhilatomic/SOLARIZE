@@ -64,7 +64,7 @@ function handle_crud($t, $a) {
   if ($t === 'customers') cust_guard($a, $in);
   switch ($a) {
     case 'list':
-      if ($t === 'customers') out(array_map(fn($r) => mask_customer(strip_fin($r)), rows("SELECT c.*, lp.id project_id, lp.stage, COALESCE(NULLIF(c.plant_kw,0), lp.kw) kw, (SELECT COUNT(*) FROM projects WHERE customer_id=c.id) projects, (SELECT f.paid FROM fees f WHERE f.customer_id=c.id AND f.kind='feasibility') feas, ou.name owner_name
+      if ($t === 'customers') out(array_map(fn($r) => mask_customer(strip_fin($r)), rows("SELECT c.*, lp.id project_id, lp.stage, COALESCE(NULLIF(c.plant_kw,0), lp.kw) kw, (SELECT COUNT(*) FROM projects WHERE customer_id=c.id) projects, (SELECT f.paid FROM fees f WHERE f.customer_id=c.id AND f.kind='feasibility') feas, ou.name owner_name, (SELECT rf.name FROM referrers rf WHERE rf.id=c.referrer_id) referrer_name
         FROM customers c LEFT JOIN projects lp ON lp.id=(SELECT id FROM projects WHERE customer_id=c.id ORDER BY id DESC LIMIT 1) LEFT JOIN users ou ON ou.id=c.owner_id WHERE " . cust_scope('c') . " ORDER BY c.created DESC, c.id DESC")));
       if ($t === 'projects') out(array_map('strip_fin', rows('SELECT p.*, c.name customer, c.phone, COALESCE((SELECT SUM(amount) FROM payments WHERE project_id=p.id),0) paid FROM projects p LEFT JOIN customers c ON c.id=p.customer_id WHERE ' . cust_scope('c') . ' ORDER BY p.updated DESC')));
       $w = []; $args = [];
@@ -98,6 +98,7 @@ function handle_crud($t, $a) {
       if ($t === 'leads' && $v['status'] === '') $v['status'] = 'New';
       if ($t === 'leads') { $v['site'] = lead_json_clean($in['site'] ?? '', LEAD_SITE_KEYS); $v['plant'] = lead_json_clean($in['plant'] ?? '', LEAD_PLANT_KEYS);
         [$v['kw'], $v['plant']] = cap_lead_sync($v['kw'], $v['plant'], !empty($in['id']) ? row('SELECT kw FROM leads WHERE id=?', [(int)$in['id']]) : null); } /* Interested kW and Proposed capacity are one figure */
+      $refWhy = ''; /* referrer_id is not a saved column (api/referral.php): only a NEW lead / customer takes it, below */
       if (!empty($in['id'])) {
         $id = (int)$in['id'];
         if ($t === 'projects') { $prot = ['stage', 'amc_start', 'amc_end', 'amc_interval']; if (!can('finance')) array_push($prot, 'cost', 'subsidy_amount'); foreach ($prot as $k) unset($v[$k]); $cols = array_values(array_diff($cols, $prot)); }
@@ -116,6 +117,7 @@ function handle_crud($t, $a) {
         audit('update', $t, $id, $v['name'] ?? ($v['title'] ?? ''));
         if ($reuse) { sv_on_pipeline($v['customer_id'], $id); cust_cost_to_project($v['customer_id'], $id); }
         if ($t === 'quotes') q('UPDATE quotes SET edit_by=? WHERE id=?', [uid(), $id]);
+        if ($t === 'customers') ref_sync($id); /* a customer who refers others: the referrer's name and phone follow */
       } else {
         if ($t === 'customers') $v['added_by'] = $_SESSION['name'] ?? '';
         if ($t === 'leads') { $v['added_by'] = $_SESSION['name'] ?? ''; $v['notify'] = 0;
@@ -126,6 +128,7 @@ function handle_crud($t, $a) {
         if ($t === 'customers') q('UPDATE customers SET owner_id=? WHERE id=?', [uid(), $id]); // whoever adds a customer owns it
         if ($t === 'leads') lead_remark_log($id, '', (string)($v['remark'] ?? ''));
         if ($t === 'customers') onboard_store($id, $onb);
+        if (($t === 'leads' || $t === 'customers') && (int)($in['referrer_id'] ?? 0)) $refWhy = ref_set($t, $id, (int)$in['referrer_id'], (string)($in['referrer_phone'] ?? '')); /* "Referred by" chosen on the new-lead / new-customer form */
         if ($t === 'projects') { step_log($id, 'Customer', 'Project created'); sv_on_pipeline($v['customer_id'], $id); /* on the pipeline → on the site survey list */ }
         if ($t === 'projects') cust_cost_to_project($v['customer_id'], $id); /* no value typed: the plant cost agreed with the customer */
         if ($t === 'quotes') q('UPDATE quotes SET made_by=?, edit_by=? WHERE id=?', [uid(), uid(), $id]);
@@ -139,7 +142,8 @@ function handle_crud($t, $a) {
         if ($an !== (string)($pd['application_no'] ?? '')) plant_patch((int)$v['customer_id'], ['application_no' => $an]);
       }
       if ($t === 'projects') cap_from_project($id); /* the system size is the customer's plant capacity, shown everywhere */
-      out(['id' => $id] + ($t === 'leads' ? claim_state($id) : [])); /* leads: the claim clock may have moved with the appointment */
+      if ($t === 'projects' && (int)($v['customer_id'] ?? 0)) ref_recalc((int)$v['customer_id']); /* a waiting referral reward follows the kW */
+      out(['id' => $id] + ($refWhy !== '' ? ['referrer_error' => $refWhy] : []) + ($t === 'leads' ? claim_state($id) : [])); /* leads: the claim clock may have moved with the appointment */
     case 'delete':
       $id = (int)($in['id'] ?? 0);
       /* All or nothing: the write lock is taken before the first step, so the delete cannot stop half-way (another request holding
@@ -150,6 +154,7 @@ function handle_crud($t, $a) {
         q('DELETE FROM kseb_logins WHERE customer_id=?', [$id]); q('DELETE FROM plant WHERE customer_id=?', [$id]); q('DELETE FROM subsidy_log WHERE customer_id=?', [$id]); q('DELETE FROM subsidy_track WHERE customer_id=?', [$id]); q('DELETE FROM fees WHERE customer_id=?', [$id]); q('DELETE FROM gen_docs WHERE customer_id=?', [$id]); q('DELETE FROM commissions WHERE customer_id=?', [$id]); q('DELETE FROM cust_cost WHERE customer_id=?', [$id]); q('DELETE FROM acc_track WHERE customer_id=?', [$id]);
         foreach (rows('SELECT id FROM projects WHERE customer_id=?', [$id]) as $p) purge_project($p['id']);
         trash_purge_service($id); /* tickets, jobs, AMC, claims, bills, readings: in the bin with the customer (trash_spec_customer) */
+        ref_customer_gone($id); /* its referral reward too; if this customer referred others, they keep the referrer as a person */
         qs_purge_where('customer_id=?', [$id]); q('DELETE FROM quotes WHERE customer_id=?', [$id]); q('DELETE FROM messages WHERE customer_id=?', [$id]); q('UPDATE leads SET customer_id=NULL WHERE customer_id=?', [$id]);
       }
       if ($t === 'projects') { purge_project($id); q('DELETE FROM project_steps WHERE project_id=?', [$id]); q('DELETE FROM stage_data WHERE project_id=?', [$id]); q('DELETE FROM services WHERE project_id=? AND ticket_id IS NULL', [$id]); q('UPDATE tasks SET project_id=NULL WHERE project_id=?', [$id]); /* its tasks stay, linked to the customer */ }
@@ -177,7 +182,7 @@ function handle_crud($t, $a) {
       if ((int)$pay['n'] && !is_admin()) fail('This customer has recorded payments. Only an admin can revert it to a lead.', 403);
       $linked = array_column(rows('SELECT id FROM leads WHERE customer_id=?', [$cu['id']]), 'id');
       db()->exec('BEGIN IMMEDIATE'); /* all or nothing, as in delete */
-      trash_put('Customer (reverted to lead)', $cu['name'] . ($projs ? ' · ' . count($projs) . ' project(s)' : '') . ($nf ? " · $nf document(s)" : ''), trash_spec_customer($cu['id'], false), [], [['leads', 'customer_id', $cu['id'], $linked]]);
+      trash_put('Customer (reverted to lead)', $cu['name'] . ($projs ? ' · ' . count($projs) . ' project(s)' : '') . ($nf ? " · $nf document(s)" : ''), trash_spec_customer($cu['id'], false), [], array_merge([['leads', 'customer_id', $cu['id'], $linked]], ref_relink($cu['id'])));
       foreach ($pids as $pid) { purge_project($pid); q('DELETE FROM project_steps WHERE project_id=?', [$pid]); q('DELETE FROM stage_data WHERE project_id=?', [$pid]); q('DELETE FROM services WHERE project_id=? AND ticket_id IS NULL', [$pid]); q('DELETE FROM projects WHERE id=?', [$pid]); }
       trash_purge_service($cu['id']); /* in the bin with the customer (trash_spec_customer) */
       tsk_purge_for('customer_id', $cu['id']); /* linked staff tasks too */
@@ -198,6 +203,8 @@ function handle_crud($t, $a) {
         $lid = (int)db()->lastInsertId(); q('UPDATE leads SET lead_type=? WHERE id=?', [lead_type_of($cu, 'customers'), $lid]);
       }
       q('UPDATE leads SET customer_id=NULL WHERE customer_id=?', [$cu['id']]);
+      q('UPDATE leads SET referrer_id=? WHERE id=?', [(int)($cu['referrer_id'] ?? 0) ?: null, $lid]); /* who referred them goes back to the lead */
+      ref_customer_gone($cu['id']); /* the referral reward went to the bin with the customer */
       q('UPDATE quotes SET lead_id=COALESCE(lead_id, ?), customer_id=NULL WHERE customer_id=?', [$lid, $cu['id']]); // quotes stay with the lead
       q("UPDATE notes SET entity='leads', entity_id=? WHERE entity='customers' AND entity_id=?", [$lid, $cu['id']]);
       q('UPDATE discussions SET lead_id=?, customer_id=NULL WHERE customer_id=?', [$lid, $cu['id']]); q('UPDATE notifs SET lead_id=?, customer_id=NULL WHERE customer_id=?', [$lid, $cu['id']]); // discussions follow it back
@@ -229,6 +236,7 @@ function lead_convert(array $l, $onb, $owner = 0, $why = '') {
   q('UPDATE quotes SET customer_id=? WHERE lead_id=? AND customer_id IS NULL', [$cid, $l['id']]);
   q('UPDATE discussions SET customer_id=?, lead_id=NULL WHERE lead_id=?', [$cid, $l['id']]); q('UPDATE notifs SET customer_id=?, lead_id=NULL WHERE lead_id=?', [$cid, $l['id']]);
   q('UPDATE fees SET customer_id=? WHERE lead_id=? AND customer_id IS NULL', [$cid, $l['id']]); /* its Finance lists (Feasibility fee) follow */
+  ref_on_convert($l['id'], $cid); /* who referred the lead → the customer, and the referral reward starts (api/referral.php) */
   audit('convert', 'leads', $l['id'], "→ customer $cid" . ($why ? " · $why" : ''));
   return $cid;
 }
@@ -281,6 +289,7 @@ function detail($t, $r) {
     }
   }
   if ($t === 'quotes') { $r['items'] = json_decode($r['items'] ?: '[]', true); $r['sign'] = qs_out($id, $r); }
+  if ($t === 'leads' || $t === 'customers') $r = ref_detail($t, $r) + $r; /* referrer {id, name, phone, customer_id} | null; a customer who refers: ref_as */
   return $r;
 }
 

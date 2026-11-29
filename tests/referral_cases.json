@@ -1,0 +1,53 @@
+{
+  "_note": "Shared by tests/referral.test.js (assets/app65.js REF) and tests/referral_api_test.php (api/referral.php). phone_key: [phone, key]. amount: [kW, rate, rupees]. moves: [action, status, allowed]. totals: [rows, {n, pending, earned, paid, due}].",
+  "phone_key": [
+    ["98470 12345", "9847012345"],
+    ["+91 98470-12345", "9847012345"],
+    ["919847012345", "9847012345"],
+    ["(0)98470 12345", "9847012345"],
+    ["9847012345", "9847012345"],
+    ["0471 2345", ""],
+    ["12345", ""],
+    ["", ""],
+    ["abc", ""],
+    ["98470 1234", ""]
+  ],
+  "amount": [
+    [5, 1000, 5000],
+    [3.3, 1000, 3300],
+    [0, 1000, 0],
+    [-2, 1000, 0],
+    [3.25, 1500, 4875],
+    [2.5, 999, 2498],
+    ["4", "1000", 4000],
+    [5, -1, 0],
+    [10, 0, 0],
+    [7.5, 1000, 7500],
+    [0.5, 1000, 500]
+  ],
+  "moves": [
+    ["approve", "Pending", true],
+    ["approve", "Approved", false],
+    ["approve", "Paid", false],
+    ["approve", "Rejected", false],
+    ["pay", "Approved", true],
+    ["pay", "Pending", false],
+    ["pay", "Paid", false],
+    ["pay", "Rejected", false],
+    ["reject", "Pending", true],
+    ["reject", "Approved", true],
+    ["reject", "Paid", false],
+    ["reject", "Rejected", false],
+    ["reopen", "Rejected", true],
+    ["reopen", "Pending", false],
+    ["reopen", "Paid", false],
+    ["fly", "Pending", false]
+  ],
+  "totals": [
+    [[], {"n": 0, "pending": 0, "earned": 0, "paid": 0, "due": 0}],
+    [[{"amount": 5000, "status": "Pending"}], {"n": 1, "pending": 5000, "earned": 0, "paid": 0, "due": 0}],
+    [[{"amount": 5000, "status": "Approved"}, {"amount": 3000, "status": "Paid"}], {"n": 2, "pending": 0, "earned": 8000, "paid": 3000, "due": 5000}],
+    [[{"amount": 5000, "status": "Rejected"}, {"amount": 2000, "status": "Pending"}, {"amount": 1000, "status": "Paid"}], {"n": 3, "pending": 2000, "earned": 1000, "paid": 1000, "due": 0}],
+    [[{"amount": "4000", "status": "Approved"}, {"amount": 4000, "status": "Approved"}], {"n": 2, "pending": 0, "earned": 8000, "paid": 0, "due": 8000}]
+  ]
+}
