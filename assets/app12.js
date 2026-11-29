@@ -122,16 +122,19 @@ function renderDocs(box, c, id) {
   box.innerHTML = `<div class="card pfc"><div class="pfch"><i class="i i-file"></i><h3>Documents</h3><small class="mut">${F.length} file${F.length === 1 ? '' : 's'}</small><span class="sp"></span>
       ${F.length ? `<a class="btn sec sm dlall" href="api.php?m=files&a=zip&customer_id=${id}"><i class="i i-download"></i> Download all</a>` : ''}${w ? '<button class="btn sm" id="dcadd"><i class="i i-plus"></i> Add documents</button>' : ''}</div>
      <div class="dcchk">${docTypes().map(t => `<button class="dcc ${have.has(t) ? 'ok' : ''}" data-t="${esc(t)}" ${w ? '' : 'disabled'} title="${have.has(t) ? 'Uploaded' : 'Missing — click to upload'}">${have.has(t) ? '<i class="i i-check"></i>' : ''}${esc(t)}</button>`).join('')}</div>
+     <div class="dcchk dcwc"><span class="mut">Warranty cards</span>${DOC_WC.map(t => { const ok = F.some(f => f.kind === 'warranty' && f.item === t);
+       return `<button class="dcc ${ok ? 'ok' : ''}" data-wt="${esc(t)}" ${w ? '' : 'disabled'} title="${ok ? 'Uploaded — click to add another' : 'Not uploaded — click to upload'} (kept until an admin deletes it)">${ok ? '<i class="i i-check"></i>' : '<i class="i i-shield"></i>'}${esc(t)}</button>`; }).join('')}</div>
      <p class="mut dckeep">Uploads are kept ${DOC_DAYS} days and papers made in the CRM (quotation, receipt) ${GEN_DAYS} days, then they move to the Recycle bin. Tax bills, warranty cards and the approved quotation stay until someone deletes them. The KSEB and bank papers are not listed here: they are on the project’s KSEB documents tab.</p></div>
     <div class="dcgrid">${F.map((f, i) => { const d = docLeft(f);
       return `<div class="card dcard"><button class="dcth" data-v="${i}" title="View">${isImg(f) ? `<img loading="lazy" src="${fileUrl(f)}" alt="">` : `<span class="dcic"><i class="i i-file"></i><b>${esc((f.name.split('.').pop() || '').toUpperCase())}</b></span>`}</button>
         <div class="dcb"><b title="${esc(f.item || f.name)}">${esc(f.item || f.name)}</b><div class="dcm"><span class="mut">${dt(f.created)}${f.gen ? ' · auto-saved' : ''}${f.by_name ? ' · ' + esc(f.by_name) : ''}</span><span class="dcd ${d <= 30 ? 'warn' : ''}">● ${d === 1e9 ? 'Kept forever' : d > 0 ? d + 'd left' : 'expiring'}</span></div>
         ${f.item ? `<small class="mut dcn" title="${esc(f.name)}">${esc(f.name)}</small>` : ''}
-        <div class="dca"><a href="${fileUrl(f, 1)}" download="${esc(f.name)}"><i class="i i-download"></i> Download</a><button data-v="${i}"><i class="i i-eye"></i> View</button><button data-sh="${i}"><i class="i i-link"></i> Share</button>${isImg(f) ? `<button data-ocr="${i}" title="Read the text in this picture so you can copy it. An Aadhaar or PAN card: its number can be saved to the customer"><i class="i i-copy"></i> Copy text</button>` : ''}${isPdf(f) && !f.gen && canW('customers') ? `<button data-rd="${i}" title="Read this PDF (KSEB bill, MNRE / KSEB papers, DCR) and fill the customer’s details"><i class="i i-clipboard"></i> Read &amp; fill</button>` : ''}${w && !(f.kind === 'approved' && ME.role !== 'admin') ? `<button class="dcdel" data-del="${i}" title="Move to Recycle bin"><i class="i i-trash"></i></button>` : ''}</div></div></div>`; }).join('')
+        <div class="dca"><a href="${fileUrl(f, 1)}" download="${esc(f.name)}"><i class="i i-download"></i> Download</a><button data-v="${i}"><i class="i i-eye"></i> View</button><button data-sh="${i}"><i class="i i-link"></i> Share</button>${isImg(f) ? `<button data-ocr="${i}" title="Read the text in this picture so you can copy it. An Aadhaar or PAN card: its number can be saved to the customer"><i class="i i-copy"></i> Copy text</button>` : ''}${isPdf(f) && !f.gen && canW('customers') ? `<button data-rd="${i}" title="Read this PDF (KSEB bill, MNRE / KSEB papers, DCR) and fill the customer’s details"><i class="i i-clipboard"></i> Read &amp; fill</button>` : ''}${w && !((f.kind === 'approved' || f.kind === 'warranty') && ME.role !== 'admin') ? `<button class="dcdel" data-del="${i}" title="Move to Recycle bin"><i class="i i-trash"></i></button>` : ''}</div></div></div>`; }).join('')
       || `<div class="card" style="grid-column:1/-1;text-align:center;padding:30px"><p class="mut u-m0_0_10">No documents yet.</p>${w ? '<button class="btn" id="dcadd2"><i class="i i-plus"></i> Add documents</button>' : ''}</div>`}</div>`;
   const reload = async () => { const nc = await api('customers', 'get', undefined, '&id=' + id); c.files = nc.files; renderDocs(box, c, id); const t = $('[data-pt="docs"]'); if (t) t.innerHTML = `<i class="i i-file"></i> Documents${c.files.length ? ' (' + c.files.length + ')' : ''}`; };
   [$('#dcadd', box), $('#dcadd2', box)].forEach(b => b && (b.onclick = () => docUploadModal(c, id, null, reload)));
-  $$('.dcc', box).forEach(b => b.onclick = () => docUploadModal(c, id, b.dataset.t, reload));
+  $$('.dcc[data-t]', box).forEach(b => b.onclick = () => docUploadModal(c, id, b.dataset.t, reload));
+  $$('.dcc[data-wt]', box).forEach(b => b.onclick = () => docUploadModal(c, id, b.dataset.wt, reload, 'warranty')); /* same files as the Warranty card tab */
   const noImg = img => { img.parentNode.innerHTML = '<span class="dcic"><i class="i i-file"></i><b>IMAGE</b></span>'; };
   $$('.dcth img', box).forEach(img => { if (img.complete && !img.naturalWidth) noImg(img); else img.onerror = () => noImg(img); });
   $$('[data-v]', box).forEach(b => b.onclick = () => docViewer(F, +b.dataset.v));
@@ -212,8 +215,10 @@ async function shrinkImage(f) {
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); const b = await new Promise(r => cv.toBlob(r, 'image/jpeg', .85));
     return b && b.size < f.size ? new File([b], f.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : f; } catch (e) { return f; }
 }
-function docUploadModal(c, id, only, done) {
-  const have = {}; c.files.forEach(f => f.item && (have[f.item] = (have[f.item] || 0) + 1));
+/* kind 'warranty' = a manufacturer warranty card (panel / inverter): kept until an admin deletes it, also listed on the Warranty card tab */
+const DOC_WC = ['Panel warranty card', 'Inverter warranty card'];
+function docUploadModal(c, id, only, done, kind = 'doc') {
+  const have = {}; c.files.forEach(f => f.item && (kind !== 'warranty' || f.kind === 'warranty') && (have[f.item] = (have[f.item] || 0) + 1));
   const types = only ? [only] : docTypes();
   const m = modal(`<div class="duw"><div class="duh"><h2>Add documents</h2><small class="mut">${esc(c.name)} · photo, scan or PDF (max 10 MB)</small><button class="lvx" id="dux"><i class="i i-x"></i></button></div>
     <div class="dul">${types.map(t => `<div class="dur" data-t="${esc(t)}"><div><b>${esc(t)}</b><small class="mut">${have[t] ? '✓ ' + have[t] + ' uploaded' : ''}</small></div><label class="duup" title="Upload ${esc(t)}"><input type="file" accept="image/*,.pdf" multiple hidden><i class="i i-upload"></i></label></div>`).join('')}
@@ -230,7 +235,7 @@ function docUploadModal(c, id, only, done) {
     for (const f0 of files) {
       const f = await shrinkImage(f0);
       if (f.size > 10 * 1024 * 1024) { toast(`${f0.name} is larger than 10 MB`, true); continue; }
-      const fd = new FormData(); fd.append('file', f, f.name); fd.append('customer_id', id); fd.append('kind', 'doc'); fd.append('item', t);
+      const fd = new FormData(); fd.append('file', f, f.name); fd.append('customer_id', id); fd.append('kind', kind); fd.append('item', t);
       try { await api('files', 'upload', fd); n++; have[t] = (have[t] || 0) + 1; if (st) st.textContent = '✓ ' + have[t] + ' uploaded'; row.classList.add('done'); } catch (e) { }
     }
     lab.classList.remove('busy'); $('#dus', m).textContent = n ? `${n} uploaded` : '';

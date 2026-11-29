@@ -1855,3 +1855,7 @@ button.sdk-blr{cursor:pointer}button.sdk-blr:hover{background:var(--blue-tint);b
 .sdk-pfs{scroll-margin-top:70px}.sdk-pfs .sv-ch{flex-wrap:wrap}
 .sdk-pfs .card.tw{margin:0}
 .sdk-pbar{margin:0 0 12px;gap:8px;flex-wrap:wrap}.sdk-pbar>.mut{font-size:13px}
+/* Documents: warranty card chips (panel / inverter), uploaded as files.kind 'warranty' — kept until an admin deletes them */
+.dcchk.dcwc{margin-top:8px;align-items:center}
+.dcchk.dcwc>span{font-size:12px;font-weight:600;margin-right:2px}
+.dcchk.dcwc .dcc:not(.ok) .i{background:currentColor}
