@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- "Silver + SolarEdge 3-phase" quotation cover picture (assets/quote/page-front-se3-silver.jpg, top 905 px of the A4 page; the details band is
+     HTML from qpFront() in assets/app21.js). The Super premium layout (front-premium.html) with silver-frame bifacial panels in place of
+     NeoBlack, in SolarEdge red. Owner, 2026-11-28: "similarly create cover page for normal silver frame panels ... panel back and front".
+     renew-front.png = ReNew's own photo, straightened, renew-back.svg = the back drawn after the owner's reference (M-10 144 Bifacial R004 DCR datasheet, D:/GDrive/DATASHEET AND SLD/renew); the words
+     stay generic because the cover is chosen for any silver-frame panel. se-inverter-3ph.png / se-optimiser.png = SolarEdge's own cut-outs.
+     Facts are the datasheets' own; no figures beyond them, no promises.
+     Rebuild as front.html: --window-size=794,905 --force-device-scale-factor=2.0831, JPEG ~86 over assets/quote/page-front-se3-silver.jpg. -->
+<html><head><meta charset="utf-8"><style>
+@font-face{font-family:P;font-weight:400;src:url(../../assets/fonts/Poppins-Regular.ttf)}
+@font-face{font-family:P;font-weight:500;src:url(../../assets/fonts/Poppins-Medium.ttf)}
+@font-face{font-family:P;font-weight:600;src:url(../../assets/fonts/Poppins-SemiBold.ttf)}
+@font-face{font-family:P;font-weight:700;src:url(../../assets/fonts/Poppins-Bold.ttf)}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:794px;height:905px;overflow:hidden;background:#fff}
+.pg{position:relative;width:794px;height:905px;overflow:hidden;font-family:P,sans-serif;color:#1D1D1F;
+  background:radial-gradient(ellipse 80% 50% at 50% 0%,#FFFFFF 0%,#F8F7F5 60%,#F0EEEA 100%)}
+.hd{position:absolute;left:52px;top:58px;width:580px}
+.k{font-size:9.6px;font-weight:600;letter-spacing:.3em;color:#C8312B}
+.k:after{content:"";display:block;width:46px;height:2px;border-radius:1px;background:#D9453E;margin-top:10px}
+h1{font-weight:600;font-size:42px;line-height:50px;margin-top:18px;letter-spacing:-.02em}
+h1 em{font-style:normal;color:#C8312B}
+.sub{font-size:11.8px;line-height:19px;margin-top:14px;width:540px;color:#5B5E66}
+.logo{position:absolute;right:46px;top:46px;width:74px;height:74px}
+/* the silver-frame panel, front and back, standing on the page like the NeoBlack ones (owner, 2026-11-28: "place bifacial panel similar
+   to neo black, separate front and back, construct missing portion"): renew-front.png = ReNew's photo straightened
+   (tools/flatten.py); renew-back.svg = the back drawn after the owner's reference back view ("use svg formate of panel. near original") */
+.pk{position:absolute;left:52px;top:286px;font-size:8.8px;font-weight:600;letter-spacing:.22em;color:#8A8D95}
+.pk b{display:block;font-size:15px;letter-spacing:-.005em;color:#1D1D1F;margin-top:4px}
+.pnl{position:absolute;top:377px;width:132px;height:265px;object-fit:fill;border-radius:3px;filter:drop-shadow(0 22px 24px rgba(20,22,30,.30))}
+.pside{position:absolute;top:620px;width:132px;text-align:center;font-size:7.8px;font-weight:600;letter-spacing:.3em;color:rgba(255,255,255,.8)}
+/* the SolarEdge inverter and optimiser cut-outs standing on the page, like the panels (owner, 2026-11-28: "single back ground-no separate background") */
+.show{position:absolute;left:346px;right:52px;top:282px;height:360px}
+.show .sh{position:absolute;left:40px;right:40px;top:342px;height:24px;border-radius:50%;background:radial-gradient(closest-side,rgba(20,22,30,.28),rgba(20,22,30,0))}
+.opt{position:absolute;left:84px;top:150px;height:200px;filter:drop-shadow(0 12px 14px rgba(20,22,30,.28))}
+.inv{position:absolute;left:168px;top:96px;height:262px;filter:drop-shadow(0 16px 20px rgba(20,22,30,.30))}
+.tag{position:absolute;left:0;top:4px;z-index:1;font-size:8.8px;font-weight:600;letter-spacing:.22em;color:#8A8D95}
+.tag b{display:block;font-size:15px;letter-spacing:-.005em;font-weight:600;color:#1D1D1F;margin-top:4px}
+.chip{position:absolute;right:0;top:6px;z-index:1;padding:6px 11px;border-radius:999px;background:#fff;border:1px solid #E3E0DA;
+  font-size:8.6px;font-weight:600;letter-spacing:.14em;color:#3A3C42}
+.specs{position:absolute;left:52px;right:52px;top:672px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.sp{background:#fff;border:1px solid #E8E6E1;border-radius:16px;padding:16px 16px 15px}
+.sp b{display:block;height:26px;font-weight:600;font-size:22px;line-height:26px;letter-spacing:-.02em}
+.sp b small{font-size:12px;font-weight:600;margin-left:2px}
+.sp span{display:block;font-size:9.6px;line-height:14px;margin-top:6px;color:#5B5E66}
+.foot{position:absolute;left:52px;right:52px;top:806px;font-size:10.6px;color:#5B5E66}
+.foot strong{font-weight:600;color:#1D1D1F}
+</style></head><body><div class="pg">
+<div class="hd"><div class="k">SOLAREDGE THREE-PHASE + BIFACIAL PANELS</div><h1>Three-phase.<br>Every panel <em>monitored.</em></h1>
+<p class="sub">Bifacial silver-frame panels with a SolarEdge Home Wave three-phase inverter, and an <span style="white-space:nowrap">S-Series</span> optimiser on every panel for module-level monitoring.</p></div>
+<img class="logo" src="../../assets/quote/jasper-logo.png" alt="">
+<div class="pk">SILVER-FRAME PANEL<b>Bifacial panel</b></div>
+<img class="pnl" style="left:52px" src="renew-front.png" alt=""><img class="pnl" style="left:196px" src="renew-back.svg" alt="">
+<div class="pside" style="left:52px">FRONT</div><div class="pside" style="left:196px">BACK</div>
+<div class="show"><div class="sh"></div><img class="opt" src="se-optimiser.png" alt=""><img class="inv" src="se-inverter-3ph.png" alt="">
+<div class="tag">SOLAREDGE HOME WAVE<b>Three-phase inverter</b></div><div class="chip">+ S-SERIES OPTIMISER</div></div>
+<div class="specs">
+  <div class="sp"><b>1<small>per panel</small></b><span>S-Series optimiser, module-level monitoring</span></div>
+  <div class="sp"><b>400<small>V</small></b><span>Three-phase, 3 / N / PE connection</span></div>
+  <div class="sp"><b>Fixed<small>DC</small></b><span>Fixed DC voltage, made for longer strings</span></div>
+  <div class="sp"><b>Arc<small>fault</small></b><span>Arc fault protection, built into the inverter</span></div>
+</div>
+<div class="foot"><strong>Silver-frame bifacial panels:</strong> power from both sides, DCR and ALMM approved, 12-year product and 30-year power warranty.</div>
+</div></body></html>

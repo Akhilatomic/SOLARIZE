@@ -138,7 +138,7 @@ test('StormShield page: only with a hot-dip (HDG) structure, never with a welded
 });
 
 test('cover pages: the list, and the cover a quotation prints with', () => {
-  assert.deepEqual(QM.COVERS.map(c => c.k), ['ongrid', 'hybrid', 'solaredge', 'solaredge3', 'premium', 'micro', 'microdeye']);
+  assert.deepEqual(QM.COVERS.map(c => c.k), ['ongrid', 'hybrid', 'solaredge', 'solaredge3', 'premium', 'micro', 'microdeye', 'se3silver', 'tsunsilver', 'deyesilver']);
   assert.ok(QM.COVERS.every(c => /^assets\/quote\/page-front[\w-]*\.jpg$/.test(c.pic) && /^assets\/quote\/thumb-front[\w-]*\.jpg$/.test(c.thumb) && c.name && c.sub && c.kind));
   assert.ok(QM.COVERS.every(c => [c.pic, c.thumb].every(f => require('fs').existsSync(require('path').join(__dirname, '..', f)))), 'every cover picture and thumbnail is in the repo');
   assert.equal(QM.coverOf({ cover: true }).k, 'ongrid', 'saved with the first tick box: the on-grid cover');
@@ -182,6 +182,19 @@ test('cover pages: the list, and the cover a quotation prints with', () => {
   assert.equal(QM.coverOk(dc, { ...deyeStr, panels: neo }), false, 'not with a Deye string inverter');
   assert.equal(QM.coverOk(dc, { ...choice, panels: neo }), false, 'not on a TSUN-or-Deye choice');
   assert.equal(QM.coverOk(dc, { ...tsun, panels: neo }), false); assert.equal(QM.coverOk(mc, { ...deye2, panels: neo }), false, 'the TSUN cover is not for Deye');
+  // silver-frame versions: the same inverter rules, with any panel that is not all-black
+  const renew = [{ name: 'Solar panels', title: 'Solar panels', details: 'ReNew M10 bifacial mono PERC, 550+ Wp, 144 half-cut cells, DCR, ALMM approved.' }];
+  const s3 = QM.coverOf({ cover: 'se3silver' }), ts = QM.coverOf({ cover: 'tsunsilver' }), ds = QM.coverOf({ cover: 'deyesilver' });
+  assert.equal(QM.coverOk(s3, { ...se3, panels: silver }), true, 'Premier silver panels + SolarEdge 3-phase');
+  assert.equal(QM.coverOk(s3, { ...se3, panels: renew }), true, 'ReNew panels + SolarEdge 3-phase');
+  assert.equal(QM.coverOk(s3, { ...se3, panels: neo }), false, 'NeoBlack panels take the Super premium cover instead');
+  assert.equal(QM.coverOk(s3, { ...se1, panels: renew }), false, 'not with a single-phase SolarEdge');
+  assert.equal(QM.coverOk(ts, { ...tsun, panels: renew }), true); assert.equal(QM.coverOk(ts, { ...tsun, panels: neo }), false);
+  assert.equal(QM.coverOk(ts, { ...deye2, panels: renew }), false, 'the silver TSUN cover is not for Deye');
+  assert.equal(QM.coverOk(ds, { ...deye2, panels: renew }), true); assert.equal(QM.coverOk(ds, { ...deye5, panels: silver }), true);
+  assert.equal(QM.coverOk(ds, { ...deye2, panels: neo }), false); assert.equal(QM.coverOk(ds, { ...deyeStr, panels: renew }), false);
+  assert.equal(QM.coverOk(ts, { ...tsun }), false, 'no panels on the quotation: no panel cover');
+  assert.deepEqual([s3.kind, ts.kind, ds.kind], ['SolarEdge three-phase', 'TSUN microinverter', 'Deye microinverter']);
 });
 
 test('emi', () => {

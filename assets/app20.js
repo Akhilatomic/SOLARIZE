@@ -43,8 +43,13 @@ var QM = (function () {
     { k: 'solaredge', name: 'SolarEdge', sub: 'SolarEdge vs string inverter', pic: 'assets/quote/page-front-solaredge.jpg', thumb: 'assets/quote/thumb-front-solaredge.jpg', kind: 'SolarEdge', need: 'solaredge1' },
     { k: 'solaredge3', name: 'SolarEdge 3-phase', sub: '5, 8 and 10 kW three-phase', pic: 'assets/quote/page-front-solaredge-3ph.jpg', thumb: 'assets/quote/thumb-front-solaredge-3ph.jpg', kind: 'SolarEdge three-phase', need: 'solaredge3' },
     { k: 'premium', name: 'Super premium', sub: 'All-black panels + SolarEdge 3-phase', pic: 'assets/quote/page-front-premium-light.jpg', thumb: 'assets/quote/thumb-front-premium-light.jpg', kind: 'SolarEdge three-phase', need: 'premium' },
-    { k: 'micro', name: 'All-black micro', sub: 'NeoBlack panel + TSUN microinverter', pic: 'assets/quote/page-front-micro-tsun.jpg', thumb: 'assets/quote/thumb-front-micro-tsun.jpg', kind: 'TSUN microinverter', need: 'micro' },
+    { k: 'micro', name: 'NeoBlack + TSUN micro', sub: 'NeoBlack panel + TSUN microinverter', pic: 'assets/quote/page-front-micro-tsun.jpg', thumb: 'assets/quote/thumb-front-micro-tsun.jpg', kind: 'TSUN microinverter', need: 'micro' },
     { k: 'microdeye', name: 'NeoBlack + Deye micro', sub: 'NeoBlack panel + Deye microinverter', pic: 'assets/quote/page-front-deye-micro.jpg', thumb: 'assets/quote/thumb-front-deye-micro.jpg', kind: 'Deye microinverter', need: 'microdeye' },
+    /* the same three with ordinary silver-frame bifacial panels, so the cover matches the panel's look (owner, 2026-11-28: "similarly create
+       cover page for normal silver frame panels. for all the coverpage so the user can choose relevent coverpage based on panel design") */
+    { k: 'se3silver', name: 'Silver + SolarEdge 3-phase', sub: 'Silver-frame panel + SolarEdge 3-phase', pic: 'assets/quote/page-front-se3-silver.jpg', thumb: 'assets/quote/thumb-front-se3-silver.jpg', kind: 'SolarEdge three-phase', need: 'se3silver' },
+    { k: 'tsunsilver', name: 'Silver + TSUN micro', sub: 'Silver-frame panel + TSUN microinverter', pic: 'assets/quote/page-front-tsun-silver.jpg', thumb: 'assets/quote/thumb-front-tsun-silver.jpg', kind: 'TSUN microinverter', need: 'tsunsilver' },
+    { k: 'deyesilver', name: 'Silver + Deye micro', sub: 'Silver-frame panel + Deye microinverter', pic: 'assets/quote/page-front-deye-silver.jpg', thumb: 'assets/quote/thumb-front-deye-silver.jpg', kind: 'Deye microinverter', need: 'deyesilver' },
   ];
   /* the SolarEdge cover needs a SolarEdge inverter on the quotation (owner, 2026-11-25: "SolarEdge starts with 3 kW": the SE3000H is the
      smallest, so a 2 kW quotation can never be a SolarEdge one). A cover whose need is not met is not offered and does not print. */
@@ -61,6 +66,9 @@ var QM = (function () {
   /* the NeoBlack + Deye micro cover: the same with Deye G4 microinverters (owner, 2026-11-28: "similarly create cover page for deye micro
      inverter (svg) and neo black panel"). The TSUN-or-Deye choice line does not count here either. */
   Q.isDeyeMicro = function (lines) { return ((lines && lines.inverter) || []).some(function (l) { var t = [l.name, l.title, l.details].join(' '); return /\bdeye\b/i.test(t) && /micro/i.test(t) && !/tsun/i.test(t); }); };
+  /* silver-frame panels: the quotation has panels and none of them is all-black (every silver panel in the catalogue is bifacial, DCR and
+     ALMM approved, with a 12-year product and 30-year power warranty, which is all the silver covers say about them) */
+  Q.isSilver = function (lines) { var p = (lines && lines.panels) || []; return p.length > 0 && !Q.isAllBlack(lines); };
   /* the single-phase SolarEdge cover shows the single-phase Home Wave inverter; the 3-phase one the SE5K / SE8K / SE10K (owner, 2026-11-25) */
   Q.NEED = {
     solaredge: { ok: function (L) { return Q.isSolarEdge(L); }, text: 'Needs a SolarEdge inverter (3 kW and up)' },
@@ -69,6 +77,9 @@ var QM = (function () {
     premium: { ok: function (L) { return Q.isSolarEdge3(L) && Q.isAllBlack(L); }, text: 'Needs Premier NeoBlack panels and a three-phase SolarEdge inverter' },
     micro: { ok: function (L) { return Q.isTsun(L) && Q.isAllBlack(L); }, text: 'Needs Premier NeoBlack panels and a TSUN microinverter' },
     microdeye: { ok: function (L) { return Q.isDeyeMicro(L) && Q.isAllBlack(L); }, text: 'Needs Premier NeoBlack panels and a Deye microinverter' },
+    se3silver: { ok: function (L) { return Q.isSolarEdge3(L) && Q.isSilver(L); }, text: 'Needs silver-frame panels and a three-phase SolarEdge inverter' },
+    tsunsilver: { ok: function (L) { return Q.isTsun(L) && Q.isSilver(L); }, text: 'Needs silver-frame panels and a TSUN microinverter' },
+    deyesilver: { ok: function (L) { return Q.isDeyeMicro(L) && Q.isSilver(L); }, text: 'Needs silver-frame panels and a Deye microinverter' },
   };
   Q.coverOk = function (cov, lines) { return !!cov && (!cov.need || (!!Q.NEED[cov.need] && Q.NEED[cov.need].ok(lines))); };
   Q.coverOf = function (doc) { var k = doc && doc.cover === true ? 'ongrid' : doc && doc.cover; return Q.COVERS.filter(function (c) { return c.k === k; })[0] || null; };
