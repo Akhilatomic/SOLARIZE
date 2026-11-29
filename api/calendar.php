@@ -36,7 +36,8 @@ function handle_calendar($a) {
         FROM services s JOIN tickets t ON t.id=s.ticket_id LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN users u ON u.id=s.assigned_to
         WHERE s.ticket_id IS NOT NULL AND s.status IN ('Scheduled','In progress') AND s.date<>'' AND s.date BETWEEN ? AND ? AND " . cust_scope('c') . ($uf ? ' AND s.assigned_to=' . $uf : '') . ' ORDER BY s.date, s.id', [$from, $to]) : [];
       foreach ($jobs as &$j) { $j['id'] = (int)$j['id']; $j['ticket_id'] = (int)$j['ticket_id']; $j['title'] = 'Service: ' . ($j['customer'] ?: $j['ticket_no']) . ' — ' . $j['type']; $j['link'] = '#/service/' . $j['ticket_id'] . '/job/' . $j['id']; } unset($j);
-      out(['events' => $events, 'appts' => $appts, 'projects' => $projects, 'svc_jobs' => $jobs, 'users' => rows('SELECT id,name,role FROM users WHERE active=1 ORDER BY name'), 'types' => EV_TYPES]);
+      $tasks = can('tasks') ? tsk_calendar($from, $to, $uf) : []; /* staff tasks with a due date, read-only (changed in the task window) */
+      out(['events' => $events, 'appts' => $appts, 'projects' => $projects, 'svc_jobs' => $jobs, 'tasks' => $tasks, 'users' => rows('SELECT id,name,role FROM users WHERE active=1 ORDER BY name'), 'types' => EV_TYPES]);
     case 'save':
       $title = trim((string)($in['title'] ?? '')); if ($title === '') fail('Title required');
       $type = in_array($in['type'] ?? '', EV_TYPES) ? $in['type'] : 'Other';

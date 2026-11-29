@@ -1,7 +1,7 @@
 // Calendar: month / week / day / agenda views, events CRUD, drag & drop reschedule, lead appointments, project dates,
 // filters, reminders, Google Calendar link and .ics export.
 const CAL = { view: 'month', date: null, hide: new Set(), user: '', sel: null, data: null };
-const CT = { 'Site visit': 'site', 'Installation': 'inst', 'Follow-up': 'fu', 'Meeting': 'meet', 'KSEB inspection': 'kseb', 'Payment': 'pay', 'Other': 'oth', 'Lead appointment': 'appt', 'Project': 'proj', 'Service': 'svcj' };
+const CT = { 'Site visit': 'site', 'Installation': 'inst', 'Follow-up': 'fu', 'Meeting': 'meet', 'KSEB inspection': 'kseb', 'Payment': 'pay', 'Other': 'oth', 'Lead appointment': 'appt', 'Project': 'proj', 'Service': 'svcj', 'Task': 'tskc' };
 const pad2 = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 const pdate = s => { const [y, m, d] = s.slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
@@ -32,10 +32,12 @@ function calItems() {
   }
   /* Service desk visits (api/calendar.php svc_jobs): read-only like the project dates; a click opens the job card */
   for (const j of D.svc_jobs || []) out.push({ kind: 'svc', id: j.id, title: j.title, type: 'Service', date: j.date, endDate: j.date, time: '', status: j.status, raw: j, can: false, sub: [j.ticket_no, j.tech, j.district, j.status].filter(Boolean).join(' · ') });
+  /* Staff tasks with a due date (api/calendar.php tasks): read-only, never dragged; a click opens the task window (app64.js) */
+  for (const t of D.tasks || []) out.push({ kind: 'task', id: t.id, title: t.title, type: 'Task', date: t.due_date, endDate: t.due_date, time: t.due_time || '', status: t.status, raw: t, can: false, sub: [t.assigned_name, t.priority !== 'Normal' ? t.priority : '', t.status].filter(Boolean).join(' · ') });
   return out.filter(i => !CAL.hide.has(i.type)).sort((a, b) => (a.date + (a.time || '00:00')).localeCompare(b.date + (b.time || '00:00')));
 }
 const onDay = (it, ds) => it.date <= ds && it.endDate >= ds;
-const chip = (it, ds) => `<div class="ce t-${CT[it.type] || 'oth'} ${it.status === 'Done' ? 'done' : ''} ${it.status === 'Cancelled' ? 'cxl' : ''}" draggable="${it.can && it.kind !== 'proj' && it.kind !== 'svc' && it.date === it.endDate ? 'true' : 'false'}" data-k="${it.kind}" data-id="${it.id}" data-d="${ds || it.date}" title="${esc(it.title + (it.time ? ' · ' + hm(it.time) : '') + (it.sub ? '\n' + it.sub : ''))}">${it.time ? `<b>${hm(it.time)}</b> ` : ''}${esc(it.title)}</div>`;
+const chip = (it, ds) => `<div class="ce t-${CT[it.type] || 'oth'} ${it.status === 'Done' ? 'done' : ''} ${it.status === 'Cancelled' ? 'cxl' : ''}" draggable="${it.can && it.kind !== 'proj' && it.kind !== 'svc' && it.kind !== 'task' && it.date === it.endDate ? 'true' : 'false'}" data-k="${it.kind}" data-id="${it.id}" data-d="${ds || it.date}" title="${esc(it.title + (it.time ? ' · ' + hm(it.time) : '') + (it.sub ? '\n' + it.sub : ''))}">${it.time ? `<b>${hm(it.time)}</b> ` : ''}${esc(it.title)}</div>`;
 
 async function pgCalendar() {
   if (!CAL.date) { CAL.date = pdate(today()); CAL.sel = today(); }
@@ -45,7 +47,7 @@ async function pgCalendar() {
   const label = CAL.view === 'month' ? d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
     : CAL.view === 'week' ? `${f.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
     : CAL.view === 'day' ? d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'Next 60 days from ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  const types = [...CAL.data.types, 'Lead appointment', 'Project', ...((CAL.data.svc_jobs || []).length || canR('service') ? ['Service'] : [])];
+  const types = [...CAL.data.types, 'Lead appointment', 'Project', ...((CAL.data.svc_jobs || []).length || canR('service') ? ['Service'] : []), ...((CAL.data.tasks || []).length || canR('tasks') ? ['Task'] : [])];
   $('#main').innerHTML = `<div class="bar calbar pghd">
     <button class="btn sec sm" id="ctoday">Today</button><button class="btn sec sm" id="cprev" title="Previous">‹</button><button class="btn sec sm" id="cnext" title="Next">›</button><b class="clabel">${label}</b>
     <span class="sp"></span><div class="tabs u-m0">${[['month', 'Month'], ['week', 'Week'], ['day', 'Day'], ['agenda', 'Agenda']].map(([k, l]) => `<button data-v="${k}" class="${CAL.view === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -140,6 +142,7 @@ function bindItems(root) {
     if (k === 'appt') leadModal(id);
     if (k === 'proj') { TAB.proj = 'overview'; location.hash = '#/projects/' + id; }
     if (k === 'svc') { const j = (CAL.data.svc_jobs || []).find(x => x.id === id); if (j) location.hash = j.link; }
+    if (k === 'task') { if (typeof tskOpen === 'function') tskOpen(id, null, () => { if (location.hash.startsWith('#/calendar')) route(); }); else location.hash = '#/tasks/' + id; }
   });
   $$('.ce[draggable=true]', root).forEach(el => el.ondragstart = e => { e.dataTransfer.setData('text/plain', JSON.stringify({ k: el.dataset.k, id: +el.dataset.id, from: el.dataset.d })); e.dataTransfer.effectAllowed = 'move'; });
 }

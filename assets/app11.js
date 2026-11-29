@@ -151,6 +151,7 @@ async function pgCustomer(id) {
    <div class="pfgrid" ${PFT === 'overview' ? '' : 'hidden'}>
     <div class="pfleft">${prog || `<div class="card pfprog">${ovwHead('project', 'Progress', canW('projects') ? '<button class="btn sm" id="np">+ New project</button>' : '')}<p class="ovw-empty"><i class="i i-project"></i><span>No project yet.</span></p></div>`}
      <div class="card pfc pftodo">${ovwHead('clipboard', 'To complete', missAll ? `<span class="ovw-badge need">${missAll} missing</span>` : '<span class="ovw-badge ok"><i class="i i-check"></i> Nothing missing</span>')}<div id="ppsum" class="ovw-todo">${sumHtml(cnt0)}</div></div>
+     ${canR('tasks') ? '<div class="card pfc pftskc" id="pftsk"></div>' : ''}
      ${pfQuoteCard(c).replace('class="card', 'class="card pfqc')}${locCard.replace('class="card pfc"', 'class="card pfc pfloc"')}
      ${c.notes ? `<div class="card pfc pfnotes">${ovwHead('note', 'Notes')}<div class="ovw-note">${esc(c.notes)}</div></div>` : ''}</div>
     <div class="pfright"><div class="card pftl">${ovwHead('clock', 'Timeline', `<span class="ovw-meta">${tl.events.length} ${tl.events.length === 1 ? 'event' : 'events'}</span>`)}
@@ -169,6 +170,7 @@ async function pgCustomer(id) {
   if ($('#pfloc')) $('#pfloc').onclick = () => locModal(c, id);
   // actions
   $('#dsc').onclick = () => discOpen(id);
+  if ($('#pftsk') && typeof tskLinkBox === 'function') tskLinkBox($('#pftsk'), { customer_id: id }, c.name); /* its open tasks, the projects' too (app64.js) */
   if ($('#wa')) $('#wa').onclick = () => waOpen({ name: c.name, phone: c.phone, customer_id: id });
 
   /* Expense: the latest project's Project cost sheet (c.projects is newest first) */

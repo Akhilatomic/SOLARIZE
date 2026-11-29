@@ -61,6 +61,7 @@ function handle_dashboard() {
     'fees_due' => can('fees') ? rows("SELECT f.id, f.customer_id, f.lead_id, f.kind, f.amount, f.demanded, f.demanded_on, COALESCE(c.name, ld.name) customer, COALESCE(c.phone, ld.phone) phone FROM fees f LEFT JOIN customers c ON c.id=f.customer_id LEFT JOIN leads ld ON f.customer_id IS NULL AND ld.id=f.lead_id WHERE (c.id IS NOT NULL OR ld.id IS NOT NULL) AND f.kind IN ('feasibility','registration') AND f.paid=0$C ORDER BY f.demanded DESC, f.id DESC LIMIT 1000") : [],
   ];
   if (can('service') && !$ba) $extra += svc_dash_counts(); /* Service desk tiles (a BA never has the desk) */
+  if (can('tasks')) $extra += tsk_dash_counts(); /* my tasks due today / overdue (api/tasks.php) */
   if (!can('finance')) { $pipeline = $billed = $paid = $spendM = 0; $overdue = []; }
   out($extra + ['finance' => can('finance') ? 1 : 0, 'leads_month' => $leadsM, 'won_month' => $wonM, 'conversion' => $leadsM ? round($wonM / $leadsM * 100) : 0, 'spend_month' => $spendM,
     'cpl' => $adLeadsM ? round($spendM / $adLeadsM) : 0, 'pipeline' => $pipeline, 'billed' => $billed, 'paid' => $paid, 'outstanding' => max(0, $billed - $paid),

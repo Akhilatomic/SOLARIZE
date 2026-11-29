@@ -47,6 +47,7 @@ function trash_spec_customer($cid, $withLinked = true) {
   foreach (rows('SELECT id FROM projects WHERE customer_id=?', [$cid]) as $p) $s = array_merge($s, trash_spec_project($p['id']));
   $s[] = ['files', 'customer_id=? AND (project_id IS NULL OR project_id=0)', [$cid]];
   $s = array_merge($s, trash_spec_service($cid)); /* the Service desk rows go with the customer (also on revert to lead: they cannot follow a lead) */
+  $s[] = ['tasks', 'customer_id=?', [$cid]]; /* staff tasks linked to the customer or its projects (api/tasks.php), removed by tsk_purge_for */
   if ($withLinked) { $s[] = ['quotes', 'customer_id=?', [$cid]]; $s[] = ['quote_sign', 'quote_id IN (SELECT id FROM quotes WHERE customer_id=?)', [$cid]]; $s[] = ['quote_log', 'quote_id IN (SELECT id FROM quotes WHERE customer_id=?)', [$cid]]; $s[] = ['messages', 'customer_id=?', [$cid]]; $s[] = ['notes', "entity='customers' AND entity_id=?", [$cid]];
     $s[] = ['discussions', 'customer_id=?', [$cid]]; $s[] = ['disc_msgs', 'discussion_id IN (SELECT id FROM discussions WHERE customer_id=?)', [$cid]]; }
   return $s;
@@ -69,7 +70,8 @@ function trash_purge_service($cid) { $cid = (int)$cid;
   q('DELETE FROM svc_payments WHERE bill_id IN (SELECT id FROM svc_bills WHERE customer_id=?)', [$cid]);
   foreach (['tickets', 'amc_contracts', 'warranty_claims', 'svc_bills', 'gen_readings', 'wa_queue'] as $t) q("DELETE FROM $t WHERE customer_id=?", [$cid]); }
 function trash_spec_lead($lid) {
-  return [['leads', 'id=?', [$lid]], ['notes', "entity='leads' AND entity_id=?", [$lid]], ['discussions', 'lead_id=?', [$lid]], ['disc_msgs', 'discussion_id IN (SELECT id FROM discussions WHERE lead_id=?)', [$lid]]];
+  return [['leads', 'id=?', [$lid]], ['notes', "entity='leads' AND entity_id=?", [$lid]], ['discussions', 'lead_id=?', [$lid]], ['disc_msgs', 'discussion_id IN (SELECT id FROM discussions WHERE lead_id=?)', [$lid]],
+    ['tasks', 'lead_id=? AND customer_id IS NULL', [$lid]]]; /* staff tasks linked to the lead (api/tasks.php); once it is a customer they stay with the customer */
 }
 
 // called by the generic CRUD delete before it removes anything
@@ -157,6 +159,7 @@ function housekeeping($force = false) {
   if (!row("SELECT 1 FROM settings WHERE k='proj_dupes_v1'")) { try { proj_dupes(); } catch (Throwable $e) { error_log('duplicate projects: ' . $e->getMessage()); } q("INSERT OR REPLACE INTO settings(k,v) VALUES('proj_dupes_v1','1')"); }
   try { callback_alerts(); } catch (Throwable $e) { } /* also when nobody has the CRM open */
   try { svc_alerts(true); } catch (Throwable $e) { error_log('service alerts: ' . $e->getMessage()); } /* Service desk: overdue tickets, AMC visits due / ending, expiry (api/service_amc.php) */
+  try { tasks_alerts(); } catch (Throwable $e) { error_log('task alerts: ' . $e->getMessage()); } /* staff tasks due now (api/tasks.php) */
   try { svc_wa_run(); } catch (Throwable $e) { error_log('service WhatsApp: ' . $e->getMessage()); } /* automatic WhatsApp messages: retries of failed ones (api/service_wa.php) */
   try { disc_reminders(true); } catch (Throwable $e) { }
   try { claim_release(); } catch (Throwable $e) { } /* claimed leads not converted in time → unlocked */

@@ -600,7 +600,7 @@ $ba = actor('ba'); chk(call($ba, 'auth', 'login', ['username' => 'assoc', 'passw
 $bme = call($ba, 'auth', 'status')['user'] ?? [];
 chk(($bme['role'] ?? '') === 'ba' && ($bme['role_name'] ?? '') === 'Business Associate (BA)', 'BA: role and name');
 $br = $bme['read'] ?? []; sort($br);
-chk($br === ['customers', 'dashboard', 'leads', 'projects'], 'BA: sees only Dashboard, Leads, Customers, Projects (' . implode(',', $br) . ')');
+chk($br === ['customers', 'dashboard', 'leads', 'projects', 'tasks'], 'BA: sees only Dashboard, Leads, Customers, Projects and their own Tasks (' . implode(',', $br) . ')');
 $bset = call($ba, 'settings', 'get');
 chk(($bset['_code'] ?? 0) === 200 && isset($bset['company']) && !array_key_exists('catalog', $bset) && !array_key_exists('roles_now', $bset), 'BA: the app settings load read-only, without the price catalogue');
 chk((call($ba, 'settings', 'save', ['key' => 'lead_target', 'value' => 5])['_code'] ?? 0) === 403, 'BA: cannot change settings');

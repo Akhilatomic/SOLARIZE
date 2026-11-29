@@ -18,6 +18,7 @@ require __DIR__ . '/api/reset.php';
 require __DIR__ . '/api/wa.php';
 require __DIR__ . '/api/hr.php';
 require __DIR__ . '/api/survey.php';
+require __DIR__ . '/api/tasks.php';
 require __DIR__ . '/api/service.php';
 require __DIR__ . '/api/service_amc.php';
 require __DIR__ . '/api/service_more.php';
@@ -81,6 +82,7 @@ try {
     case 'wa': handle_wa($a);
     case 'hr': handle_hr($a);
     case 'survey': handle_survey($a);
+    case 'tasks': handle_tasks($a);
     case 'service': handle_service($a);
     case 'disc': handle_disc($a);
     case 'trash': handle_trash($a);

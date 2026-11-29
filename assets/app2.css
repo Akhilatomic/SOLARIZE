@@ -30,7 +30,7 @@ main h2{font-weight:700}
 .ft .i{background:var(--white)!important;width:15px!important;height:15px!important;opacity:1}
 .ft.ftl{width:44px;height:44px;border-radius:11px}.ft.ftl .i{width:24px!important;height:24px!important}
 .t-dashboard{--tc:var(--blue)}.t-calendar{--tc:var(--red)}.t-leads{--tc:var(--orange)}.t-customers{--tc:var(--green)}.t-projects{--tc:var(--purple)}
-.t-folder{--tc:#32ade6}.t-quotes{--tc:#ff2d55}.t-service{--tc:var(--teal)}.t-subsidy{--tc:var(--orange)}.t-kseb{--tc:var(--teal)}.t-whatsapp{--tc:#25d366}.t-ads{--tc:var(--purple)}
+.t-tasks{--tc:var(--purple)}.t-folder{--tc:#32ade6}.t-quotes{--tc:#ff2d55}.t-service{--tc:var(--teal)}.t-subsidy{--tc:var(--orange)}.t-kseb{--tc:var(--teal)}.t-whatsapp{--tc:#25d366}.t-ads{--tc:var(--purple)}
 .t-attendance{--tc:var(--teal)}.t-leaves{--tc:#ac8e68}.t-settings{--tc:var(--faint)}.t-recycle{--tc:var(--muted)}.t-admin{--tc:var(--text-2)}
 
 /* ---------- sidebar: frosted glass over the wallpaper ---------- */
@@ -1859,3 +1859,37 @@ button.sdk-blr{cursor:pointer}button.sdk-blr:hover{background:var(--blue-tint);b
 .dcchk.dcwc{margin-top:8px;align-items:center}
 .dcchk.dcwc>span{font-size:12px;font-weight:600;margin-right:2px}
 .dcchk.dcwc .dcc:not(.ok) .i{background:currentColor}
+/* ---------- Staff tasks (assets/app64.js, api/tasks.php): the #/tasks page, the task window, the Tasks box on a lead / customer / project ---------- */
+.t-tskc{--c:var(--purple-text)} /* calendar: tasks with a due date (read-only) */
+.tsk-tabs{margin-bottom:12px;flex-wrap:wrap}.tsk-n{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--fill-2);color:var(--text-2);font-size:11px;line-height:18px;text-align:center}
+.tsk-qa{display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap}.tsk-qa #tskqt{flex:1 1 260px;min-width:0}.tsk-qa input[type=date]{flex:0 0 auto;width:auto}.tsk-qa select{flex:0 1 200px;min-width:0;width:auto}
+.tsk-f{display:flex;gap:8px;align-items:center;margin:0 0 12px;flex-wrap:wrap}.tsk-f input[type=search]{flex:1 1 220px;min-width:0}.tsk-f select{flex:0 1 220px;min-width:0;width:auto}
+.tsk-g{margin:0 0 14px}.tsk-g>h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:13px;font-weight:600;color:var(--text-2)}.tsk-g-overdue>h3{color:var(--red-text)}
+.tsk-l{padding:0;overflow:hidden}.tsk-empty{padding:18px 4px}
+.tsk-r{display:grid;grid-template-columns:28px minmax(0,1fr) 16px;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;min-width:0}
+.tsk-r:last-child{border-bottom:0}.tsk-r:hover,.tsk-r:focus-visible{background:var(--fill-2);outline:0}
+.tsk-r.tsk-od{box-shadow:inset 3px 0 0 var(--red)}
+.tsk-ck{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line-strong);background:var(--white);display:inline-grid;place-items:center;padding:0;cursor:pointer;color:transparent;flex:none}
+.tsk-ck .i{width:13px;height:13px}.tsk-ck:hover,.tsk-ck:focus-visible{border-color:var(--green);color:var(--green)}.tsk-ck:disabled{opacity:.5;cursor:default}
+.tsk-ck-on{border-color:var(--green);background:var(--green);color:var(--white);cursor:default}
+.tsk-rb{min-width:0}.tsk-rt{font-weight:500;overflow-wrap:anywhere}.tsk-x .tsk-rt{text-decoration:line-through;color:var(--muted)}
+.tsk-rm{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:3px;font-size:12px;color:var(--muted)}.tsk-rm>span{display:inline-flex;align-items:center;gap:4px;min-width:0;overflow-wrap:anywhere}.tsk-rm .i{width:13px;height:13px}
+.tsk-go{color:var(--faint)}
+/* the task window */
+.tsk-m>div{max-width:620px}.tsk-w label{display:block;margin-top:10px}.tsk-wh{margin:0 0 2px}
+.tsk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.tsk-lnk{position:relative}.tsk-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 4px 3px 10px;border-radius:14px;background:var(--fill-2);font-size:13px}.tsk-chip>span{overflow-wrap:anywhere}
+.tsk-lr{margin-top:4px;border:1px solid var(--line);border-radius:8px;max-height:220px;overflow:auto;background:var(--white)}.tsk-lr>p{margin:8px 10px}
+.tsk-lh{display:flex;gap:8px;align-items:center;width:100%;padding:7px 10px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;cursor:pointer;color:var(--text)}
+.tsk-lh:last-child{border-bottom:0}.tsk-lh:hover,.tsk-lh:focus-visible{background:var(--fill-2)}.tsk-lh>span{display:flex;flex-direction:column;min-width:0}.tsk-lh small{font-size:12px}
+.tsk-cl{display:flex;flex-direction:column;gap:2px}.tsk-cli{display:flex;align-items:center;gap:6px;min-width:0}.tsk-cli>label{display:flex;align-items:center;gap:8px;margin:0;flex:1;min-width:0;font-weight:400;cursor:pointer}
+.tsk-cli>label>input{width:auto;margin:0}.tsk-cli>label>span{overflow-wrap:anywhere}.tsk-cli.on>label>span{text-decoration:line-through;color:var(--muted)}
+.tsk-cla{display:flex;gap:8px;margin-top:6px}.tsk-cla input{flex:1;min-width:0}
+.tsk-meta{font-size:12px;margin:12px 0 0}.tsk-wf{margin-top:14px;flex-wrap:wrap;gap:8px}
+/* the Tasks box on a lead / customer / project */
+.tsk-bh{display:flex;align-items:center;gap:8px;margin:0 0 6px}.tsk-bh h3{margin:0;display:flex;align-items:center;gap:6px}
+.tsk-bl{display:flex;flex-direction:column}.tsk-bi{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);cursor:pointer}
+.tsk-bi:hover,.tsk-bi:focus-visible{background:var(--fill-2);outline:0}.tsk-bi>small{grid-column:2;font-size:12px}.tsk-bi:not(:has(.tsk-ck))>*{grid-column:1/-1}
+.tsk-bt{overflow-wrap:anywhere}.tsk-bn{margin:4px 0 0;font-size:13px}.tsk-more{display:inline-block;margin-top:6px;font-size:12px}
+@media(max-width:560px){.tsk-grid{grid-template-columns:minmax(0,1fr)}.tsk-qa>*{flex:1 1 100%}.tsk-qa select,.tsk-qa input[type=date]{width:100%}.tsk-f select{flex:1 1 100%;width:100%}.tsk-r{padding:10px}}
+@media(max-width:880px){.pfgrid>.pfleft>.pftskc{order:2}} /* customer Overview on a phone: the Tasks box after "To complete" */

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 85; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 86; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -18,7 +18,8 @@ $E = [
 
 // role => [read modules, write modules]; '*' = everything
 // Permission modules. 'finance' = every money figure (project values, payments, balances, ad spend, dashboard money cards).
-const MODULES = ['dashboard','calendar','attendance','leaves','leads','customers','projects','checklist','loans','files','folder','whatsapp','quotes','payments','ads','finance','settings','recycle','fees','email','incentive','accounts','survey','service'];
+const MODULES = ['dashboard','calendar','attendance','leaves','leads','customers','projects','checklist','loans','files','folder','whatsapp','quotes','payments','ads','finance','settings','recycle','fees','email','incentive','accounts','survey','service','tasks'];
+// 'tasks': Staff tasks — a to-do list (api/tasks.php). View = see the tasks given to you or by you (managers: everyone's); Edit = add, edit, mark done. A BA's tasks are personal (only for themself, only their own leads / customers).
 // 'service': Service desk - complaints / tickets, technician jobs, AMC, warranty claims, spares, generation (api/service*.php). View = see every ticket; Edit = log, assign, update. Money parts also need 'finance'.
 // 'survey': Site survey — the first stage of a project (api/survey.php). View = see the surveys given to you; Edit = add to survey, fill it in, upload photos
 // 'incentive': View = Finance › Incentive received (my customers the admin shared); Edit = manage every staff member's incentive (api/comm.php)
@@ -26,12 +27,12 @@ const ROLE_NAMES = ['admin' => 'Admin', 'assistant_manager' => 'Assistant manage
 // role => [read modules, write modules]; '*' = everything. Admin can change these in Settings → User access.
 const ROLE_DEFAULTS = [
   'admin' => ['*', '*'],
-  'assistant_manager' => [['attendance','leaves','dashboard','calendar','leads','customers','projects','checklist','loans','files','folder','whatsapp','settings','recycle','fees','email','incentive','survey','service'], ['attendance','leaves','calendar','leads','customers','projects','checklist','loans','files','folder','whatsapp','recycle','fees','email','survey','service']],
-  'sales' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','whatsapp','ads','settings','email','incentive','survey','service'], ['leads','customers','quotes','loans','whatsapp','files','folder','calendar','projects','email','survey','service']],
-  'engineer' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','settings','fees','email','incentive','survey','service'], ['projects','checklist','files','customers','folder','calendar','email','survey','service']],
-  'accounts' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','ads','whatsapp','settings','finance','fees','email','incentive','accounts','survey','service'], ['quotes','payments','loans','ads','calendar','fees','email','accounts']],
+  'assistant_manager' => [['attendance','leaves','dashboard','calendar','leads','customers','projects','checklist','loans','files','folder','whatsapp','settings','recycle','fees','email','incentive','survey','service','tasks'], ['attendance','leaves','calendar','leads','customers','projects','checklist','loans','files','folder','whatsapp','recycle','fees','email','survey','service','tasks']],
+  'sales' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','whatsapp','ads','settings','email','incentive','survey','service','tasks'], ['leads','customers','quotes','loans','whatsapp','files','folder','calendar','projects','email','survey','service','tasks']],
+  'engineer' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','settings','fees','email','incentive','survey','service','tasks'], ['projects','checklist','files','customers','folder','calendar','email','survey','service','tasks']],
+  'accounts' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','ads','whatsapp','settings','finance','fees','email','incentive','accounts','survey','service','tasks'], ['quotes','payments','loans','ads','calendar','fees','email','accounts','tasks']],
   // Business Associate: their own leads and customers, their customers' projects (view only), no money. Rows are limited in claims.php (ba_gate, cust_scope).
-  'ba' => [['dashboard','leads','customers','projects'], ['leads','customers']],
+  'ba' => [['dashboard','leads','customers','projects','tasks'], ['leads','customers','tasks']],
 ];
 // Lead type: who brought the lead. Meta form leads are always Meta; Own = the staff member's own contact (₹3,000/kW incentive);
 // Meta and Office are company leads (milestone incentive, api/comm.php). The admin confirms it when approving the incentive.
@@ -62,7 +63,7 @@ function roles() {
   try { $o = row("SELECT v FROM settings WHERE k='role_perms'"); } catch (Throwable $e) { $o = null; }
   $saved = $o ? (json_decode($o['v'], true) ?: []) : [];
   // areas added after the admin saved custom access start from their defaults
-  $seen = $saved['_modules'] ?? array_values(array_diff(MODULES, ['attendance', 'leaves', 'incentive', 'accounts', 'survey', 'service']));
+  $seen = $saved['_modules'] ?? array_values(array_diff(MODULES, ['attendance', 'leaves', 'incentive', 'accounts', 'survey', 'service', 'tasks']));
   $fresh = array_values(array_diff(MODULES, $seen));
   foreach ($saved as $role => $p) {
     if ($role === '_modules' || $role === 'admin' || !isset(ROLE_DEFAULTS[$role]) || !is_array($p)) continue;
@@ -535,6 +536,15 @@ function migrate($db) {
   svc_amc_upgrade($db); /* AMC contracts and bills (Task 3): extra columns, indexes and the one-time copy of the project AMC dates */
   svc_more_upgrade($db); /* claims, spares, generation, feedback (Task 4): alert flags and indexes */
   svc_wa_upgrade($db); /* automatic WhatsApp (Task 5): queue columns, the bell's link to a queue row */
+  /* v86: Staff tasks (api/tasks.php, docs/superpowers/specs/2026-11-29-tasks-and-referrals-design.md Part 1). due_date 'YYYY-MM-DD' and
+     due_time 'HH:MM' ('' = none) are local (Asia/Kolkata); done_at / created / updated are UTC. checklist = JSON [{t, done}];
+     repeat = '' / daily / weekly / monthly / yearly; parent_id = the first task of a repeating series; remind_sent = the task_due bell went out. */
+  $db->exec("CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT DEFAULT '', notes TEXT DEFAULT '', assigned_to INTEGER, created_by INTEGER, due_date TEXT DEFAULT '', due_time TEXT DEFAULT '',
+    priority TEXT DEFAULT 'Normal', status TEXT DEFAULT 'Open', done_at TEXT, done_by INTEGER, lead_id INTEGER, customer_id INTEGER, project_id INTEGER, repeat TEXT DEFAULT '', repeat_until TEXT DEFAULT '',
+    parent_id INTEGER, checklist TEXT DEFAULT '[]', remind_sent INTEGER DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $addCols('notifs', ['task_id' => 'INTEGER']); /* the task a bell line is about */
+  foreach (['tsk_to ON tasks(assigned_to, status, due_date)', 'tsk_by ON tasks(created_by, status)', 'tsk_cust ON tasks(customer_id)', 'tsk_lead ON tasks(lead_id)', 'tsk_proj ON tasks(project_id)',
+    'tsk_due ON tasks(remind_sent, status, due_date)', 'notif_task ON notifs(task_id)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 
@@ -734,11 +744,11 @@ function strip_fin($r) {
 }
 
 /* An alert for one user (the bell, desktop and phone notifications): the one place that writes it. $ref = what it is about
-   (customer_id, lead_id, discussion_id, quote_id, service_id = a service ticket - any of them); $from = who caused it (a user id), null for the CRM itself. */
+   (customer_id, lead_id, discussion_id, quote_id, service_id = a service ticket, task_id = a staff task - any of them); $from = who caused it (a user id), null for the CRM itself. */
 function notif_add($to, $kind, $text, array $ref = [], $from = null) {
   $to = (int)$to; if (!$to) return;
   $id = fn($k) => (int)($ref[$k] ?? 0) ?: null;
-  q('INSERT INTO notifs(user_id,kind,discussion_id,customer_id,lead_id,quote_id,service_id,from_id,text) VALUES(?,?,?,?,?,?,?,?,?)', [$to, (string)$kind, $id('discussion_id'), $id('customer_id'), $id('lead_id'), $id('quote_id'), $id('service_id'), $from === null ? null : (int)$from, (string)$text]);
+  q('INSERT INTO notifs(user_id,kind,discussion_id,customer_id,lead_id,quote_id,service_id,task_id,from_id,text) VALUES(?,?,?,?,?,?,?,?,?,?)', [$to, (string)$kind, $id('discussion_id'), $id('customer_id'), $id('lead_id'), $id('quote_id'), $id('service_id'), $id('task_id'), $from === null ? null : (int)$from, (string)$text]);
 }
 /* ...from the signed-in person to somebody else (never to themself), cut to 200 characters */
 function notif_from_me($to, $kind, $text, array $ref = []) { if ((int)$to && (int)$to !== uid()) notif_add($to, $kind, mb_substr((string)$text, 0, 200), $ref, uid()); }

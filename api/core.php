@@ -152,10 +152,10 @@ function handle_crud($t, $a) {
         trash_purge_service($id); /* tickets, jobs, AMC, claims, bills, readings: in the bin with the customer (trash_spec_customer) */
         qs_purge_where('customer_id=?', [$id]); q('DELETE FROM quotes WHERE customer_id=?', [$id]); q('DELETE FROM messages WHERE customer_id=?', [$id]); q('UPDATE leads SET customer_id=NULL WHERE customer_id=?', [$id]);
       }
-      if ($t === 'projects') { purge_project($id); q('DELETE FROM project_steps WHERE project_id=?', [$id]); q('DELETE FROM stage_data WHERE project_id=?', [$id]); q('DELETE FROM services WHERE project_id=? AND ticket_id IS NULL', [$id]); }
+      if ($t === 'projects') { purge_project($id); q('DELETE FROM project_steps WHERE project_id=?', [$id]); q('DELETE FROM stage_data WHERE project_id=?', [$id]); q('DELETE FROM services WHERE project_id=? AND ticket_id IS NULL', [$id]); q('UPDATE tasks SET project_id=NULL WHERE project_id=?', [$id]); /* its tasks stay, linked to the customer */ }
       if ($t === 'leads' || $t === 'customers') { $col = $t === 'leads' ? 'lead_id' : 'customer_id';
         foreach (rows("SELECT id FROM discussions WHERE $col=?", [$id]) as $d) { q('DELETE FROM disc_msgs WHERE discussion_id=?', [$d['id']]); q('DELETE FROM disc_reads WHERE discussion_id=?', [$d['id']]); }
-        q("DELETE FROM discussions WHERE $col=?", [$id]); q("DELETE FROM notifs WHERE $col=?", [$id]); }
+        q("DELETE FROM discussions WHERE $col=?", [$id]); q("DELETE FROM notifs WHERE $col=?", [$id]); tsk_purge_for($col, $id); /* linked tasks: in the bin with the record */ }
       if ($t === 'campaigns') { q('DELETE FROM ad_spend WHERE campaign_id=?', [$id]); q('UPDATE leads SET campaign_id=NULL WHERE campaign_id=?', [$id]); }
       if ($t === 'quotes') qs_purge_where('id=?', [$id]);
       q("DELETE FROM $t WHERE id=?", [$id]); q('DELETE FROM notes WHERE entity=? AND entity_id=?', [$t, $id]);
@@ -180,6 +180,7 @@ function handle_crud($t, $a) {
       trash_put('Customer (reverted to lead)', $cu['name'] . ($projs ? ' · ' . count($projs) . ' project(s)' : '') . ($nf ? " · $nf document(s)" : ''), trash_spec_customer($cu['id'], false), [], [['leads', 'customer_id', $cu['id'], $linked]]);
       foreach ($pids as $pid) { purge_project($pid); q('DELETE FROM project_steps WHERE project_id=?', [$pid]); q('DELETE FROM stage_data WHERE project_id=?', [$pid]); q('DELETE FROM services WHERE project_id=? AND ticket_id IS NULL', [$pid]); q('DELETE FROM projects WHERE id=?', [$pid]); }
       trash_purge_service($cu['id']); /* in the bin with the customer (trash_spec_customer) */
+      tsk_purge_for('customer_id', $cu['id']); /* linked staff tasks too */
       foreach (rows('SELECT path FROM files WHERE customer_id=?', [$cu['id']]) as $f) @unlink(dirname(__DIR__) . '/data/uploads/' . basename($f['path']));
       q('DELETE FROM files WHERE customer_id=?', [$cu['id']]);
       $gone = ($projs ? count($projs) . ' project(s) incl. status & ' . (int)$pay['n'] . ' payment(s), ' : '') . ($nf ? "$nf document(s)" : '');
@@ -221,6 +222,7 @@ function lead_convert(array $l, $onb, $owner = 0, $why = '') {
   q('INSERT INTO customers(name,phone,email,address,district,notes,added_by,owner_id) VALUES(?,?,?,?,?,?,?,?)', [$l['name'], $l['phone'], $l['email'], trim(($l['city'] ? $l['city'] . ', ' : '') . ($l['location'] ?: $l['address'])), $l['city'] ?? '', $l['notes'], $_SESSION['name'] ?? '', (int)$l['assigned_to'] ?: ((int)$owner ?: uid())]); // the lead's owner keeps the customer
   $cid = (int)db()->lastInsertId(); q('UPDATE customers SET lead_type=? WHERE id=?', [lead_type_of($l), $cid]); // the incentive follows the lead type
   q("UPDATE leads SET customer_id=?, status='Won', updated=CURRENT_TIMESTAMP WHERE id=?", [$cid, $l['id']]);
+  q('UPDATE tasks SET customer_id=? WHERE lead_id=? AND customer_id IS NULL', [$cid, $l['id']]); /* the lead's tasks show on the new customer too */
   lead_to_customer_plant($l, $cid); cap_reconcile($cid); /* the capacity asked for on the lead is the customer's plant capacity until changed */
   // site condition + proposed plant → customer's Plant details
   onboard_store($cid, $onb);

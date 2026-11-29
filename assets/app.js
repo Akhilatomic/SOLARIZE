@@ -54,7 +54,7 @@ const PHONE_NOTES = {};
 /* Menu tabs (app43.js): true inside a tab's page-frame. The outer window keeps the side menu, the top bar and every alert. */
 let FRAME = false; try { FRAME = window !== window.parent && !!window.frameElement && window.frameElement.classList.contains('mt-f') && !!window.parent.TABS; } catch (e) { }
 const MODS = [ // id, label, icon, perm
-  ['dashboard', 'Dashboard', '<i class="i i-dashboard"></i>', 'dashboard'], ['calendar', 'Calendar', '<i class="i i-calendar"></i>', 'calendar'], ['leads', 'Leads', '<i class="i i-target"></i>', 'leads'], ['survey', 'Site survey', '<i class="i i-pin"></i>', 'survey'], ['customers', 'Customers', '<i class="i i-users"></i>', 'customers'],
+  ['dashboard', 'Dashboard', '<i class="i i-dashboard"></i>', 'dashboard'], ['calendar', 'Calendar', '<i class="i i-calendar"></i>', 'calendar'], ['tasks', 'Tasks', '<i class="i i-todo"></i>', 'tasks'], ['leads', 'Leads', '<i class="i i-target"></i>', 'leads'], ['survey', 'Site survey', '<i class="i i-pin"></i>', 'survey'], ['customers', 'Customers', '<i class="i i-users"></i>', 'customers'],
   ['projects', 'Project pipeline', '<i class="i i-project"></i>', 'projects'], ['folder', 'Folder', '<i class="i i-file"></i>', 'folder'], ['quotes', 'Quotations', '<i class="i i-receipt"></i>', 'quotes'], ['service', 'Service desk', '<i class="i i-tool"></i>', 'service'],
   ['subsidy', 'Subsidy (PM Surya Ghar)', '<i class="i i-coin"></i>', 'checklist'], ['kseb', 'KSEB documentation', '<i class="i i-folder"></i>', 'checklist'], ['bank', 'Bank documentation', '<i class="i i-bank"></i>', 'loans'], ['mnre', 'MNRE Agreement', '<i class="i i-award"></i>', 'loans'],
   ['fees', 'Finance', '<i class="i i-wallet"></i>', 'fees'], ['accounts', 'Accounts', '<i class="i i-ledger"></i>', 'accounts'], ['whatsapp', 'WhatsApp', '<i class="i i-whatsapp"></i>', 'whatsapp'], ['email', 'Email', '<i class="i i-mail"></i>', 'email'], ['ads', 'Meta Ads', '<i class="i i-megaphone"></i>', 'ads'], ['attendance', 'Attendance', '<i class="i i-clock"></i>', 'attendance'], ['leaves', 'Leaves', '<i class="i i-leave"></i>', 'leaves'], ['settings', 'Settings', '<i class="i i-gear"></i>', 'settings'], ['recycle', 'Recycle bin', '<i class="i i-trash"></i>', 'recycle'], ['admin', 'Admin panel', '<i class="i i-shield"></i>', 'admin']];
@@ -200,7 +200,7 @@ const navSet = a => { try { sessionStorage.setItem(NAVK, JSON.stringify(a.slice(
 function navName(h) {
   const [, mod = 'dashboard', id] = h.split('/'), m = typeof MODS !== 'undefined' && MODS.find(x => x[0] === mod);
   const base = m ? m[1] : mod.charAt(0).toUpperCase() + mod.slice(1);
-  return id && /^\d+$/.test(id) ? ({ customers: 'customer', projects: 'project', quotes: 'quotation', survey: 'site survey', service: 'service desk', subsidy: 'Subsidy' }[mod] ? (mod === 'subsidy' ? 'Subsidy' : 'the ' + { customers: 'customer', projects: 'project', quotes: 'quotation', survey: 'site survey', service: 'service desk' }[mod]) : base) : base;
+  return id && /^\d+$/.test(id) ? ({ customers: 'customer', projects: 'project', quotes: 'quotation', survey: 'site survey', service: 'service desk', tasks: 'task', subsidy: 'Subsidy' }[mod] ? (mod === 'subsidy' ? 'Subsidy' : 'the ' + { customers: 'customer', projects: 'project', quotes: 'quotation', survey: 'site survey', service: 'service desk', tasks: 'task' }[mod]) : base) : base;
 }
 function navTrack() {
   const box = document.getElementById('navbk'); if (!box) return;
@@ -229,7 +229,7 @@ async function route() {
   $('#title').innerHTML = t ? `<span class="ft t-${t[0]}">${t[2]}</span><span class="ttl">${esc(t[1])}</span>` : '';
   const main = $('#main'); main.className = 'pg-' + mod; main.innerHTML = typeof moSkeleton === 'function' ? moSkeleton() : '<p class="mut">Loading…</p>';
   navTrack(); /* the Back button above every page */
-  const pages = { dashboard: pgDashboard, leads: pgLeads, customers: id ? pgCustomer : pgCustomers, projects: id ? pgProject : pgPipeline, quotes: id ? pgQuote : pgQuotes, service: id ? pgTicket : pgService, folder: pgFolder, recycle: pgRecycle, email: pgEmail, fees: pgFees, calendar: pgCalendar, attendance: pgAttendance, leaves: pgLeaves, survey: id ? pgSurvey : pgSurveys, subsidy: pgSubsidy, kseb: pgKseb, bank: pgBank, mnre: pgMnre, comm: pgComm, accounts: pgAccounts, whatsapp: pgWa, ads: pgAds, settings: pgSettings, admin: pgAdmin };
+  const pages = { dashboard: pgDashboard, leads: pgLeads, customers: id ? pgCustomer : pgCustomers, projects: id ? pgProject : pgPipeline, quotes: id ? pgQuote : pgQuotes, service: id ? pgTicket : pgService, tasks: pgTasks, folder: pgFolder, recycle: pgRecycle, email: pgEmail, fees: pgFees, calendar: pgCalendar, attendance: pgAttendance, leaves: pgLeaves, survey: id ? pgSurvey : pgSurveys, subsidy: pgSubsidy, kseb: pgKseb, bank: pgBank, mnre: pgMnre, comm: pgComm, accounts: pgAccounts, whatsapp: pgWa, ads: pgAds, settings: pgSettings, admin: pgAdmin };
   const fn = pages[mod] || pgDashboard;
   if (t && t[0] !== 'admin' && !canR(t[3])) { main.innerHTML = '<p>Not allowed.</p>'; return; }
   try { await fn(id && id !== 'new' ? +id : id); if (nav === ROUTE_N && typeof moPage === 'function') moPage(); } catch (e) { if (!e.error) { if (nav === ROUTE_N) main.innerHTML = `<p class="over">Error: ${esc(e.message || e)}</p>`; console.error(e); } }
@@ -477,7 +477,9 @@ async function pgDashboard() {
     ['<i class="i i-clipboard"></i>', feeDue('feasibility').length, 'Feasibility fee pending', 'fee-feasibility'], ['<i class="i i-receipt"></i>', feeDue('registration').length, 'Registration fee pending', 'fee-registration'],
     /* Service desk (api/ops.php svc_dash_counts; only sent to people with Service desk access) */
     ['<i class="i i-tool"></i>', d.svc_open, 'Open service tickets', 'svc'], ['<i class="i i-tool"></i>', d.svc_overdue, 'Service tickets overdue', 'svc-overdue'],
-    ['<i class="i i-tool"></i>', d.amc_due, 'AMC visits due', 'svc-amc'], ['<i class="i i-tool"></i>', d.my_jobs_today, 'My service visits today', 'svc-jobs']]
+    ['<i class="i i-tool"></i>', d.amc_due, 'AMC visits due', 'svc-amc'], ['<i class="i i-tool"></i>', d.my_jobs_today, 'My service visits today', 'svc-jobs'],
+    /* Staff tasks (api/tasks.php tsk_dash_counts): mine, open */
+    ['<i class="i i-todo"></i>', d.tasks_today, 'My tasks today', 'tasks'], ['<i class="i i-todo"></i>', d.tasks_overdue, 'My tasks overdue', 'tasks-overdue']]
     .filter(t => +t[1] > 0);
   $('#main').innerHTML =`<div class="dhead"><div><h2>Hello, ${esc(first)}!</h2><div class="mut">${BA() ? 'Here’s how your leads and customers are doing today.' : 'Here’s how Jasper Solar is doing today.'}</div></div><div class="dhr">${QA.length ? `<div class="dqa">${QA.map(q => `<button class="btn sec sm" data-qa="${q[0]}"><i class="i i-plus"></i> ${q[1]}</button>`).join('')}</div>` : ''}<div class="dteam" id="dteam" role="button" tabindex="0" title="Who is online"></div><div class="mut dtime">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div></div>
   <div class="dg">
@@ -520,6 +522,7 @@ async function pgDashboard() {
   const tileGo = k => {
     if (k === 'today' || k === 'overdue') { LF.appt = k; LF.active = 'active'; location.hash = '#/leads'; return; }
     if (k === 'projects') { location.hash = '#/projects'; return; }
+    if (k === 'tasks' || k === 'tasks-overdue') { if (typeof TSKP !== 'undefined') { TSKP.tab = 'mine'; TSKP.q = ''; } location.hash = '#/tasks'; return; }
     if (k.startsWith('svc')) { /* app62.js reads #/service/<tab> and #/service/overdue */
       if (k === 'svc' && typeof SDK !== 'undefined') Object.assign(SDK.f, { status: 'active', overdue: 0 });
       location.hash = { svc: '#/service/tickets', 'svc-overdue': '#/service/overdue', 'svc-amc': '#/service/amcdue', 'svc-jobs': '#/service/jobs' }[k]; return; }
@@ -871,7 +874,7 @@ async function leadModal(id) {
   const lock = id ? `<div class="lockbar">${ownerCell(l)}${l.assigned_to ? `<span class="mut">${l.assigned_to == ME.id ? 'This lead is locked to you.' : 'Locked — only the owner can work on it.'}${l.claimed_at ? ' Claimed ' + agoStr(l.claimed_at) + '.' : ''}${claimLeft(l) ? ` Unlocks for everyone on ${claimLeft(l).when} unless it becomes a customer.` : ''}</span>${claimChip(l)}` : `<span class="mut">Not claimed yet. Claim it to see the full number and start working on it. ${ME.can_claim ? claimRule() : ''}</span>`}<span class="sp"></span>${l.assigned_to && (isAdm() || l.assigned_to == ME.id) ? '<button class="btn sm sec" id="mul"><i class="i i-lock"></i> Unclaim</button>' : ''}${canReassignLead(l) ? `<button class="btn sm sec" id="mas"><i class="i i-users"></i> ${l.assigned_to ? 'Reassign' : 'Assign'}</button>` : ''}</div>` : '';
   const m = modal(`<div class="lmh"><div class="lmt"><div><small class="mut">${id ? 'Lead' : 'New lead'}${id && l.source ? ' · ' + esc(l.source) : ''}</small><h2>${id ? esc(l.name || 'Lead') : 'Add a new lead'}</h2></div><button class="lvx" id="cx2" title="Close (Esc)"><i class="i i-x"></i></button></div>${lock}${leadTabs(l)}</div>
    <div class="lmb"><div class="ltp ltp-d"><div class="two">${F.map(f => fld(f, l)).join('')}</div><label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea></div>${leadSitePane(l)}${leadPlantPane(l)}
-   ${id ? `<div class="ltp-d"><p class="mut u-fs12">Added by ${esc(l.added_by || '—')} on ${dmy(l.created)}</p>` + noteBox('leads', id, l.notes_log) + `<div class="card u-mt10"><h3>Messages sent</h3>${(l.messages || []).map(x => `<div class="act">${esc(x.text)}<br><small>${esc(x.user)} · ${x.created}</small></div>`).join('') || '<p class="mut">None</p>'}</div></div>` : ''}</div>
+   ${id ? `<div class="ltp-d"><p class="mut u-fs12">Added by ${esc(l.added_by || '—')} on ${dmy(l.created)}</p>` + (canR('tasks') ? '<div class="card u-mt10" id="ltsk"></div>' : '') + noteBox('leads', id, l.notes_log) + `<div class="card u-mt10"><h3>Messages sent</h3>${(l.messages || []).map(x => `<div class="act">${esc(x.text)}<br><small>${esc(x.user)} · ${x.created}</small></div>`).join('') || '<p class="mut">None</p>'}</div></div>` : ''}</div>
    <div class="lmf">${w ? '<button class="btn" id="sv">Save</button>' : ''}<button class="btn sec" id="cx">Close</button>${id && w ? `<button class="btn sec${l.callback_at && l.callback_at <= cbNow() ? ' cbdue' : ''}" id="lcbk">${cbBtnTxt(l)}</button>` : ''}
    ${id && l.can_edit !== 0 ? '<button class="btn sec" id="lds"><i class="i i-chat"></i> Discussion</button>' : ''}${id && l.phone && w ? (BA() ? '' : '<button class="btn ok" id="wa">WhatsApp</button>') + '<a class="btn call" href="tel:' + esc(l.phone) + '"><i class="i i-phone"></i> Call</a>' : ''}
    ${id && w && !l.customer_id ? '<button class="btn sec" id="cv">Convert to customer</button>' : ''}${l.customer_id ? `<a class="btn sec" href="#/customers/${l.customer_id}" id="oc">Open customer</a>` : ''}
@@ -883,6 +886,7 @@ async function leadModal(id) {
   if (id && !w) $$('[data-k]', m).forEach(e => e.disabled = true);
   if (!id || w) phoneSameWatch(m, { mod: 'leads', lead: id || 0 });
   bindLeadTabs(m, l, w);
+  if ($('#ltsk', m) && typeof tskLinkBox === 'function') tskLinkBox($('#ltsk', m), { lead_id: id }, 'Lead · ' + (l.name || '')); /* its open tasks (app64.js) */
   const cl = $('.lockbar .claim', m); if (cl) cl.onclick = async () => { if (await claimLead(id, l.name)) { m.remove(); leadModal(id); if (location.hash.startsWith('#/leads')) route(); } };
   if ($('#mul', m)) $('#mul', m).onclick = async () => { if (await unlockLead(id, l.assigned_to == ME.id)) { m.remove(); route(); } };
   if ($('#mas', m)) $('#mas', m).onclick = async () => { if (await assignLead(l)) { m.remove(); route(); } };
@@ -1171,7 +1175,7 @@ async function pgProject(id) {
     if (t === 'overview') body = `<div class="grid cols2"><div class="card"><h3>Details</h3><p class="mut u-m0">Panels: ${esc(p.panel)}<br>Inverter: ${esc(p.inverter)}<br>Engineer: ${esc(p.engineer) || '—'}<br>Start: ${esc(p.start) || '—'} · Completion: ${esc(p.end) || '—'}<br>${esc(p.notes)}</p>${p.survey ? `<p style="margin:10px 0 0"><a href="#/survey/${+p.survey.id}"><i class="i i-pin"></i> Site survey</a> ${pill(p.survey.status, { 'To visit': 'y', 'In progress': 'b', Done: 'g' }[p.survey.status])} <span class="mut">${p.survey.assigned_name ? '· ' + esc(p.survey.assigned_name) : ''}${p.survey.visit_date && p.survey.status !== 'Done' ? ' · visit ' + dmy(p.survey.visit_date) : ''}</span></p>` : ''}</div>
       ${!FIN() ? '<div class="card"><h3>Payments</h3><p class="mut">Finance details are hidden for your role.</p></div>' : ''}<div class="card ${FIN() ? '' : 'hide'}"><h3>Payments ${canW('payments') ? '<button class="btn sm" id="ap" style="float:right">+ Payment</button>' : ''}</h3><p>Value <b>${inr(p.cost)}</b> · Received <b>${inr(paid)}</b> · Balance <b class="${p.cost - paid > 0 ? 'over' : ''}">${inr(p.cost - paid)}</b></p>
       ${p.payments.map(x => `<div class="act">${inr(x.amount)} ${x.mode ? '· ' + esc(x.mode) : ''} <small>${dmy(x.date)}${x.ref_no ? ' · Ref ' + esc(x.ref_no) : ''}${x.note ? ' · ' + esc(x.note) : ''}${x.src === 'bank' ? ' · From the bank (loan)' : ''}</small> ${canW('payments') ? `<a href="#" data-dp="${x.id}"><i class="i i-x"></i></a>` : ''}</div>`).join('') || '<p class="mut">No payments recorded</p>'}</div></div>
-      <div class="u-mt12">${noteBox('projects', id, p.notes_log)}</div>`;
+      ${canR('tasks') ? '<div class="card u-mt12" id="ptsk"></div>' : ''}<div class="u-mt12">${noteBox('projects', id, p.notes_log)}</div>`;
     if (t === 'subsidy') body = `<div class="card"><h3>PM Surya Ghar subsidy</h3><div class="two">
       <div><label>Application no.</label><input id="sa" value="${esc(p.application_no)}" ${w ? '' : 'disabled'}></div><div><label>Status</label><div class="sdy-pick">${typeof SUBSIDY !== 'undefined' && SUBSIDY.CLS[p.subsidy_status] ? pill(p.subsidy_status, SUBSIDY.cls(p.subsidy_status)) + (canR('checklist') ? `<a href="#/subsidy/${p.customer_id}">Open in Subsidy</a>` : '') : '<span class="mut">Not on the subsidy list</span>' + (canR('checklist') ? '<a href="#/subsidy">Subsidy list</a>' : '')}</div></div>
       <div><label>Subsidy amount (₹) — estimate for ${p.kw} kW: ${inr(subsidyCalc(p.kw))}</label><input id="sm" type="number" value="${p.subsidy_amount || ''}" ${w ? '' : 'disabled'}></div>${w ? '<div style="align-self:end"><button class="btn" id="ssv">Save subsidy details</button></div>' : ''}</div></div>
@@ -1180,6 +1184,7 @@ async function pgProject(id) {
     if (t === 'kseb') body = typeof ksebDocsTab === 'function' ? ksebDocsTab(p, wc) : `<div class="card"><h3>KSEB documentation</h3>${checklistHtml('kseb', p.checklist_kseb, p.files, wc)}</div>`;
     if (t === 'files') body = `<div class="card"><h3>All files ${canW('files') ? '<button class="btn sm" id="up" style="float:right">Upload</button>' : ''}</h3>${p.files.map(f => `<div class="act">${fileLink(f)}${f.item ? '<br><small>' + esc(f.kind) + ': ' + esc(f.item) + '</small>' : ''} ${canW('files') ? `<a href="#" data-df="${f.id}"><i class="i i-x"></i></a>` : ''}</div>`).join('') || '<p class="mut">No files</p>'}</div>`;
     $('#pb').innerHTML = tabsBar('proj', tabs, 'overview') + body; bindTabs('proj', draw); bindPB(); if ($('#amcbox')) amcTab(p, $('#amcbox'));
+    if ($('#ptsk') && typeof tskLinkBox === 'function') tskLinkBox($('#ptsk'), { project_id: id }, (p.title || 'Project') + (p.customer && p.customer.name ? ' · ' + p.customer.name : '')); /* its open tasks (app64.js) */
   };
   const bindPB = () => {
     /* loan projects: who paid (the customer or the loan bank; mode Loan = the bank), as on the Tax bill tab and in Accounts — the tax bill unlocks on the customer's own payments */
