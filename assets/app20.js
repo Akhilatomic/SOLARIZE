@@ -228,7 +228,7 @@ var QM = (function () {
 
     return {
       panelCount: panelCount, panelWp: panelWp, dcKwp: dcKwp, plantKw: plantKw, title: title, project: project,
-      subsidy: subsidy, subsidyAuto: subsidyAuto, net: net, kseb: kseb,
+      subsidy: subsidy, subsidyAuto: subsidyAuto, net: net, kseb: kseb, ksebSep: !!doc.kseb_sep, /* kseb_sep: KSEB charges are paid on top of the price (owner, 2026-11-29), else included in it */
       pay: doc.pay || settings.pay || [], loan: loan, warranties: warranties,
       pages: { loan: !!doc.loan, feature: feature }, phase: phase, sheetRoof: sheetRoof,
     };

@@ -117,10 +117,11 @@ function qpCover(doc, lines, calc, st, ctx) {
     + '<p class="qp-intro">On the next pages, every item in your plant is shown with a picture, a simple explanation, the brand and the quantity.</p>'
     + qpSec('Price and payment details')
     + '<div class="qp-price">' + qpCard('Account details', qpKv([['Bank', bank.bank], ['Account name', bank.name], ['Account number', bank.account], ['IFSC code', bank.ifsc]]), 'qp-acct')
-    + `<div class="qp-money"><div class="qp-gross"><span>Gross amount (including KSEB charges)</span><b>₹ ${QM.inr(doc.price)}</b></div>`
+    + `<div class="qp-money"><div class="qp-gross"><span>Gross amount (${calc.ksebSep ? 'excluding' : 'including'} KSEB charges)</span><b>₹ ${QM.inr(doc.price)}</b></div>`
     + `<div class="qp-pr2"><div class="qp-sub2"><small>SUBSIDY</small><b>− ${qpRs(calc.subsidy)}</b><span>Credited to your bank account after commissioning</span></div>`
     + `<div class="qp-net"><small>COST AFTER SUBSIDY</small><b>${qpRs(calc.net)}</b><span>${qpRs(doc.price)} − ${qpRs(calc.subsidy)}</span></div></div>`
-    + (calc.kseb.total > 0 && +doc.price > calc.kseb.total ? `<p class="qp-gnote">Gross amount = plant cost ${qpRs(doc.price - calc.kseb.total)} + KSEB charges ${qpRs(calc.kseb.total)}<span class="qp-kpg"></span>.</p>` : '') + '</div></div>'
+    + (calc.ksebSep ? (calc.kseb.total > 0 ? `<p class="qp-gnote">KSEB charges of ${qpRs(calc.kseb.total)} are paid separately, on top of the gross amount<span class="qp-kpg"></span>.</p>` : '')
+      : calc.kseb.total > 0 && +doc.price > calc.kseb.total ? `<p class="qp-gnote">Gross amount = plant cost ${qpRs(doc.price - calc.kseb.total)} + KSEB charges ${qpRs(calc.kseb.total)}<span class="qp-kpg"></span>.</p>` : '') + '</div></div>'
     + `<div class="qp-sign${seal ? ' qp-ss' : ''}"><div>${seal}For ${esc(qpTitleCase(co.name || ''))} (authorised signatory)</div><div>Customer acceptance (signature and date)</div></div>`);
 }
 
@@ -217,7 +218,7 @@ function qpTerms(doc, calc, st, ctx, fill) {
     + qpSec('Payment schedule') + `<div class="qp-pay" ${qpCols(pay.length)}>` + pay.map((p, i) => `<div><span class="qp-num">${i + 1}</span><b>${esc(p.amt)}</b><span>${qpRich(fill(p.text || ''))}</span></div>`).join('') + '</div>'
     + (war ? qpSec('Warranty at a glance') + `<div class="qp-war" ${qpCols(calc.warranties.length)}>${war}</div>` : '')
     + '<div class="qp-two qp-tk">' + qpCard('Terms and conditions', '<ul class="qp-dots">' + terms.map(t => `<li><i></i>${qpRich(fill(t))}</li>`).join('') + '</ul>', 'qp-tc')
-    + qpCard('KSEB charges (included)', `<p class="qp-ksn">These KSEB charges for grid connection are already included in your gross amount.</p><table class="qp-ks" data-nofit="1"><thead><tr><th>#</th><th>Particulars</th><th>Amount (₹)</th></tr></thead><tbody>${kseb}</tbody></table>`, 'qp-kc')
+    + qpCard(calc.ksebSep ? 'KSEB charges (separate)' : 'KSEB charges (included)', `<p class="qp-ksn">${calc.ksebSep ? 'These KSEB charges for grid connection are not in your gross amount: they are paid separately.' : 'These KSEB charges for grid connection are already included in your gross amount.'}</p><table class="qp-ks" data-nofit="1"><thead><tr><th>#</th><th>Particulars</th><th>Amount (₹)</th></tr></thead><tbody>${kseb}</tbody></table>`, 'qp-kc')
     + '</div>');
 }
 

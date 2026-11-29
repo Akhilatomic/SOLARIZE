@@ -2,7 +2,7 @@
 // category, price & loan), live A4 preview, save and PDF. Needs QM (app20.js) and qmLines / qmPagesHtml / qmMount /
 // qmDownloadPdf (app21.js). UI classes start with .qm (assets/quote.css). Every value shown in HTML goes through esc().
 const QMK = { boot: null, doc: null, tab: 'customer', dirty: false, id: null, status: 'Draft', cust: {}, tpl: '', hash: '', cs: [], ls: [], over: [], stale: true, busy: false, pdf: false, touched: false, snapOld: false, picking: false, t: 0, sign: null, signing: false, signP: null };
-const QMK_TPL = ['items', 'price', 'subsidy', 'loan', 'title', 'project', 'pill', 'kseb', 'pay', 'terms', 'delivery'];
+const QMK_TPL = ['items', 'price', 'kseb_sep', 'subsidy', 'loan', 'title', 'project', 'pill', 'kseb', 'pay', 'terms', 'delivery'];
 const QMK_ST = ['Draft', 'Sent', 'Accepted', 'Rejected'];
 const qmkCopy = o => o == null ? o : JSON.parse(JSON.stringify(o));
 const qmkObj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
@@ -14,7 +14,7 @@ const qmkTplById = id => QMK.boot.templates.find(t => t.id == id);
 const qmkNum = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[^\d.]/g, '')); return isFinite(n) ? n : 0; };
 const qmkOn = () => !!$('#qmk');
 const qmkWide = () => matchMedia('(min-width:1100px)').matches;
-const qmkBlank = () => ({ items: {}, price: 0, subsidy: null, loan: false, seal: false, cover: false, title: '', project: '', pill: '', kseb: null, pay: null, terms: null, delivery: null });
+const qmkBlank = () => ({ items: {}, price: 0, kseb_sep: false, subsidy: null, loan: false, seal: false, cover: false, title: '', project: '', pill: '', kseb: null, pay: null, terms: null, delivery: null });
 const qmkGet = (o, path) => path.split('.').reduce((v, k) => v == null ? '' : v[k], o);
 const qmkSet = (o, path, v) => { const ks = path.split('.'), last = ks.pop(); ks.reduce((x, k) => (x[k] = qmkObj(x[k])), o)[last] = v; };
 /* run an async handler; API errors were already shown by api(), anything else becomes a red toast */
@@ -399,7 +399,8 @@ function qmkList(key, calc) {
     : key === 'pay' ? `<div class="qm-row"><input class="qm-pa" ${k(i, 'amt')} value="${esc(r.amt || '')}" placeholder="₹ or %"><textarea rows="2" ${k(i, 'text')} placeholder="When it is paid">${esc(r.text || '')}</textarea>${x(i)}</div>`
     : `<div class="qm-row"><textarea rows="2" ${k(i, '')}>${esc(r)}</textarea>${x(i)}</div>`;
   const std = key === 'kseb' ? 'Automatic from the plant size and Quotation settings' : 'The standard text from Quotation settings';
-  return `<section class="qm-sec" data-list="${key}" data-pv="${{ kseb: '.qp-kc', pay: '.qp-pay', delivery: '.qp-del', terms: '.qp-tc' }[key]}"><div class="qm-sh"><h3>${esc(QMK_LISTS[key])}</h3>${own ? `<button type="button" class="btn sec sm" data-a="rstd" data-k="${key}"><i class="i i-undo"></i> Use the standard</button>` : ''}</div>
+  const ttl = key === 'kseb' && QMK.doc.kseb_sep ? 'KSEB charges (paid separately)' : QMK_LISTS[key];
+  return `<section class="qm-sec" data-list="${key}" data-pv="${{ kseb: '.qp-kc', pay: '.qp-pay', delivery: '.qp-del', terms: '.qp-tc' }[key]}"><div class="qm-sh"><h3>${esc(ttl)}</h3>${own ? `<button type="button" class="btn sec sm" data-a="rstd" data-k="${key}"><i class="i i-undo"></i> Use the standard</button>` : ''}</div>
     <p class="qm-hint qm-top0">${own ? 'Changed for this quotation only.' : esc(std) + '. Editing a line changes it for this quotation only.'}</p>
     ${rows.map(row).join('')}${key === 'kseb' ? `<p class="qm-ktot">Total <b data-qml="kseb">₹${QM.inr(calc.kseb.total)}</b></p>` : ''}
     <button type="button" class="btn sec sm qm-add" data-a="radd" data-k="${key}"><i class="i i-plus"></i> Add a line</button>
@@ -420,7 +421,8 @@ function qmkEdPrice() {
   const d = QMK.doc, { lines, calc } = qmkCalc();
   const has = v => v != null && v !== '';
   return `<section class="qm-sec" data-pv=".qp-price"><h3>Price</h3><div class="qm-sum" id="qmsum">${qmkSum(calc)}</div>
-    <label for="qmprice">Package price, including KSEB charges</label><div class="qm-rs qm-big"><span>₹</span><input id="qmprice" inputmode="numeric" autocomplete="off" value="${+d.price > 0 ? esc(QM.inr(d.price)) : ''}" placeholder="Type the price, e.g. 1,70,000"></div>
+    <div class="qm-kseg" role="group" aria-label="KSEB charges"><span>KSEB charges</span><button type="button" data-a="ksep" data-k="0" aria-pressed="${!d.kseb_sep}">Included in the price</button><button type="button" data-a="ksep" data-k="1" aria-pressed="${!!d.kseb_sep}">Separate (extra)</button></div>
+    <label for="qmprice">Package price, ${d.kseb_sep ? 'without' : 'including'} KSEB charges</label><div class="qm-rs qm-big"><span>₹</span><input id="qmprice" inputmode="numeric" autocomplete="off" value="${+d.price > 0 ? esc(QM.inr(d.price)) : ''}" placeholder="Type the price, e.g. 1,70,000"></div>
     ${QMK.boot.finance ? `<p class="qm-guide" id="qmguide">${qmkGuide(lines)}</p>` : ''}
     <label for="qmsub">Subsidy</label><div class="qm-rs"><span>₹</span><input id="qmsub" inputmode="numeric" autocomplete="off" value="${has(d.subsidy) ? esc(QM.inr(d.subsidy)) : ''}" placeholder="Automatic: ${QM.inr(calc.subsidyAuto)}"></div>
     <p class="qm-hint" id="qmsubh">Leave it empty for the automatic PM Surya Ghar amount on ${esc(calc.dcKwp)} kWp.</p></section>
@@ -577,7 +579,8 @@ function qmWaText(d, calc, st) {
   const out = ['Hello {name},', '', 'Thank you for choosing {company}. Here are the details of your rooftop solar quotation:', '',
     `• Quotation no: ${d.number || '—'}${dt ? ` (${dt}${days ? `, valid for ${days} days` : ''})` : ''}`,
     `• Plant: ${plant}${panels}`,
-    `• Package price (incl. KSEB charges): ${rs(d.price)}`];
+    d.kseb_sep ? `• Package price (KSEB charges extra): ${rs(d.price)}` : `• Package price (incl. KSEB charges): ${rs(d.price)}`];
+  if (d.kseb_sep && calc.kseb.total > 0) out.push(`• KSEB charges (paid separately): ${rs(calc.kseb.total)}`);
   if (calc.subsidy > 0) out.push(`• PM Surya Ghar subsidy: ${rs(calc.subsidy)} (credited to your bank account after commissioning)`, `• Cost after subsidy: ${rs(calc.net)}`);
   if (L && L.emis && L.emis.length) { const e = L.emis[L.emis.length - 1];
     out.push(`• SBI Surya Ghar loan: pay ${rs(L.margin)} first, EMI about ${rs(e.before)} a month for ${Math.round(e.months / 12)} years (about ${rs(e.after)} once the subsidy is credited)`); }
@@ -774,6 +777,7 @@ function qmkOnClick(e) {
   if (a === 'add') return qmkAdd(k, b);
   if (a === 'cov') { QMK.doc.cover = k || false; qmkChanged(false); qmkTab('customer'); setTimeout(() => qmkPvShow($('#qmpages .qp')), 450); return; }
   if (a === 'rstd') { d[k] = null; qmkChanged(true); return qmkTab('price'); }
+  if (a === 'ksep') { const on = k === '1'; if (!!d.kseb_sep === on) return; d.kseb_sep = on; qmkChanged(true); qmkTab('price'); setTimeout(() => qmkPvShow($('#qmpages .qp-price')), 450); return; }
   if (a === 'radd' || a === 'rrm') {
     const [key, i] = k.split('|'), rows = qmkRowsOf(key, qmkCalc().calc);
     if (a === 'radd') rows.push(key === 'kseb' ? { label: '', amount: 0 } : key === 'pay' ? { amt: '', text: '' } : ''); else rows.splice(+i, 1);

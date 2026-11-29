@@ -567,3 +567,8 @@ small.qm-hint{display:block}
 .qsg-t small{font-size:12px;font-weight:400;color:var(--mut);overflow-wrap:anywhere}
 .qsg-t:disabled{opacity:.55;cursor:default}
 .qsg-sb{margin:0 0 10px}
+/* KSEB charges included / separate switch (Price tab) */
+.qm-kseg{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.qm-kseg span{font-size:13px;color:var(--muted);margin-right:4px}
+.qm-kseg button{font:inherit;font-size:13px;padding:6px 12px;border:1px solid var(--line-strong);border-radius:999px;background:var(--white);color:var(--text-2);cursor:pointer}
+.qm-kseg button[aria-pressed="true"]{background:var(--text);border-color:var(--text);color:var(--white)}

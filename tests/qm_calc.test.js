@@ -418,3 +418,12 @@ test('logoSize: panel and inverter logos share one look and grow; other logos gr
   assert.equal(QM.logoPlace(false, false, 4, false), '', 'four or more unlabelled logos on a line keep the CSS caps');
   assert.deepEqual(QM.MAIN, ['panels', 'optimiser', 'inverter'], 'optimiser rows get the same big logo as the inverter row (same SolarEdge logo size)');
 });
+
+test('calc: kseb_sep marks KSEB charges as paid on top of the price (default: included)', () => {
+  const lines = { inverter: [{ kw: 3, qty: 1 }] };
+  assert.equal(QM.calc({ price: 200000 }, lines, SET, R).ksebSep, false);
+  const c = QM.calc({ price: 200000, kseb_sep: true }, lines, SET, R);
+  assert.equal(c.ksebSep, true);
+  assert.equal(c.kseb.total, 1000 + 3000 + 300);
+  assert.equal(c.net, 200000 - c.subsidy); /* the price itself is not changed by the switch */
+});
