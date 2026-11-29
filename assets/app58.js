@@ -205,11 +205,13 @@ async function sdkJobCard(jid, tid) {
     try { const fd = new FormData(); fd.append('job_id', j.id); fd.append('slot', 'sign'); fd.append('file', new File([blob], 'signature.png', { type: 'image/png' })); await api('service', 'upload', fd); toast('Signature saved'); redraw(); } catch (x) { b.disabled = false; } };
   /* finish */
   if ($('#sdjfin')) $('#sdjfin').onclick = async e => {
+    const b = e.currentTarget; /* read before any await: the browser clears currentTarget once the click has been handled */
+    if (b.disabled) return; /* a second press while the question is open */
     const g = grab(), miss = SVC.jobMissing({ checklist: g.checklist, work_done: g.work_done, has_sign: !!sign, no_sign_reason: g.no_sign_reason });
     if (pad && pad.dirty && !sign) return sayBad('Press Save signature first, or clear the box');
     if (miss.length) { sayBad('Still needed: ' + miss.join(', ')); const k = { Checklist: 2, 'Work done': 6, 'Customer signature': 7 }[miss[0]]; const el = $('#sdjs' + k); if (el) el.scrollIntoView({ block: 'start' }); return; }
-    if (!await ask(`Finish this job?\n\nThe service report is made and kept on ${c.name || 'the customer'}’s Documents.`)) return;
-    const b = e.currentTarget; b.disabled = true;
+    b.disabled = true;
+    if (!await ask(`Finish this job?\n\nThe service report is made and kept on ${c.name || 'the customer'}’s Documents.`)) { b.disabled = false; return; }
     let r; try { r = await api('service', 'job_finish', Object.assign({ id: j.id }, g)); } catch (x) { b.disabled = false; return; }
     dirty = false; toast(`Job finished · ${r.report_no}${r.ticket_status === 'Resolved' ? ' · ticket resolved' : ''}`);
     let d2; try { d2 = await api('service', 'job_get', undefined, '&id=' + (+j.id)); } catch (x) { return redraw(); }
