@@ -233,6 +233,7 @@ function handle_pipeline($a) {
       $pid = (int)($in['id'] ?? 0); if (!row('SELECT 1 FROM projects WHERE id=?', [$pid])) fail('Project not found', 404);
       $d = fn($k) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $in[$k] ?? '') ? $in[$k] : '';
       q('UPDATE projects SET amc_start=?, amc_end=?, amc_interval=?, updated=CURRENT_TIMESTAMP WHERE id=?', [$d('amc_start'), $d('amc_end'), max(1, min(24, (int)($in['amc_interval'] ?? 6))), $pid]);
+      if (function_exists('svc_amc_from_project')) svc_amc_from_project($pid); /* the Service desk AMC contract follows (api/service_amc.php) */
       audit('amc', 'projects', $pid, 'AMC updated'); out(['ok' => true]);
     case 'services':
       need('projects');

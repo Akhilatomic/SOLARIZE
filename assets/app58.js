@@ -47,7 +47,7 @@ async function sdkJobModal(t, j, done) {
   const m = modal(`<div class="lvm">
    <div class="lvh"><span class="lvi"><i class="i i-tool"></i></span><div><h2>${j ? 'Change visit' : 'Add visit'}</h2><small>${esc(t.no)} · ${esc(t.title || t.category || '')}</small></div><button class="lvx" id="sdjx" type="button" title="Close"><i class="i i-x"></i></button></div>
    <div class="lvb">
-    <div class="two"><div><label>Type of visit</label><select id="sdjty">${opts(types.map(x => [x, x]), j ? j.type : (t.category === 'Cleaning request' ? 'Panel cleaning' : 'Repair / complaint'))}</select></div>
+    <div class="two"><div><label>Type of visit</label><select id="sdjty">${opts(types.map(x => [x, x]), j ? j.type : (t.category === 'Cleaning request' ? 'Panel cleaning' : t.category === 'AMC visit' || t.source === 'AMC' ? 'AMC visit' : 'Repair / complaint'))}</select></div>
      <div><label>Visit date</label><input type="date" id="sdjdt" value="${esc(j ? j.date || '' : t.visit_date || today())}"></div></div>
     <div><label>Technician</label><select id="sdjto">${opts([['', 'Not yet'], ...b.users.map(u => [u.id, u.name + (u.id == ME.id ? ' (me)' : '')])], j ? j.assigned_to : t.assigned_to || '')}</select></div>
     <div><label>Notes for the technician <span class="mut u-fw400">· optional</span></label><textarea id="sdjno" rows="3" ${SPELL} placeholder="What to carry, landmark, best time…">${esc(notes)}</textarea></div>

@@ -91,6 +91,28 @@ sdkTab('tickets', { label: 'Tickets', order: 10, render: sdkTickets });
 [['jobs', 'My jobs', 20], ['amc', 'AMC', 30], ['claims', 'Warranty claims', 40], ['bills', 'Bills & payments', 50, () => FIN()], ['spares', 'Spares', 60], ['gen', 'Generation', 70]]
   .forEach(([k, l, o, show]) => sdkTab(k, { label: l, order: o, placeholder: true, render: sdkSoon(l), ...(show ? { show } : {}) }));
 
+// ---------- customer picker (New ticket, New AMC contract, New bill) ----------
+// host gets a search box (name, phone, consumer no., place → service/cust_find); a pick shows the customer with a Change button.
+// opt = { id: a customer to start with, onPick(c) with c.projects = [{id, title, kw, stage}], onClear() }
+async function sdkCustField(host, opt = {}) {
+  const pick = c => { host.innerHTML = `<div class="sdk-cpick"><span><b>${esc(c.name)}</b><small class="mut">${esc([c.phone, c.district].filter(Boolean).join(' · '))}</small></span><button type="button" class="btn sec sm" data-sdkcch>Change</button></div>`;
+    $('[data-sdkcch]', host).onclick = () => { if (opt.onClear) opt.onClear(); search(); };
+    if (opt.onPick) opt.onPick(c); };
+  const search = () => {
+    host.innerHTML = `<input type="search" data-sdkcq placeholder="Name, phone, consumer no. or place" autocomplete="off" aria-label="Find the customer"><div class="sdk-cres" data-sdkcr></div>`;
+    let seq = 0; const inp = $('[data-sdkcq]', host);
+    inp.oninput = debounce(async e => { const q = e.target.value.trim(), my = ++seq, box = $('[data-sdkcr]', host); if (!box) return;
+      if (q.length < 2) { box.innerHTML = ''; return; }
+      let r; try { r = await api('service', 'cust_find', undefined, '&q=' + encodeURIComponent(q)); } catch (x) { return; }
+      if (my !== seq || !document.body.contains(box)) return;
+      box.innerHTML = r.rows.length ? r.rows.map((c, i) => `<button type="button" data-ci="${i}"><b>${esc(c.name)}</b><small class="mut">${esc([c.phone, c.district].filter(Boolean).join(' · '))}</small></button>`).join('') : '<p class="mut u-fs13">No customer found.</p>';
+      $$('[data-ci]', box).forEach(x => x.onclick = () => pick(r.rows[+x.dataset.ci])); }, 250);
+    setTimeout(() => { if (document.body.contains(inp)) inp.focus(); });
+  };
+  if (opt.id) { try { const r = await api('service', 'cust_find', undefined, '&id=' + (+opt.id)); if (r.rows[0]) return pick(r.rows[0]); } catch (e) { } }
+  search();
+}
+
 // ---------- New ticket window ----------
 // pre = { customer_id, project_id, category, title, source, priority } — a later step opens it from a customer's profile or a reading
 async function sdkNewTicket(pre = {}) {
@@ -117,25 +139,10 @@ async function sdkNewTicket(pre = {}) {
   const due = () => { const h = (b.settings && b.settings.due_hours) || SVC.DUE_HOURS, p = $('#sdkpr', m).value;
     $('#sdkdue', m).innerHTML = `<i class="i i-clock"></i> Due by ${esc(sdkWhen(SVC.dueBy(b.now || '', p, h)) || '—')} (${esc(p)}: ${+h[p] || 72} hours)`; };
   $('#sdkpr', m).onchange = due; due();
-  const pickCust = c => { cust = c;
-    $('#sdkcu', m).innerHTML = `<div class="sdk-cpick"><span><b>${esc(c.name)}</b><small class="mut">${esc([c.phone, c.district].filter(Boolean).join(' · '))}</small></span><button type="button" class="btn sec sm" id="sdkcch">Change</button></div>`;
-    $('#sdkcch', m).onclick = () => { cust = null; drawSearch(); };
-    const ps = c.projects || [], w = $('#sdkpjw', m); w.hidden = !ps.length;
-    $('#sdkpj', m).innerHTML = opts([['', 'No project'], ...ps.map(p => [p.id, (p.title || 'Project') + (p.kw ? ` · ${p.kw} kW` : '') + (p.stage ? ` · ${p.stage}` : '')])], ps.length ? (pre.project_id || ps[0].id) : '');
-  };
-  const drawSearch = () => {
-    $('#sdkpjw', m).hidden = true;
-    $('#sdkcu', m).innerHTML = `<input type="search" id="sdkcq" placeholder="Name, phone, consumer no. or place" autocomplete="off" aria-label="Find the customer"><div class="sdk-cres" id="sdkcr"></div>`;
-    let seq = 0;
-    $('#sdkcq', m).oninput = debounce(async e => { const q = e.target.value.trim(), my = ++seq, box = $('#sdkcr', m); if (!box) return;
-      if (q.length < 2) { box.innerHTML = ''; return; }
-      let r; try { r = await api('service', 'cust_find', undefined, '&q=' + encodeURIComponent(q)); } catch (x) { return; }
-      if (my !== seq || !document.body.contains(box)) return;
-      box.innerHTML = r.rows.length ? r.rows.map((c, i) => `<button type="button" data-ci="${i}"><b>${esc(c.name)}</b><small class="mut">${esc([c.phone, c.district].filter(Boolean).join(' · '))}</small></button>`).join('') : '<p class="mut u-fs13">No customer found.</p>';
-      $$('[data-ci]', box).forEach(x => x.onclick = () => pickCust(r.rows[+x.dataset.ci])); }, 250);
-    setTimeout(() => { const i = $('#sdkcq', m); if (i) i.focus(); });
-  };
-  if (pre.customer_id) { try { const r = await api('service', 'cust_find', undefined, '&id=' + (+pre.customer_id)); if (r.rows[0]) pickCust(r.rows[0]); else drawSearch(); } catch (e) { drawSearch(); } } else drawSearch();
+  await sdkCustField($('#sdkcu', m), { id: pre.customer_id,
+    onPick: c => { cust = c; const ps = c.projects || [], w = $('#sdkpjw', m); w.hidden = !ps.length;
+      $('#sdkpj', m).innerHTML = opts([['', 'No project'], ...ps.map(p => [p.id, (p.title || 'Project') + (p.kw ? ` · ${p.kw} kW` : '') + (p.stage ? ` · ${p.stage}` : '')])], ps.length ? (pre.project_id || ps[0].id) : ''); },
+    onClear: () => { cust = null; $('#sdkpjw', m).hidden = true; } });
   $('#sdkcat', m).onchange = () => { const t = $('#sdkti', m); if (!t.value.trim()) t.placeholder = $('#sdkcat', m).value || 'e.g. Inverter shows grid fault since morning'; };
   $('#sdks', m).onclick = async () => {
     if (!cust) return sayBad('Choose the customer');

@@ -119,7 +119,8 @@ async function discOpen(tgt) {
 const DISC_QS = { sign_req: 'Signature requested', signed: 'Quotation signed', sign_lost: 'Sign again' };
 /* Service desk (app56.js / app57.js): the bell kinds, their titles; a click opens the ticket (or the desk when the alert is not about one ticket) */
 const DISC_SVC = { svc_assign: 'Service ticket for you', svc_due: 'Service ticket overdue', amc_due: 'AMC visit due', amc_end: 'AMC ending soon', wa_fail: 'WhatsApp message not sent', spare_low: 'Spares running low' };
-const discSvcGo = n => n.service_id ? '#/service/' + (+n.service_id) : '#/service';
+/* a ticket alert opens the ticket; "AMC ending soon" (no ticket) opens the Service desk on its AMC tab (app59.js reads #/service/amc) */
+const discSvcGo = n => n.service_id ? '#/service/' + (+n.service_id) : n.kind === 'amc_end' || n.kind === 'amc_due' ? '#/service/amc' : '#/service';
 const discQsGo = n => n.quote_id && n.quote_no ? '#/quotes/' + (+n.quote_id) : '';
 function discQsToast(n) {
   toast(n.text); const go = discQsGo(n), box = $('#toasts'), t = box && box.lastElementChild;

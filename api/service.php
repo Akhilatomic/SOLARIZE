@@ -1,8 +1,8 @@
 <?php
 /* Service desk — after-sales work (docs/superpowers/specs/2026-11-29-service-desk-design.md). Module 'service'.
    This file: settings, the ticket list, one ticket (customer, plant, project, jobs, timeline), create / edit / status / note / delete,
-   and the bell alert when a ticket is given to someone. Jobs, AMC, bills, claims, spares, readings and WhatsApp are added by the
-   later steps (api/service_amc.php, api/service_more.php, api/service_wa.php).
+   and the bell alert when a ticket is given to someone. Jobs are below (svc_job_handle); AMC plans / contracts, automatic AMC visits,
+   alerts (svc_alerts), bills and payments are in api/service_amc.php; claims, spares, readings and WhatsApp come in later steps.
    Access: need('service') to read, need('service', true) to write; a Business Associate never has 'service' (ROLE_NEVER).
    Times: created / updated / resolved_at / closed_at / ticket_log.at are UTC (CURRENT_TIMESTAMP); due_by is the local deadline
    'YYYY-MM-DD HH:MM' (Asia/Kolkata, set in api.php), so "overdue" is a plain text compare with date('Y-m-d H:i'). */
@@ -26,7 +26,7 @@ const SVC_MOVES = [
 /* plants with no "warranty till" date: covered this many years from commissioning / installation (same as SVC.WARRANTY_YEARS) */
 const SVC_WARRANTY_YEARS = 5;
 const SVC_DEFAULTS = [
-  'categories' => ['No generation', 'Low generation', 'Inverter error/display', 'Tripping/MCB', 'Net meter/KSEB', 'Physical damage', 'Structure/leak', 'Cleaning request', 'Other'],
+  'categories' => ['No generation', 'Low generation', 'Inverter error/display', 'Tripping/MCB', 'Net meter/KSEB', 'Physical damage', 'Structure/leak', 'Cleaning request', 'AMC visit', 'Other'],
   'due_hours' => ['Urgent' => 24, 'High' => 48, 'Normal' => 72, 'Low' => 168],
   'checklist' => ['Panels cleaned and free of dust / bird droppings', 'No cracked, burnt or shaded panels', 'Structure bolts tight, no rust', 'DC cables, MC4 connectors and conduits intact',
     'DCDB: fuses, SPD and isolator OK', 'ACDB: MCB / RCCB and SPD OK', 'Inverter display normal, no error codes', 'Earthing connections tight, earth pits watered',
@@ -87,8 +87,10 @@ function svc_txt($v, $n) { return mb_substr(trim((string)$v), 0, $n); }
 function handle_service($a) {
   $in = body(); $uid = uid();
   /* writes only by POST (some action names, e.g. 'status', are on the router's GET list for other modules) */
-  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'job_get', 'jobs_list', 'img'], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  svc_amc_ready();
   if (in_array($a, SVC_JOB_ACTIONS, true)) svc_job_handle($a, $in);
+  if (in_array($a, SVC_AMC_ACTIONS, true)) svc_amc_handle($a, $in);
   switch ($a) {
     case 'boot': /* what every Service desk screen needs once */
       need('service'); $s = svc_settings();
@@ -338,6 +340,8 @@ function svc_job_handle($a, array $in) {
         $f['status'] = $s; }
       if (!$j) {
         $f += ['ticket_id' => (int)$t['id'], 'customer_id' => (int)$t['customer_id'], 'project_id' => $t['project_id'] ? (int)$t['project_id'] : null, 'status' => 'Scheduled', 'user' => $_SESSION['name'] ?? ''];
+        /* another visit on an automatic AMC ticket belongs to the same AMC contract (api/service_amc.php) */
+        if ($k = row('SELECT contract_id FROM services WHERE ticket_id=? AND contract_id IS NOT NULL LIMIT 1', [(int)$t['id']])) $f['contract_id'] = (int)$k['contract_id'];
         q('INSERT INTO services(' . implode(',', array_keys($f)) . ') VALUES(' . implode(',', array_fill(0, count($f), '?')) . ')', array_values($f));
         $id = (int)db()->lastInsertId(); [$j2] = svc_job($id);
         svc_log($t['id'], 'job', 'Visit added · ' . $j2['type'] . ($j2['date'] ? ' · ' . svc_dm($j2['date']) : '') . ($j2['technician'] ? ' · ' . $j2['technician'] : ''));

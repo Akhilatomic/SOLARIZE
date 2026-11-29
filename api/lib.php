@@ -532,7 +532,32 @@ function migrate($db) {
     'svb_cust ON svc_bills(customer_id)', 'svb_ref ON svc_bills(kind, ref_id)', 'svb_status ON svc_bills(status)', 'svp_bill ON svc_payments(bill_id)',
     'wcl_cust ON warranty_claims(customer_id)', 'wcl_ticket ON warranty_claims(ticket_id)', 'wcl_status ON warranty_claims(status)', 'spm_spare ON spare_moves(spare_id)', 'spm_job ON spare_moves(job_id)',
     'genr_cust ON gen_readings(customer_id, date)', 'genr_job ON gen_readings(job_id)', 'waq_status ON wa_queue(status)', 'waq_cust ON wa_queue(customer_id)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
+  svc_amc_upgrade($db); /* AMC contracts and bills (Task 3): extra columns, indexes and the one-time copy of the project AMC dates */
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
+}
+
+/* Service desk AMC + bills (api/service_amc.php). Called from migrate() (v85) and again by svc_amc_ready() when a database already at v85
+   lacks the flag 'svc_amc_v1', so a copy made before this step still gets the columns. Safe to run any number of times:
+   - services.contract_id = the AMC contract a job (visit) belongs to (how AMC jobs and their tickets link to a contract);
+   - amc_contracts.visit_alerted = the visit date the automatic AMC ticket was made for (fire once per contract + visit date);
+     amc_contracts.end_alerted = the "AMC ends in 30 days" bell alert went out (reset when the end date changes);
+   - once (flag svc_amc_mig_v1): every project with an AMC start becomes a contract with no plan and price 0 (Expired when its end has
+     passed). Projects that already have a contract are skipped, so deleting the flag and running it again adds nothing twice. */
+function svc_amc_upgrade($db) {
+  $have = fn($tb) => array_column($db->query("PRAGMA table_info($tb)")->fetchAll(), 'name');
+  foreach ([['services', 'contract_id', 'INTEGER'], ['amc_contracts', 'visit_alerted', "TEXT DEFAULT ''"], ['amc_contracts', 'end_alerted', 'INTEGER DEFAULT 0']] as [$tb, $col, $def])
+    if (!in_array($col, $have($tb))) { try { $db->exec("ALTER TABLE $tb ADD COLUMN $col $def"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  foreach (['svc_contract ON services(contract_id, status)', 'svb_no ON svc_bills(no)', 'svp_receipt ON svc_payments(receipt_no)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
+  if (!$db->query("SELECT 1 FROM settings WHERE k='svc_amc_mig_v1'")->fetch()) {
+    $st = $db->prepare("INSERT INTO amc_contracts(customer_id, project_id, plan_id, start, end, interval_months, price, status, note)
+      SELECT p.customer_id, p.id, NULL, substr(p.amc_start, 1, 10), substr(COALESCE(p.amc_end, ''), 1, 10),
+        CASE WHEN CAST(p.amc_interval AS INTEGER) BETWEEN 1 AND 24 THEN CAST(p.amc_interval AS INTEGER) ELSE 6 END, 0,
+        CASE WHEN COALESCE(p.amc_end, '') <> '' AND substr(p.amc_end, 1, 10) < ? THEN 'Expired' ELSE 'Active' END, 'From the project AMC dates'
+      FROM projects p WHERE COALESCE(p.amc_start, '') <> '' AND p.customer_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM amc_contracts a WHERE a.project_id = p.id)");
+    $st->execute([date('Y-m-d')]);
+    $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('svc_amc_mig_v1','1')");
+  }
+  $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('svc_amc_v1','1')");
 }
 
 // v1 (single-table) customers -> projects, once.

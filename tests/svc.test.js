@@ -130,3 +130,31 @@ test('jobGroup: today / overdue / upcoming / done', () => {
   assert.strictEqual(SVC.jobGroup({ status: 'Done', date: t }, t), 'done');
   assert.strictEqual(SVC.jobGroup({ status: 'Cancelled', date: t }, t), 'done');
 });
+test('amcEnd / amcInterval: contract defaults (same as api/service_amc.php)', () => {
+  assert.strictEqual(SVC.amcEnd('2026-01-15', 12), '2027-01-14');
+  assert.strictEqual(SVC.amcEnd('2026-03-01', 12), '2027-02-28', 'the day before the 1st');
+  assert.strictEqual(SVC.amcEnd('2026-01-31', 1), '2026-02-27', 'Feb clamped, then one day back');
+  assert.strictEqual(SVC.amcEnd('2026-05-10'), '2027-05-09', 'no months = 12');
+  assert.strictEqual(SVC.amcEnd('', 12), '');
+  assert.deepStrictEqual([1, 2, 3, 4, 5, 12, 0].map(SVC.amcInterval), [12, 6, 4, 3, 2, 1, 12]);
+});
+test('dueTone / daysBetween: red past, yellow within 30 days, green later', () => {
+  assert.strictEqual(SVC.daysBetween('2026-11-29', '2026-12-01'), 2);
+  assert.strictEqual(SVC.daysBetween('2026-11-29', ''), null);
+  assert.strictEqual(SVC.dueTone('2026-11-28', '2026-11-29'), 'r');
+  assert.strictEqual(SVC.dueTone('2026-11-29', '2026-11-29'), 'y');
+  assert.strictEqual(SVC.dueTone('2026-12-29', '2026-11-29'), 'y');
+  assert.strictEqual(SVC.dueTone('2026-12-30', '2026-11-29'), 'g');
+  assert.strictEqual(SVC.dueTone('2026-12-05', '2026-11-29', 3), 'g');
+  assert.strictEqual(SVC.dueTone(null, '2026-11-29'), '');
+});
+test('billStatus / payNeedsRef', () => {
+  assert.strictEqual(SVC.billStatus(218, 0), 'Unpaid');
+  assert.strictEqual(SVC.billStatus(218, 100), 'Part paid');
+  assert.strictEqual(SVC.billStatus(218, 218), 'Paid');
+  assert.strictEqual(SVC.billStatus(218, 217.996), 'Paid', 'a part of a paisa short counts as paid');
+  assert.strictEqual(SVC.billStatus(218, 300, true), 'Cancelled');
+  assert.strictEqual(SVC.billStatus(0, 0), 'Unpaid');
+  assert.strictEqual(SVC.payNeedsRef('Cash'), false); assert.strictEqual(SVC.payNeedsRef(' cash '), false);
+  assert.strictEqual(SVC.payNeedsRef('UPI'), true); assert.strictEqual(SVC.payNeedsRef('Cheque'), true);
+});

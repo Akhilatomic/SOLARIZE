@@ -82,7 +82,19 @@ const SVC = (() => {
     const avg = r2((b.kwh - a.kwh) / days);
     return { avg, expected, low: expected > 0 && avg < expected * (lowPct == null ? 70 : +lowPct) / 100 };
   }
-  /* Bill totals. Rules: each line's amount (qty × rate) is rounded to the paisa; its GST (amount × gst %) is rounded to the paisa
+  /* AMC (app59.js). KEEP IN STEP with api/service_amc.php: a contract's default end = start + months − 1 day (12 months from
+     15 Jan 2026 → 14 Jan 2027); the default interval = 12 / visits a year, rounded, 1 to 24 months. */
+  function amcEnd(startYmd, months) { const e = addMonths(startYmd, months == null || months === '' ? 12 : +months); if (!e) return ''; return fmtD(parseDT(e) - 864e5); }
+  const amcInterval = visitsPerYear => Math.max(1, Math.min(24, Math.round(12 / Math.max(1, +visitsPerYear || 1))));
+  /* whole days from a to b (dates 'YYYY-MM-DD'); null when either is not a date */
+  const daysBetween = (a, b) => { const x = parseDT(ymd(a)), y = parseDT(ymd(b)); return isNaN(x) || isNaN(y) ? null : Math.round((y - x) / 864e5); };
+  /* colour of a visit / end date pill: 'r' past, 'y' within warnDays (30), 'g' later, '' no date */
+  function dueTone(dYmd, todayYmd, warnDays) { const n = daysBetween(todayYmd, dYmd); if (n === null) return ''; return n < 0 ? 'r' : n <= (warnDays == null ? 30 : +warnDays) ? 'y' : 'g'; }
+  /* bill status from its total and what was paid (same as svc_bill_sync): Cancelled stays; Paid when paid ≥ total; Part paid; Unpaid */
+  function billStatus(total, paid, cancelled) { if (cancelled) return 'Cancelled'; const t = +total || 0, p = +paid || 0; return t > 0 && p + 0.005 >= t ? 'Paid' : p > 0 ? 'Part paid' : 'Unpaid'; }
+  /* a payment needs its reference number (UTR / cheque / transaction no.) unless it was paid in cash */
+  const payNeedsRef = mode => String(mode || '').trim().toLowerCase() !== 'cash';
+  /* Bill totals. KEEP IDENTICAL to svc_bill_totals in api/service_amc.php (tests/service_amc_test.php checks the same cases). Rules: each line's amount (qty × rate) is rounded to the paisa; its GST (amount × gst %) is rounded to the paisa
      on that line; taxable and GST are the sums of the lines (2 decimals); total = taxable + GST rounded to the whole rupee (half
      up), and round_off = total − (taxable + GST). All the sums are done in whole paise so no floating-point drift. */
   function billTotals(lines) {
@@ -127,6 +139,6 @@ const SVC = (() => {
     if (!d) return 'upcoming';
     return d === t ? 'today' : d < t ? 'overdue' : 'upcoming';
   }
-  return { JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+  return { amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;

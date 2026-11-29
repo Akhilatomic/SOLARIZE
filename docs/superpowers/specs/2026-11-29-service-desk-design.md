@@ -37,6 +37,7 @@ Workflow (owner's usual): write the spec and plan in `docs/superpowers/`, build 
 - **amc_contracts**: customer_id, project_id, plan_id, start, end, interval_months, price, status (Active/Expired/Cancelled), renewed_from, bill_id, note.
   - The v85 migration copies every project that has `amc_start` into a contract.
   - Saving a contract mirrors start/end/interval back to `projects.amc_*`, so pipeline step 4 and the project AMC tab stay correct.
+  - Built (Task 3): a contract's jobs are `services` rows with `services.contract_id`; the automatic AMC visit is a ticket (source AMC, category "AMC visit") with one Scheduled "AMC visit" job carrying the contract id. Fire-once flags `amc_contracts.visit_alerted` (visit date) and `end_alerted`. The pipeline `amc` action also creates / updates / cancels the project's contract (`svc_amc_from_project`).
 - **svc_bills**: no (`PREFIX/SRV/FY/NNN`, counter `seq_srv_FY`, same pattern as `rcpt_next_no` in `api/gen.php:37`), date, customer_id, kind (amc/service/spares), ref_id, lines JSON (item, qty, rate, gst), taxable, gst, total, paid, status (Unpaid/Part paid/Paid/Cancelled).
 - **svc_payments**: bill_id, date, amount, mode, ref_no (required unless Cash, same rule as today), receipt_no (`PREFIX/SRR/FY/NNN`).
 - **warranty_claims**: no (`WCL-NNNN`), customer_id, ticket_id, item (Panel/Inverter/Meter/Other), make, model, serial, fault, maker_ref, status (Raised → Sent to maker → Approved/Rejected → Replacement received → Fitted → Closed), log JSON (status + date + user), new_serial, note.
