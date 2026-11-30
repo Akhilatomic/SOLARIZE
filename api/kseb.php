@@ -111,6 +111,8 @@ function handle_kseb($a) {
       out(['customer' => mask_customer($c), 'plant' => $plant,
         'project' => $p ? ['id' => (int)$p['id'], 'title' => $p['title'], 'kw' => $p['kw'], 'stage' => $p['stage']] : null,
         'defaults' => kseb_defaults(),
+        /* the company seal & signature for the work completion report: an admin's only (gen_qm_info sends anyone else none) */
+        'company' => gen_qm_info(),
         'saved' => array_combine(KSEB_DOCS, array_map(fn($d) => kseb_saved($cid, $d), KSEB_DOCS))]);
 
     case 'save':
@@ -118,6 +120,8 @@ function handle_kseb($a) {
       $doc = (string)($in['doc'] ?? ''); if (!in_array($doc, KSEB_DOCS, true)) fail('Unknown document');
       $cid = (int)($in['customer_id'] ?? 0); if (!row('SELECT 1 FROM customers WHERE id=?', [$cid])) fail('Customer not found', 404);
       $data = gen_clean((array)($in['data'] ?? []));
+      /* seal & signature on the work completion report: an admin's choice only; anyone else's save keeps what the saved copy had */
+      if (!is_admin()) { $was = (string)((kseb_saved($cid, $doc)['data'] ?? [])['seal'] ?? ''); if ($was !== '') $data['seal'] = $was; else unset($data['seal']); }
       /* typed for a profile field that is still empty: it goes into the profile instead (customers write access only),
          so the copy follows the profile from now on, like any other field */
       $filled = !empty($in['fill']) && is_array($in['fill']) && can('customers', true) ? kseb_fill($cid, $in['fill']) : [];

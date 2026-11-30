@@ -199,6 +199,11 @@ var KD = (function () {
           { k: 'sign_name', l: 'Name', share: true },
           { k: 'sign_designation', l: 'Designation', share: true },
           { k: 'sign_phone', l: 'Phone', share: true }
+        ] },
+        /* admin only, off unless ticked (owner, 2026-11-30: "add sign and seal option - admin only - like quotation"):
+           the seal and signature pictures of the quotation settings, over the "For ..." signatory block */
+        { g: 'Seal & signature', admin: true, fields: [
+          { k: 'seal', l: 'Print the company seal & signature', t: 'check', opt: true }
         ] }
       ]
     },
@@ -621,7 +626,7 @@ var KD = (function () {
         pv_make: trim(p.panel_make), pv_type: trim(p.panel_type), pv_watt: bare(p.panel_wattage, 'Wp'),
         inv_make: trim(p.inverter_make), inv_capacity: K.invCapacity(p.inverter_capacity, p.inverter_count),
         inv_serial: serials,
-        sign_name: str(sd.sign_name), sign_designation: str(sd.sign_designation), sign_phone: str(sd.sign_phone)
+        sign_name: str(sd.sign_name), sign_designation: str(sd.sign_designation), sign_phone: str(sd.sign_phone), seal: ''
       };
     } else if (docKey === 'bfr' || docKey === 'bag' || docKey === 'mag' || docKey === 'mas') {
       /* bank papers: plant cost = the tax bill total, else the project cost; the company and its bank from the quotation maker */
@@ -988,7 +993,11 @@ var KD = (function () {
 
   /* Work Completion Report on the letterhead. Ref No. / Date labels end at x 64.2 / 427.3, baseline 185.25;
      footer rule at y 750.8 (measured with PyMuPDF on assets/kseb/letterhead.pdf). */
-  var WCR = { left: 60, right: 536, mid: 298, top: 200, specW: 360, refX: 70, refMax: 400, dateX: 432, headY: 185, headS: 9, sigLast: 740, sigGap: 60, sigMax: 11 };
+  /* sign / seal: the boxes the seal & signature pictures fit in (aspect kept, bottom-aligned), as on the feasibility report:
+     the signature right-aligned above the "For ..." line, the seal to the left of the signatory block; imgGap = space kept
+     between the report text and the pictures */
+  var WCR = { left: 60, right: 536, mid: 298, top: 200, specW: 360, refX: 70, refMax: 400, dateX: 432, headY: 185, headS: 9, sigLast: 740, sigGap: 60, sigMax: 11,
+    sign: { w: 160, h: 56, gap: 6 }, seal: { w: 72, h: 72, gap: 14 }, imgGap: 14 };
 
   var wcrBlocks = function (v) {
     var L = function (k) { return { t: labelOf('wcr', k) + ': ' + clean(v[k]) }; };
@@ -1008,7 +1017,7 @@ var KD = (function () {
   };
 
   /* body and signature block at body size s; fit = the signature keeps sigGap pt of blank space above it */
-  var wcrAt = function (v, s, measure) {
+  var wcrAt = function (v, s, measure, so) {
     var ops = [], y = null, lh = 1.3 * s, colW = WCR.right - WCR.left;
     wcrBlocks(v).forEach(function (b) {
       var f = b.f || 'T', sz = s + (b.d || 0);
@@ -1022,14 +1031,35 @@ var KD = (function () {
     var vendor = clean(v.vendor_name).replace(/^M\/S(\.|\s)+/i, '');
     ['For ' + vendor, 'Name: ' + clean(v.sign_name), 'Designation: ' + clean(v.sign_designation), 'Phone: ' + clean(v.sign_phone)]
       .forEach(function (t) { sig = sig.concat(K.wrap(t.trim(), colW, 'H', ss, measure)); });
-    var sy = WCR.sigLast - (sig.length - 1) * 1.3 * ss;
+    var sy = WCR.sigLast - (sig.length - 1) * 1.3 * ss, sigX = WCR.right;
     sig.forEach(function (line, i) {
-      if (line) ops.push(op(line, WCR.right - measure(line, 'H', ss), sy + i * 1.3 * ss, 'H', ss));
+      if (!line) return;
+      var x = WCR.right - measure(line, 'H', ss);
+      sigX = Math.min(sigX, x);
+      ops.push(op(line, x, sy + i * 1.3 * ss, 'H', ss));
     });
-    return { ops: ops, size: s, fit: y <= sy - WCR.sigGap - s };
+    var limit = sy - WCR.sigGap - s;
+    /* seal & signature (admin only, when ticked and the pictures are uploaded): the signature right-aligned above the
+       "For ..." line, the seal to the left of the signatory block; the report text has to end above them */
+    if (clean(v.seal) && so && (so.sign || so.seal)) {
+      var capTop = sy - 0.8 * ss, top = capTop;
+      if (so.sign) {
+        var gy = capTop - WCR.sign.gap - WCR.sign.h;
+        ops.push({ img: 'sign', x: r2(WCR.right - WCR.sign.w), y: r2(gy), w: WCR.sign.w, h: WCR.sign.h, al: 'r' });
+        top = Math.min(top, gy);
+      }
+      if (so.seal) {
+        var blockMid = sy - 0.8 * ss + ((sig.length - 1) * 1.3 * ss + ss) / 2, ey = blockMid - WCR.seal.h / 2;
+        ops.push({ img: 'seal', x: r2(sigX - WCR.seal.gap - WCR.seal.w), y: r2(ey), w: WCR.seal.w, h: WCR.seal.h, al: 'r', o: 0.92 });
+        top = Math.min(top, ey);
+      }
+      limit = Math.min(limit, top - WCR.imgGap - 0.3 * s);
+    }
+    return { ops: ops, size: s, fit: y <= limit };
   };
 
-  var layoutWcr = function (v, measure) {
+  /* so = the company pictures this user may print ({sign, seal}: true when uploaded; null = none or not an admin) */
+  var layoutWcr = function (v, measure, so) {
     var ops = [], ok = true;
     var head = function (t, x, max) {
       if (!t) return;
@@ -1040,7 +1070,7 @@ var KD = (function () {
     head(clean(v.ref), WCR.refX, WCR.refMax);
     head(K.dmy(v.date) || clean(v.date), WCR.dateX, WCR.right);
     var r;
-    for (var s = 12; s >= 9; s -= 0.5) { r = wcrAt(v, s, measure); if (r.fit) break; }
+    for (var s = 12; s >= 9; s -= 0.5) { r = wcrAt(v, s, measure, so || null); if (r.fit) break; }
     return { ops: ops.concat(r.ops), size: r.size, overflow: !(ok && r.fit) };
   };
 
@@ -2090,7 +2120,7 @@ var KD = (function () {
     if (docKey === 'agr') return layoutAgr(values, measure);
     if (docKey === 'cov') return layoutCov(values, measure);
     if (docKey === 'doi') return layoutDoi(values, measure);
-    if (docKey === 'wcr') return layoutWcr(values, measure);
+    if (docKey === 'wcr') return layoutWcr(values, measure, so || null);
     if (docKey === 'chk') return layoutChk(values, measure);
     if (FORMS[docKey]) return layoutForm(docKey, values, measure);
     return { ops: [], size: 0, overflow: false };

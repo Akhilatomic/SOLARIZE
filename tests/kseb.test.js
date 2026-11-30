@@ -654,6 +654,30 @@ test('feasibility report: company seal & signature only when ticked and the pict
   assert.equal(nPics(bare), 0, 'a picture that is not given is left out, not an error');
 });
 
+test('work completion report: company seal & signature, admin only, when ticked and the pictures are there', async () => {
+  const measure = await KD.measurer(PDFLib);
+  const v = KD.values('wcr', RAJ, {}), on = Object.assign({}, v, { seal: '1' }), both = { sign: true, seal: true };
+  assert.equal(v.seal, '', 'off by default');
+  assert.ok(KD.DOCS.wcr.groups.find(g => g.fields.some(f => f.k === 'seal')).admin, 'the tick box is in an admin-only group');
+  assert.ok(!KD.empty('wcr', v).includes('Print the company seal & signature'), 'an unticked box is not "still empty"');
+  const plain = KD.layout('wcr', v, measure, both), noPics = KD.layout('wcr', on, measure, null), r = KD.layout('wcr', on, measure, both);
+  assert.ok(!plain.ops.some(o => o.img) && !noPics.ops.some(o => o.img), 'not ticked, or no pictures (not an admin): nothing drawn');
+  assert.deepEqual(noPics.ops, plain.ops, 'and the report stays exactly as it was');
+  const imgs = r.ops.filter(o => o.img), sg = imgs.find(o => o.img === 'sign'), se = imgs.find(o => o.img === 'seal');
+  assert.equal(imgs.length, 2); assert.equal(r.overflow, false, 'the report still fits');
+  const forLine = r.ops.find(o => o.t && /^For /.test(o.t)), body = r.ops.filter(o => o.t && o.y < forLine.y - 30);
+  const lastBody = Math.max(...body.map(o => o.y));
+  assert.ok(sg.y + sg.h < forLine.y - 5 && sg.x + sg.w <= 536.5, 'signature above the "For ..." line, inside the right margin');
+  assert.ok(se.x + se.w < forLine.x, 'seal to the left of the signatory block');
+  for (const o of imgs) assert.ok(o.y > lastBody + 4, o.img + ' sits below the report text');
+  assert.deepEqual(KD.layout('wcr', on, measure, { sign: false, seal: true }).ops.filter(o => o.img).map(o => o.img), ['seal'], 'only the picture that is uploaded');
+  const tpl = fs.readFileSync(path.join(ROOT, 'assets/kseb/letterhead.pdf'));
+  const pics = { sign: { bytes: fs.readFileSync(path.join(ROOT, 'assets/logo.png')), kind: 'png' }, seal: { bytes: fs.readFileSync(path.join(ROOT, 'assets/quote/thumb-front-hybrid.jpg')), kind: 'jpg' } };
+  const doc = await PDFLib.PDFDocument.load(await KD.buildPdf(PDFLib, tpl, r.ops, pics));
+  const xo = doc.getPage(0).node.Resources().lookup(PDFLib.PDFName.of('XObject'));
+  assert.ok(xo && xo.keys().length >= 2, 'both pictures in the PDF');
+});
+
 /* a made-up maker quotation: 6 × 600 Wp Waaree panels, one 5 kW SolarEdge three-phase inverter, ₹3,30,000 */
 const QDOC = { price: 330000, snap: {
   panels: [{ label: 'Waaree 600 TOPCon', details: 'Waaree Elite R Series DCR, 600+ Wp', name: 'Solar panels', wp: 600, qty: 6 }],
