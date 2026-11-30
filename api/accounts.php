@@ -145,6 +145,8 @@ function acc_cost_get($pid) {
     'auto' => ['comm' => $comm, 'fees' => $fees],
     'comm' => $cmx, /* the automatic commission / incentive line of the Project cost sheet */
     'paid' => round((float)row('SELECT COALESCE(SUM(amount),0) s FROM payments WHERE project_id=?', [(int)$pid])['s'], 2), /* income: payments received for this project */
+    /* of which paid by the customer (src not 'bank'; owner, 2026-11-30: "show total payments received from customer"); the rest came from the loan bank */
+    'cust_paid' => round((float)row("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE project_id=? AND COALESCE(src,'')<>'bank'", [(int)$pid])['s'], 2),
     'profit_default' => acc_profit_default(),
     'taxable' => $taxable,
     'quote_no' => (string)($q['number'] ?? ''),
@@ -262,6 +264,11 @@ function acc_pending_rows($withEarly = false, $limit = 500, $withRemind = true) 
       CASE WHEN p.loan='Yes' THEN COALESCE((SELECT SUM(amount) FROM payments WHERE project_id=p.id AND COALESCE(src,'')<>'bank'),0) ELSE 0 END cust_paid,
       CASE WHEN p.loan='Yes' THEN c.loan_amount ELSE '' END loan_amt,
       (SELECT MAX(date) FROM payments WHERE project_id=p.id) last_pay,
+      (SELECT COUNT(*) FROM payments WHERE project_id=p.id) pays,
+      (SELECT COUNT(*) FROM payments WHERE project_id=p.id AND COALESCE(receipt_no,'')='') no_rcpt,
+      (SELECT id FROM payments WHERE project_id=p.id AND COALESCE(receipt_no,'')='' ORDER BY date, id LIMIT 1) rcpt_pid,
+      (SELECT id FROM payments WHERE project_id=p.id ORDER BY date DESC, id DESC LIMIT 1) last_pid,
+      (SELECT number FROM gen_docs WHERE customer_id=p.customer_id AND kind='tax') tax_no,
       p.stage IN ($early) early
     FROM projects p JOIN customers c ON c.id=p.customer_id WHERE " . cust_scope('c') . ")
     WHERE due > 1" . ($withEarly ? '' : ' AND early=0') . ' ORDER BY due DESC' . ($limit > 0 ? ' LIMIT ' . (int)$limit : ''));
@@ -269,7 +276,8 @@ function acc_pending_rows($withEarly = false, $limit = 500, $withRemind = true) 
   if ($withRemind) foreach (rows("SELECT l.project_id, l.created, u.name FROM acc_log l LEFT JOIN users u ON u.id=l.user_id WHERE l.id IN (SELECT MAX(id) FROM acc_log WHERE kind='remind' GROUP BY project_id)") as $l)
     $rem[(int)$l['project_id']] = ['at' => $l['created'], 'by' => (string)$l['name']];
   foreach ($rs as &$r) {
-    foreach (['id', 'customer_id', 'early'] as $k) $r[$k] = (int)$r[$k];
+    foreach (['id', 'customer_id', 'early', 'pays', 'no_rcpt', 'rcpt_pid', 'last_pid'] as $k) $r[$k] = (int)$r[$k];
+    $r['tax_no'] = (string)($r['tax_no'] ?? ''); /* receipt / tax bill status on the row (owner, 2026-11-30): pays, no_rcpt = payments without a receipt yet */
     foreach (['cost', 'paid', 'due'] as $k) $r[$k] = round((float)$r[$k], 2);
     $r['cust_due'] = $r['due']; $r['bank_only'] = false;
     $loan = $r['loan'] === 'Yes' ? acc_loan_amt($r['loan_amt']) : 0;
@@ -398,23 +406,31 @@ function acc_tpl_out($r) {
   return ['id' => (int)$r['id'], 'name' => $r['name'], 'items' => is_array($it) ? $it : [], 'updated' => $r['updated'], 'updated_by' => (string)$r['updated_by']];
 }
 
-/* Accounts › In progress / Completed (owner's rules, Nov 2026). Every customer is in Accounts from the day they are added — no payment is
-   needed — unless "Show in Accounts" is switched off on their Payments tab (acc_track.show = 0). They stay "In progress" until someone moves
+/* Accounts › In progress / Completed (owner's rules, Nov 2026). A customer shows under In progress once a payment is recorded for them
+   (owner, 2026-11-30: "only show details of customer - any payment recorded customers only"; until then they were listed from the day
+   they were added), unless "Show in Accounts" is switched off on their Payments tab (acc_track.show = 0). They stay "In progress" until someone moves
    them to "Completed" (acc_track.done), which is meant for a customer whose payment is complete. One row per customer, their projects added
    up; the plant cost is the projects' value, or the cost agreed when the customer was added until a project has one. */
+/* In progress: only customers with a payment recorded. Completed keeps whoever was moved there (a deliberate step). */
+const ACC_PAID_SQL = 'EXISTS(SELECT 1 FROM payments pa JOIN projects p ON p.id=pa.project_id WHERE p.customer_id=c.id)';
 function acc_track_rows($done) {
   $pays = 'FROM payments pa JOIN projects p ON p.id=pa.project_id WHERE p.customer_id=c.id';
   $rs = rows("SELECT c.id customer_id, c.name customer, c.phone, COALESCE(t.done,0) done, COALESCE(t.done_at,'') done_at, COALESCE(t.done_by,'') done_by,
       (SELECT COUNT(*) FROM projects WHERE customer_id=c.id) projects,
       (SELECT COALESCE(SUM(cost),0) FROM projects WHERE customer_id=c.id) pcost, COALESCE(cc.plant_cost,0) agreed,
       (SELECT COALESCE(SUM(pa.amount),0) $pays) paid, (SELECT COUNT(*) $pays) pays, (SELECT MAX(pa.date) $pays) last_pay,
+      (SELECT COUNT(*) $pays AND COALESCE(pa.receipt_no,'')='') no_rcpt,
+      (SELECT pa.id $pays AND COALESCE(pa.receipt_no,'')='' ORDER BY pa.date, pa.id LIMIT 1) rcpt_pid,
+      (SELECT pa.id $pays ORDER BY pa.date DESC, pa.id DESC LIMIT 1) last_pid,
+      (SELECT number FROM gen_docs WHERE customer_id=c.id AND kind='tax') tax_no,
       lp.id project_id, lp.title, lp.kw, lp.stage, lp.loan
     FROM customers c LEFT JOIN acc_track t ON t.customer_id=c.id LEFT JOIN cust_cost cc ON cc.customer_id=c.id
       LEFT JOIN projects lp ON lp.id=(SELECT MAX(id) FROM projects WHERE customer_id=c.id)
-    WHERE " . cust_scope('c') . " AND COALESCE(t.show,1)=1 AND COALESCE(t.done,0)=" . ($done ? 1 : 0) . "
+    WHERE " . cust_scope('c') . " AND COALESCE(t.show,1)=1 AND COALESCE(t.done,0)=" . ($done ? 1 : 0) . ($done ? '' : ' AND ' . ACC_PAID_SQL) . "
     ORDER BY " . ($done ? 't.done_at DESC' : 'last_pay DESC') . ', c.id DESC');
   foreach ($rs as &$r) {
-    foreach (['customer_id', 'done', 'projects', 'pays', 'project_id'] as $k) $r[$k] = (int)$r[$k];
+    foreach (['customer_id', 'done', 'projects', 'pays', 'project_id', 'no_rcpt', 'rcpt_pid', 'last_pid'] as $k) $r[$k] = (int)$r[$k];
+    $r['tax_no'] = (string)($r['tax_no'] ?? ''); /* receipt / tax bill status on the row, as on Pending payments */
     $r['cost'] = round((float)$r['pcost'] > 0 ? (float)$r['pcost'] : (float)$r['agreed'], 2); $r['paid'] = round((float)$r['paid'], 2); unset($r['pcost'], $r['agreed']);
     $r['due'] = $r['cost'] > 0 ? max(0, round($r['cost'] - $r['paid'], 2)) : 0; /* no plant cost entered yet: nothing can be called due */
     $r['full'] = $r['cost'] > 0 && $r['due'] <= 1 ? 1 : 0;
@@ -422,7 +438,7 @@ function acc_track_rows($done) {
   unset($r);
   return $rs;
 }
-function acc_track_count($done) { return (int)row('SELECT COUNT(*) n FROM customers c LEFT JOIN acc_track t ON t.customer_id=c.id WHERE ' . cust_scope('c') . ' AND COALESCE(t.show,1)=1 AND COALESCE(t.done,0)=' . ($done ? 1 : 0))['n']; }
+function acc_track_count($done) { return (int)row('SELECT COUNT(*) n FROM customers c LEFT JOIN acc_track t ON t.customer_id=c.id WHERE ' . cust_scope('c') . ' AND COALESCE(t.show,1)=1 AND COALESCE(t.done,0)=' . ($done ? 1 : 0) . ($done ? '' : ' AND ' . ACC_PAID_SQL))['n']; }
 function acc_track_state($cid) { /* 'off' = switched off for Accounts, 'open' = In progress, 'done' = Completed */
   $t = row('SELECT done, done_at, done_by, show FROM acc_track WHERE customer_id=?', [(int)$cid]);
   $show = !$t || $t['show'] === null || (int)$t['show'] === 1;

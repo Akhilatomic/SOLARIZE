@@ -150,7 +150,15 @@ $pp = call($acct, 'acc', 'ac_pending');
 $ra = find_by($pp['rows'] ?? [], 'id', $pidA);
 chk($pp['_code'] === 200 && $ra && (float)$ra['due'] == 120000 && (float)$ra['paid'] == 80000 && $ra['customer'] === 'Pend Alpha' && $ra['last_pay'] === '2026-11-06' && $ra['last_remind'] === null && $ra['early'] == 0, 'ac_pending: project A due 120000 with paid, last_pay, no last_remind');
 chk(find_by($pp['rows'], 'id', $pidB) === null, 'ac_pending: early-stage project hidden by default');
+/* receipt / tax bill status on the row: two payments, no receipts, no tax bill; then one receipt made */
+chk($ra['pays'] === 2 && $ra['no_rcpt'] === 2 && $ra['rcpt_pid'] > 0 && $ra['last_pid'] > 0 && $ra['tax_no'] === '', 'ac_pending: 2 payments, both still without a receipt, no tax bill yet');
+$rn = call($admin, 'acc', 'receipt_no', ['payment_id' => $ra['rcpt_pid']]);
+chk($rn['_code'] === 200 && ($rn['receipt_no'] ?? '') !== '', 'the first pending payment gets its receipt number');
+$ra2 = find_by(call($acct, 'acc', 'ac_pending')['rows'] ?? [], 'id', $pidA);
+chk($ra2 && $ra2['no_rcpt'] === 1 && $ra2['rcpt_pid'] !== $ra['rcpt_pid'], 'ac_pending: a receipt made leaves one payment pending, the next one is offered');
 chk(find_by($pp['rows'], 'id', $pidC) === null, 'ac_pending: overpaid project absent');
+$cA = call($acct, 'acc', 'ac_cost', null, "&project_id=$pidA");
+chk($cA['_code'] === 200 && (float)$cA['paid'] == 80000 && (float)$cA['cust_paid'] == 50000, 'Project cost sheet: ₹80,000 received, ₹50,000 of it from the customer (the rest from the bank)');
 $dues = array_column($pp['rows'], 'due'); $sorted = $dues; rsort($sorted);
 chk($dues === $sorted, 'ac_pending ordered by due DESC');
 $pe = call($acct, 'acc', 'ac_pending', null, '&early=1');

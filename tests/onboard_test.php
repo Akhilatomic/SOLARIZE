@@ -138,6 +138,23 @@ chk(call($admin, 'profile', 'cost_get', null, '&customer_id=999999')['_code'] ==
 $s = call($admin, 'profile', 'cost_save', ['customer_id' => $c1, 'plant_cost' => '2,60,000', 'kseb_extra' => 1, 'kseb_extra_amt' => 4130]);
 chk($s['_code'] === 200 && $s['cost'] == 260000 && $s['kseb_extra'] === 1 && $s['kseb_extra_amt'] == 4130 && $s['balance'] == 110000, 'admin changes the plant cost and notes the KSEB charges');
 chk((float)$one('SELECT cost FROM projects WHERE id=?', [$p1]) === 260000.0, 'the customer\'s one project follows, so Accounts agree');
+
+/* 7b. the admin deletes the plant cost: to the Recycle bin, the one project's value cleared, payments kept; a restore brings both back */
+chk(call($sales, 'profile', 'cost_delete', ['customer_id' => $c1])['_code'] === 403 && (float)$one('SELECT plant_cost FROM cust_cost WHERE customer_id=?', [$c1]) === 260000.0, 'only the admin can delete the plant cost');
+$s = call($admin, 'profile', 'cost_delete', ['customer_id' => $c1]);
+chk($s['_code'] === 200 && $s['cost'] == 0 && $s['agreed'] == 0 && $s['kseb_extra'] === 0 && $s['paid'] == 150000, 'admin deletes the plant cost; the ₹1,50,000 received stays');
+chk(!$one('SELECT COUNT(*) FROM cust_cost WHERE customer_id=?', [$c1]) && (float)$one('SELECT cost FROM projects WHERE id=?', [$p1]) === 0.0, 'the agreed cost and the one project\'s value are cleared');
+$tid = (int)$one("SELECT id FROM trash WHERE kind='Plant cost' ORDER BY id DESC LIMIT 1");
+chk($tid > 0, 'the plant cost is in the Recycle bin');
+chk(call($admin, 'profile', 'cost_delete', ['customer_id' => $c1])['_code'] === 400, 'deleting again: nothing to delete');
+chk(call($admin, 'trash', 'restore', ['id' => $tid])['_code'] === 200 && (float)$one('SELECT plant_cost FROM cust_cost WHERE customer_id=?', [$c1]) === 260000.0
+  && (float)$one('SELECT cost FROM projects WHERE id=?', [$p1]) === 260000.0, 'restoring brings back the agreed cost and the project\'s value');
+/* an older customer with the cost on the project only: still restorable */
+$db->prepare('DELETE FROM cust_cost WHERE customer_id=?')->execute([$c1]);
+$s = call($admin, 'profile', 'cost_delete', ['customer_id' => $c1]);
+$tid = (int)$one("SELECT id FROM trash WHERE kind='Plant cost' ORDER BY id DESC LIMIT 1");
+chk($s['_code'] === 200 && (float)$one('SELECT cost FROM projects WHERE id=?', [$p1]) === 0.0 && call($admin, 'trash', 'restore', ['id' => $tid])['_code'] === 200
+  && (float)$one('SELECT cost FROM projects WHERE id=?', [$p1]) === 260000.0, 'a cost kept on the project only can be deleted and restored too');
 chk(call($admin, 'profile', 'cost_save', ['customer_id' => $c1, 'plant_cost' => 0])['_code'] === 400, 'a plant cost of 0 is refused');
 $s = call($admin, 'profile', 'cost_save', ['customer_id' => $c3, 'plant_cost' => 150000, 'kseb_extra' => 0]);
 chk($s['_code'] === 200 && $s['agreed'] == 150000, 'admin enters the cost for a customer added without it');

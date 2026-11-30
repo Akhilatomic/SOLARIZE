@@ -269,7 +269,7 @@ async function payTab(box, c, id) {
         <td class="pcz-pa"><button class="ib" type="button" data-pe="${+x.id}" data-pp="${+p.id}" title="Edit this payment" aria-label="Edit this payment"><i class="i i-pencil"></i></button><button class="ib" type="button" data-pd="${+x.id}" title="Delete this payment" aria-label="Delete this payment"><i class="i i-trash"></i></button></td></tr>`; }).join('')}
       </tbody><tfoot><tr><td>Total</td><td class="num pyt-nw"><b>${inr(p.paid)}</b></td><td colspan="${by ? 5 : 4}" class="mut">${p.payments.length} payment${p.payments.length === 1 ? '' : 's'}</td></tr></tfoot></table></div>`; };
   const acct = tk.state === 'off' ? 'Not shown in Accounts. Payments can still be recorded here.'
-    : tk.state === 'done' ? `Completed${tk.done_at ? ' on ' + esc(dmy(String(tk.done_at).slice(0, 10))) : ''}${tk.done_by ? ' · ' + esc(tk.done_by) : ''}.` : 'Listed under In progress.';
+    : tk.state === 'done' ? `Completed${tk.done_at ? ' on ' + esc(dmy(String(tk.done_at).slice(0, 10))) : ''}${tk.done_by ? ' · ' + esc(tk.done_by) : ''}.` : s.paid > 0 ? 'Listed under In progress.' : 'Shows under In progress once the first payment is recorded.';
   box.innerHTML = `<div class="pyt"><div class="pyt-main">
      <div class="card pfc"><div class="pfch"><i class="i i-card"></i><h3>Payments</h3><span class="pill">Admin only</span><span class="sp"></span><button class="btn sm" id="pczpay" type="button"><i class="i i-plus"></i> Record payment</button></div>
       <div class="pcz-sum"><div><small>Total plant cost</small><b>${has ? inr(s.cost) : 'Not entered'}</b></div><div><small>Received</small><b class="pcz-g">${inr(s.paid)}</b></div><div><small>Balance</small><b class="${s.balance > 0 ? 'over' : ''}">${has ? inr(s.balance) : '—'}</b></div></div>
@@ -311,9 +311,15 @@ async function payTab(box, c, id) {
       <div><label>KSEB charges</label><select id="pczx"><option value="0">Included in the plant cost</option><option value="1" ${s.kseb_extra ? 'selected' : ''}>Additional (paid on top)</option></select></div>
       <div class="full" id="pczab" ${s.kseb_extra ? '' : 'hidden'}><label>KSEB charges amount (₹) — leave empty if it is not known yet</label><input id="pcza" inputmode="numeric" autocomplete="off" value="${s.kseb_extra_amt > 0 ? s.kseb_extra_amt.toLocaleString('en-IN') : ''}"></div></div>
       <p class="mut" style="font-size:12.5px;margin:10px 0 0">${multi ? `This customer has ${s.projects.length} projects. Each project keeps its own value (edit it on the project); the figure here is the cost agreed in the approved quotation.` : s.projects.length ? 'The project’s value follows this figure, so Accounts and the tax bill agree.' : 'A project started for this customer takes this figure as its value.'}</p>
-      <div class="bar u-mt14"><button class="btn" id="pczsv">Save</button><button class="btn sec" id="pczcx">Cancel</button></div>`);
+      <div class="bar u-mt14"><button class="btn" id="pczsv">Save</button><button class="btn sec" id="pczcx">Cancel</button>${has && !multi ? '<span class="sp"></span><button class="btn bad" id="pczdl" type="button"><i class="i i-trash"></i> Delete</button>' : ''}</div>`);
     $('#pczx', m).onchange = e => { $('#pczab', m).hidden = e.target.value !== '1'; };
     $('#pczcx', m).onclick = () => m.remove();
+    /* Delete (owner, 2026-11-30): the plant cost goes to the Recycle bin; with one project its value is cleared too. Payments stay. */
+    const dl = $('#pczdl', m);
+    if (dl) dl.onclick = async () => {
+      if (!await ask(`Delete the plant cost of ${inr(s.cost)} for ${c.name}?\n\n${s.projects.length ? 'The project’s value is cleared too, so Accounts and the tax bill no longer show it. ' : ''}${s.paid > 0 ? `The ${inr(s.paid)} already received stays recorded. ` : ''}It goes to the Recycle bin for ${RULE('trash_hours')} hours.`)) return;
+      dl.disabled = true;
+      try { await api('profile', 'cost_delete', { customer_id: id }); m.remove(); toast('Plant cost moved to the Recycle bin'); redraw(); } catch (x) { dl.disabled = false; } };
     $('#pczsv', m).onclick = async e => { const cost = onbNum($('#pczc', m).value); if (!(cost > 0)) return toast('Enter the total plant cost', true); const b = e.currentTarget; b.disabled = true;
       try { await api('profile', 'cost_save', { customer_id: id, plant_cost: cost, kseb_extra: $('#pczx', m).value === '1' ? 1 : 0, kseb_extra_amt: onbNum($('#pcza', m).value) }); m.remove(); toast('Plant cost saved'); redraw(); } catch (x) { b.disabled = false; } };
   };

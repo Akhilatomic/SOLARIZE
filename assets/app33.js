@@ -116,12 +116,26 @@ function acFill(tb, rows, html, empty) {
 /* ---------- pending projects (Overview's top 10 and the Pending payments tab) ---------- */
 const acPendHead = rem => `<thead><tr><th>Customer</th><th class="num">Plant</th><th class="num">Project price</th><th class="num">Received</th><th class="num">Pending</th><th>Last payment</th>${rem ? '<th>Last reminder</th>' : ''}<th><span class="acx-sr">Actions</span></th></tr></thead><tbody></tbody>`;
 const acRemCell = r => r.last_remind ? `${acDt(acDay(r.last_remind.at))}${r.last_remind.by ? `<span class="mut"> · ${esc(r.last_remind.by)}</span>` : ''}` : '<span class="mut">—</span>';
+/* receipt and tax bill status from the payments entered (owner, 2026-11-30): nothing until a payment is recorded; then
+   "Receipt pending (n)" while a payment has no receipt yet (opens the first one), else "Receipts done" (opens the latest),
+   and "Tax bill pending" until the customer's tax bill is made, then "Tax bill" with its number (opens the Tax bill tab) */
+const acDocBtns = r => {
+  if (!(+r.pays > 0)) return '';
+  const rc = +r.no_rcpt > 0
+    ? `<button type="button" class="btn sec sm acx-pend" data-acx-a="rcpt" data-pid="${+r.rcpt_pid}" title="${+r.no_rcpt} payment${+r.no_rcpt === 1 ? '' : 's'} without a receipt yet: make the receipt"><i class="i i-receipt"></i> Receipt pending${+r.no_rcpt > 1 ? ` (${+r.no_rcpt})` : ''}</button>`
+    : `<button type="button" class="btn sec sm acx-done" data-acx-a="rcpt" data-pid="${+r.last_pid}" title="Every payment has its receipt: open the latest"><i class="i i-check"></i> Receipts done</button>`;
+  const tx = r.tax_no
+    ? `<button type="button" class="btn sec sm acx-done" data-acx-a="tax" title="Tax bill ${esc(r.tax_no)} is made: open it"><i class="i i-check"></i> Tax bill</button>`
+    : `<button type="button" class="btn sec sm acx-pend" data-acx-a="tax" title="No tax bill yet: open the Tax bill tab to make it"><i class="i i-file"></i> Tax bill pending</button>`;
+  return rc + tx;
+};
 /* r.cust_due = what the customer still owes (on a loan project only their own share, price − loan amount); r.bank_only = a loan project
    where only the bank's part is left: no reminder (the customer owes nothing) */
 function acPendRow(r, rem) {
   const kw = acKw(r.kw), n = r.last_pay ? acDays(r.last_pay) : 0, part = r.loan === 'Yes' && !r.bank_only && +r.cust_due < +r.due;
   const acts = (!r.early && !r.bank_only && acCanRemind() ? `<button type="button" class="btn sec sm" data-acx-a="remind" title="WhatsApp payment reminder for ${esc(inrW(ACC.remindDue(r)))}: opens WhatsApp with the message ready"><i class="i i-whatsapp"></i> Reminder</button>` : '')
     + (canW('payments') ? '<button type="button" class="btn sec sm" data-acx-a="pay" title="Record a payment received"><i class="i i-plus"></i> Payment</button>' : '')
+    + acDocBtns(r)
     + acExpBtn(r.id)
     + `<a class="ib" href="#/customers/${+r.customer_id}" title="Open customer" aria-label="Open customer"><i class="i i-user"></i></a>`;
   return `<tr data-id="${+r.id}"><td class="acx-cn"><a href="#/customers/${+r.customer_id}">${esc(r.customer || r.title || '')}</a>${acLoan(r)}${r.bank_only ? ' <span class="pill b acx-tag" title="The customer has paid their share; the rest comes from the loan bank, so there is no reminder">Bank\'s part only</span>' : ''}${r.stage ? `<small>${esc(r.stage)}</small>` : ''}</td>
@@ -135,6 +149,8 @@ function acPendBind(tb, rows, reload) {
     const b = e.target.closest('[data-acx-a]'), tr = b && b.closest('tr[data-id]'), r = tr && rows().find(x => x.id === +tr.dataset.id);
     if (!r || b.disabled) return;
     if (b.dataset.acxA === 'pay') return acAddPayment(r, reload);
+    if (b.dataset.acxA === 'rcpt') return acReceipt(+b.dataset.pid, { onChange: reload }); /* opens the receipt (a pending one gets its number there) */
+    if (b.dataset.acxA === 'tax') { PFT = 'tax'; PFT_ID = r.customer_id; location.hash = '#/customers/' + r.customer_id; return; } /* the customer's Tax bill tab */
     b.disabled = true;
     try { await acRemind(r, () => { const c = tb.querySelector(`tr[data-id="${r.id}"] [data-acx-rm]`); if (c) c.innerHTML = acRemCell(r); }); }
     finally { b.disabled = false; }
@@ -264,7 +280,7 @@ function acTrackRow(r, done) {
     <td class="num">${inrW(r.paid)}${r.cost > 0 ? `<small class="acx-ip-pc">${pct}%</small>` : ''}</td>
     <td class="num ${r.due > 1 ? 'over' : ''}">${r.cost > 0 ? inrW(r.due) : '<span class="mut">—</span>'}</td>
     <td>${done ? `${acDt(acDay(r.done_at))}${r.done_by ? `<span class="mut"> · ${esc(r.done_by)}</span>` : ''}` : r.last_pay ? `${acDt(r.last_pay)} <span class="mut">· ${acAgo(n)}</span>` : '<span class="mut">No payment yet</span>'}</td>
-    <td class="acx-act">${acts}${acExpBtn(r.project_id)}<a class="ib" href="#/customers/${r.customer_id}" title="Open customer" aria-label="Open customer"><i class="i i-user"></i></a></td></tr>`;
+    <td class="acx-act">${acts}${acDocBtns(r)}${acExpBtn(r.project_id)}<a class="ib" href="#/customers/${r.customer_id}" title="Open customer" aria-label="Open customer"><i class="i i-user"></i></a></td></tr>`;
 }
 async function acTrackTab(box, done) {
   const load = () => api('acc', 'ac_track', undefined, done ? '&state=done' : '');
@@ -276,7 +292,7 @@ async function acTrackTab(box, done) {
       <span class="sp"></span>${!done && canW('accounts') ? '<button type="button" class="btn sec sm" data-acx-all hidden></button>' : ''}</div>
     <div class="card tw"><table class="acx-pt" data-min="1090"><thead><tr><th>Customer</th><th>Project</th><th class="num">Plant cost</th><th class="num">Received</th><th class="num">Pending</th><th>${done ? 'Completed' : 'Last payment'}</th><th><span class="acx-sr">Actions</span></th></tr></thead><tbody></tbody></table></div>
     <p class="acx-note">${done ? 'Customers whose payment is complete, moved here from In progress. Move back returns one to In progress.'
-      : 'Every customer is on this list from the day they are added, until moved to Completed. Completed is for a customer whose payment is complete; an admin can also close one with a balance left. To take a customer off Accounts, switch off “Show in Accounts” on their Payments tab.'}</p></div>`;
+      : 'A customer is on this list once a payment is recorded for them, until moved to Completed. Completed is for a customer whose payment is complete; an admin can also close one with a balance left. To take a customer off Accounts, switch off “Show in Accounts” on their Payments tab.'}</p></div>`;
   const tb = $('table', box); let L = [];
   const pass = (r, f) => f === 'all' || (f === 'none' ? !(r.pays > 0) : f === 'full' ? !!r.full : !r.full && r.pays > 0);
   const draw = () => {
@@ -297,6 +313,8 @@ async function acTrackTab(box, done) {
     const a = b.dataset.acxA;
     if (a === 'pay') { let pid = r.project_id; if (!pid) { b.disabled = true; pid = await acProjectFor(r.customer_id, r.cost); b.disabled = false; if (!pid) return; }
       return acPayForm({ pid, customer: r.customer, kw: r.kw, loan: r.loan, due: r.due }, null, { done: reload }); }
+    if (a === 'rcpt') return acReceipt(+b.dataset.pid, { onChange: reload });
+    if (a === 'tax') { PFT = 'tax'; PFT_ID = r.customer_id; location.hash = '#/customers/' + r.customer_id; return; }
     let body = { customer_id: r.customer_id, done: a === 'done' ? 1 : 0 };
     if (a === 'done' && !r.full) { /* a balance is left (or no plant cost): only an admin may close it, after a confirm */
       if (ME.role !== 'admin') return toast(r.cost > 0 ? `${inrW(r.due)} is still pending, so this customer stays In progress.` : 'Enter the total plant cost first.', true);

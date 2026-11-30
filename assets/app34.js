@@ -243,7 +243,10 @@ function acCsTiles() {
   const T = ACC.sheetTotals(ACS.lines, c.amount, acDef()), P = ACC.profit({ price: p.cost, taxable: d.taxable, lines: ACS.lines, comm: c.amount }), G = ACC.listGap(P.before, T.cust);
   const paid = +d.paid || 0, priced = +p.cost > 0 || +d.taxable > 0;
   const t = (k, label, val, sub, cls, tip) => `<div class="card acx-t ${cls || ''}" data-acx-t="${k}"${tip ? ` title="${esc(tip)}"` : ''}><small>${label}</small><b>${val}</b><em>${sub}</em></div>`;
-  box.innerHTML = t('income', 'Income', inrW(paid), +p.cost ? `of ${inrW(p.cost)} price${paid >= +p.cost - 1 ? ' · fully paid' : ''}` : 'project price not set', '', 'Payments received for this project (Tax bill tab and Accounts)')
+  /* who paid: the customer's own payments, and the loan bank's part when there is one */
+  const cp = d.cust_paid == null ? paid : +d.cust_paid || 0, bp = Math.max(0, ACC.r2(paid - cp));
+  const who = `<br><span class="acx-bpt">Received from the customer ${inrW(cp)}${bp > 0 ? ` · from the bank (loan) ${inrW(bp)}` : ''}</span>`;
+  box.innerHTML = t('income', 'Income', inrW(paid), (+p.cost ? `of ${inrW(p.cost)} price${paid >= +p.cost - 1 ? ' · fully paid' : ''}` : 'project price not set') + who, '', 'Payments received for this project (Tax bill tab and Accounts): what the customer paid, and what the loan bank paid')
     + t('expense', 'Project cost', inrW(T.expense), `purchases ${inrW(T.purchases)} · services ${inrW(T.services)} · ${ck} ${inrW(T.comm)}${T.n ? `<br><span class="acx-bpt">Purchased ${inrW(T.bought)} · To buy ${inrW(T.tobuy)}</span>` : ''}${T.missing ? ` · <span class="acx-late">${acPl(T.missing, 'line')} without a dealer price</span>` : ''}`, T.missing ? 'acx-warn' : '', 'Before GST: quantity × dealer price of every line, plus the commission / incentive')
     + t('profit', 'Profit', P.profit < 0 ? '−' + inrW(-P.profit) : inrW(P.profit), priced ? `${P.margin.toLocaleString('en-IN', { maximumFractionDigits: 2 })}% margin · before GST` : 'project price not set', P.profit < 0 ? 'acx-neg' : P.profit > 0 ? 'acx-pos' : '',
       `Project price before GST ${inrW(P.before)}${+d.taxable > 0 ? ' (from the tax bill)' : +p.cost ? ` (${inrW(p.cost)} ÷ ${ACC.GST_DIV})` : ''} − expense ${inrW(T.expense)}`)

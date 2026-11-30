@@ -958,7 +958,19 @@ function convertBox(l, done) {
 }
 
 // ---------- Customers ----------
-let CUF = { q: '', st: '', sort: 'feas' }; /* the list opens with the feasibility that runs out first on top (the AF/RF column) */
+/* Customers › owner filter (owner, 2026-11-30: "show filter - based on owner / user / all / admin"): all owners, my customers,
+   customers owned by an admin, customers without an owner, or one person. The people listed are the owners of the customers on the list. */
+const custOwnMatch = (c, ow) => !ow ? true : ow === 'me' ? +c.owner_id === +ME.id : ow === 'admin' ? c.owner_role === 'admin'
+  : ow === 'none' ? !(+c.owner_id > 0) : +c.owner_id === +ow;
+const custOwnSelect = cs => {
+  const ppl = [...new Map(cs.filter(c => +c.owner_id > 0).map(c => [+c.owner_id, c])).values()]
+    .sort((a, b) => String(a.owner_name || '').localeCompare(String(b.owner_name || '')));
+  if (CUF.ow && !['me', 'admin', 'none'].includes(CUF.ow) && !ppl.some(c => String(c.owner_id) === String(CUF.ow))) CUF.ow = ''; /* that person owns none now */
+  const o = (v, t) => `<option value="${esc(v)}" ${String(CUF.ow) === String(v) ? 'selected' : ''}>${esc(t)}</option>`;
+  return `<select id="cown" title="Owner">${o('', 'All owners')}${o('me', 'My customers')}${o('admin', 'Owned by admin')}${o('none', 'No owner')}
+    ${ppl.length ? `<optgroup label="Owner">${ppl.map(c => o(c.owner_id, (+c.owner_id === +ME.id ? 'You' : c.owner_name || 'User #' + c.owner_id) + (c.owner_role === 'admin' ? ' (admin)' : ''))).join('')}</optgroup>` : ''}</select>`;
+};
+let CUF = { q: '', st: '', sort: 'feas', ow: '' }; /* ow: owner filter ('' all, 'me', 'admin' = owned by an admin, 'none' = no owner, or a user id) */ /* the list opens with the feasibility that runs out first on top (the AF/RF column) */
 const STC = { New: 'b', Survey: 'y', Design: 'y', Quotation: 'p', Approval: 'p', Material: 'y', Installation: 'c', 'Net-meter': 'c', Commissioned: 'g', Subsidy: 'g', Closed: 'g' };
 async function convertLeadModal() {
   const ls = (await api('leads', 'list')).filter(l => l.can_edit && !l.customer_id && !['Won', 'Lost'].includes(l.status));
@@ -983,8 +995,9 @@ async function pgCustomers() {
   if (CUF.ownFor !== ME.id) { CUF.ownFor = ME.id; CUF.own = ownView('customers'); } // Me / All remembered per person
   $('#main').innerHTML = `<div class="bar pghd"><div><div class="mut pghd-s" id="ccount"></div></div><span class="sp"></span>
    <button class="btn sec" id="cref"><i class="i i-refresh"></i> Refresh</button>${ME.role === 'admin' ? '<button class="btn sec" id="cimp" title="Import customers from a prepared file"><i class="i i-upload"></i> Import</button>' : ''}${canW('leads') ? '<button class="btn sec" id="cconv"><i class="i i-userplus"></i> Convert lead</button>' : ''}${w ? '<button class="btn" id="cnew"><i class="i i-userplus"></i> Add Customer</button>' : ''}</div>
-   <div class="bar cbar fltbar${fltOpen('customers') ? ' fopen' : ''}" data-fk="customers" style="margin-top:12px">${ownSwitch('customers', CUF.own)}<input id="cq" placeholder="Search by name, consumer no, phone, district…" value="${esc(CUF.q)}">${fltBtn([CUF.st, CUF.sort && CUF.sort !== 'feas'].filter(Boolean).length, 'cflt')}
+   <div class="bar cbar fltbar${fltOpen('customers') ? ' fopen' : ''}" data-fk="customers" style="margin-top:12px">${ownSwitch('customers', CUF.own)}<input id="cq" placeholder="Search by name, consumer no, phone, district…" value="${esc(CUF.q)}">${fltBtn([CUF.st, CUF.sort && CUF.sort !== 'feas', CUF.ow].filter(Boolean).length, 'cflt')}
    <select id="cst"><option value="">All statuses</option>${['New', ...S.project_stages].map(x => `<option ${CUF.st === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+   ${custOwnSelect(cs)}
    <select id="csort">${[['feas', 'Feasibility expiry'], ['recent', 'Recent'], ['oldest', 'Oldest'], ['name', 'Name A–Z'], ['kw', 'Capacity']].map(([v, t]) => `<option value="${v}" ${CUF.sort === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
    <label class="hsw" title="Show status, next step and feasibility when you point at a customer"><input type="checkbox" id="chov" ${hoverOn() ? 'checked' : ''}><span class="hswt"></span>Hover info</label><span class="sp"></span>${canExport() ? '<button class="btn sec" id="cex" title="Export CSV"><i class="i i-download"></i> Export</button>' : ''}</div>
    <div class="card tw fitbox u-p0"><table id="ctb" class="ctb2" data-min="680"></table></div>`;
@@ -992,7 +1005,7 @@ async function pgCustomers() {
   let onScreen = 0; // rows on screen; a refresh (resize, discussion update) keeps at least this many
   const draw = reset => {
     const t = CUF.q.toLowerCase();
-    const rows = cs.filter(c => (CUF.own !== 'me' || OWN.mine.customers(c, ME)) && (!CUF.st || c.status === CUF.st) && (!t || [c.name, c.phone, c.consumer_no, c.district, c.address, c.email].join(' ').toLowerCase().includes(t)))
+    const rows = cs.filter(c => (CUF.own !== 'me' || OWN.mine.customers(c, ME)) && custOwnMatch(c, CUF.ow) && (!CUF.st || c.status === CUF.st) && (!t || [c.name, c.phone, c.consumer_no, c.district, c.address, c.email].join(' ').toLowerCase().includes(t)))
       .sort((a, b) => CUF.sort === 'name' ? a.name.localeCompare(b.name) : CUF.sort === 'kw' ? (b.kw || 0) - (a.kw || 0) : CUF.sort === 'oldest' ? (a.created > b.created ? 1 : -1) : (a.created < b.created ? 1 : -1))
       .sort((a, b) => CUF.sort === 'feas' ? FEASX.order(FEASX.map, a.id) - FEASX.order(FEASX.map, b.id) : 0) /* stable: the rest stay newest first */
       .sort((a, b) => CUF.sort === 'feas' ? 0 : discRank(b.id) - discRank(a.id) || (DISC.sum[a.id] && DISC.sum[b.id] ? String(DISC.sum[b.id].last_at).localeCompare(String(DISC.sum[a.id].last_at)) : 0)); // live discussions first
@@ -1064,6 +1077,7 @@ async function pgCustomers() {
   const drawSoon = debounce(() => draw(true), 120);
   $('#cq').oninput = e => { CUF.q = e.target.value; drawSoon(); };
   $('#cst').onchange = e => { CUF.st = e.target.value; draw(true); }; $('#csort').onchange = e => { CUF.sort = e.target.value; draw(true); };
+  if ($('#cown')) $('#cown').onchange = e => { CUF.ow = e.target.value; draw(true); };
   ownBind($('.cbar'), 'customers', v => { CUF.own = v; draw(true); });
   $('#cref').onclick = () => route();
   if ($('#cimp')) $('#cimp').onclick = () => custImport(() => route());

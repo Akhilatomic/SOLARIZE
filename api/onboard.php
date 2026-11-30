@@ -67,14 +67,30 @@ function cust_cost_summary($cid) {
   return ['cost' => $cost, 'agreed' => (float)$c['plant_cost'], 'from_project' => $pcost > 0 ? 1 : 0, 'kseb_extra' => (int)$c['kseb_extra'], 'kseb_extra_amt' => (float)$c['kseb_extra_amt'],
     'updated_by' => (string)$c['updated_by'], 'updated' => (string)$c['updated'], 'projects' => $projs, 'paid' => $paid, 'balance' => max(0, round($cost - $paid, 2)), 'quote' => $q ?: null, 'track' => acc_track_state($cid)];
 }
-/* profile/cost_get (GET) and profile/cost_save (POST): admin only */
+/* profile/cost_get (GET), profile/cost_save and profile/cost_delete (POST): admin only */
 function handle_cust_cost($a) {
   if (!is_admin()) fail('Only an admin can see the plant cost here', 403);
   if ($a === 'cost_get') {
     $cid = (int)($_GET['customer_id'] ?? 0); if (!row('SELECT id FROM customers WHERE id=?', [$cid])) fail('Customer not found', 404);
     out(cust_cost_summary($cid));
   }
-  $in = body(); $cid = (int)($in['customer_id'] ?? 0); if (!row('SELECT id FROM customers WHERE id=?', [$cid])) fail('Customer not found', 404);
+  $in = body(); $cid = (int)($in['customer_id'] ?? 0); $cu = row('SELECT id, name FROM customers WHERE id=?', [$cid]); if (!$cu) fail('Customer not found', 404);
+  /* profile/cost_delete (owner, 2026-11-30: "add delete option"): the agreed plant cost goes to the Recycle bin; with one project its value
+     (set by the plant cost) is cleared too, so the card and Accounts no longer show it. Payments stay as they are. */
+  if ($a === 'cost_delete') {
+    $c = row('SELECT * FROM cust_cost WHERE customer_id=?', [$cid]);
+    $ps = rows('SELECT id, cost FROM projects WHERE customer_id=?', [$cid]);
+    if (!$c && !(count($ps) === 1 && (float)$ps[0]['cost'] > 0)) fail('No plant cost is entered for this customer');
+    /* an older customer has the cost on the project only: keep it as the agreed cost first, so the Recycle bin can bring it back */
+    if (!$c) { cust_cost_set($cid, (float)$ps[0]['cost'], 0, 0); $c = row('SELECT * FROM cust_cost WHERE customer_id=?', [$cid]); }
+    /* restoring from the Recycle bin brings the agreed cost back, and the one project's value while that is still empty (relink) */
+    $one = count($ps) === 1 && (float)$ps[0]['cost'] > 0 ? [['projects', 'cost', (float)$ps[0]['cost'], [(int)$ps[0]['id']]]] : [];
+    if ($c) { trash_put('Plant cost', $cu['name'] . ' · ₹' . number_format((float)$c['plant_cost']), [['cust_cost', 'customer_id=?', [$cid]]], [['customers', $cid, 'the customer']], $one);
+      q('DELETE FROM cust_cost WHERE customer_id=?', [$cid]); }
+    if (count($ps) === 1) q('UPDATE projects SET cost=0, updated=CURRENT_TIMESTAMP WHERE id=?', [$ps[0]['id']]);
+    audit('plant_cost', 'customers', $cid, 'Plant cost deleted' . ($c ? ' (was ₹' . number_format((float)$c['plant_cost']) . ')' : ''));
+    out(cust_cost_summary($cid));
+  }
   $cost = (float)preg_replace(ONB_NUM, '', (string)($in['plant_cost'] ?? ''));
   if (!($cost > 0)) fail('Enter the total plant cost'); if ($cost > 1e9) fail('The total plant cost is too large');
   $extra = !empty($in['kseb_extra']) && !in_array(strtolower((string)$in['kseb_extra']), ['0', 'false', 'no', 'off'], true) ? 1 : 0;

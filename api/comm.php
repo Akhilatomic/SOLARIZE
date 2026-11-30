@@ -104,6 +104,9 @@ function comm_fold(array $rs): array {
   foreach ($rs as $r) {
     if (isset($d['dup'][$r['customer_id']])) continue;
     $r['dupes'] = $extra[$r['customer_id']] ?? [];
+    /* the same customer entered twice: the duplicate record's project cost and payments count on this row too (acc_track_money,
+       the figures Accounts shows for it), so the row matches what the customer has actually paid */
+    foreach ($r['dupes'] as $x) { [$cost, $paid] = acc_track_money($x['id']); $r['cost'] = round($r['cost'] + $cost, 2); $r['received'] = round($r['received'] + $paid, 2); }
     if (isset($d['twin'][$r['customer_id']])) $r['twin'] = ['id' => $d['twin'][$r['customer_id']][0], 'name' => $d['twin'][$r['customer_id']][1]];
     $out[] = $r;
   }
@@ -124,9 +127,11 @@ function comm_rows($where, $args = []) {
       COALESCE(cm.visible,0) visible, COALESCE(cm.note,'') note, COALESCE(cm.updated,'') updated, COALESCE(cm.updated_by,'') updated_by,
       COALESCE(cm.appr,'') appr, COALESCE(cm.appr_by,'') appr_by, COALESCE(cm.auto,0) auto, COALESCE(cm.calc,'') calc,
       COALESCE(NULLIF(c.lead_type,''),'office') lead_type, " . INC_MONTH . " ym, " . INC_KW . " kw, CASE WHEN lk.customer_id IS NULL THEN 0 ELSE 1 END from_lead,
-      u.id user_id, u.name user_name, u.role user_role, u.active user_active, COALESCE(pj.cost,0) cost, COALESCE(py.amt,0) received
+      u.id user_id, u.name user_name, u.role user_role, u.active user_active,
+      COALESCE(NULLIF(pj.cost,0), cc.plant_cost, 0) cost, COALESCE(py.amt,0) received /* as Accounts: the projects value, else the agreed plant cost */
     FROM customers c
     LEFT JOIN commissions cm ON cm.customer_id=c.id
+    LEFT JOIN cust_cost cc ON cc.customer_id=c.id
     JOIN users u ON u.id=COALESCE(NULLIF(cm.user_id,0), c.owner_id)" . INC_JOINS . "
     LEFT JOIN (SELECT pr.customer_id, SUM(p.amount) amt FROM payments p JOIN projects pr ON pr.id=p.project_id GROUP BY pr.customer_id) py ON py.customer_id=c.id
     WHERE $where ORDER BY c.id DESC", $args);

@@ -204,5 +204,16 @@ $F = call($admin, 'comm', 'for_customer', null, "&customer_id=$dupId");
 chk($F['_code'] === 200 && $F['row'] === null && (int)($F['dup_of']['id'] ?? 0) === (int)$kept['customer_id'], 'profile tab of the duplicate points to the listed record');
 chk(!in_array($dupId, array_map('intval', array_column(call($admin, 'comm', 'candidates'), 'id'))), 'the duplicate is not offered to add by hand');
 
+// project cost and payments received: the same figures as Accounts (projects' value, else the agreed plant cost), the duplicate's added in
+$keptId = (int)$kept['customer_id'];
+$pd = (int)(call($admin, 'projects', 'save', ['customer_id' => $dupId, 'title' => 'Roof 2 kW', 'cost' => 120000, 'stage' => 'New'])['id'] ?? 0);
+call($admin, 'payments', 'save', ['project_id' => $pd, 'date' => '2026-11-21', 'amount' => 30000, 'mode' => 'UPI', 'ref_no' => 'DUPPAY']);
+$noProj = (int)(onb($ba, 'customers', 'save', ['name' => 'Test Customer Agreed', 'phone' => '9000000077'], 210000)['id'] ?? 0);
+$L = call($admin, 'comm', 'list', null, '&kind=commission');
+$k = by_cid($L['rows'], $keptId); $a = by_cid($L['rows'], $noProj);
+[$kc, $kp] = [0, 0]; foreach ([$keptId, $dupId] as $x) { $m = call($admin, 'profile', 'cost_get', null, "&customer_id=$x"); $kc += $m['cost']; $kp += $m['paid']; }
+chk($k && abs($k['cost'] - $kc) < 0.01 && abs($k['received'] - $kp) < 0.01 && $k['received'] >= 30000, 'the listed row adds the duplicate record\'s project cost and payments');
+chk($a && abs($a['cost'] - 210000) < 0.01 && $a['received'] == 0, 'no project yet: the plant cost agreed when the customer was added, as in Accounts');
+
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);
