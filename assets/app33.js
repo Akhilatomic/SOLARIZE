@@ -89,6 +89,15 @@ const inrW = n => { const v = +n || 0; return Math.abs(v - Math.round(v)) < 0.00
 const acSigned = n => (+n < 0 ? '−' : '') + inrW(Math.abs(+n || 0));
 const acPct = n => `${ACC.r2(n)}%`;
 const acLoan = r => r.loan === 'Yes' ? ' <span class="pill acx-tag">Loan</span>' : '';
+/* a loan project's bank money on the Pending payments row (owner, 2026-11-30: "show bank part 1 and part 2 in accounts pending"):
+   part 1 and part 2 received ("not received" while 0), and bank payments recorded before the parts existed */
+const acBankParts = r => {
+  const b1 = +r.bank1 || 0, b2 = +r.bank2 || 0, b0 = +r.bank0 || 0;
+  if (r.loan !== 'Yes' && !(b1 + b2 + b0 > 0)) return '';
+  const v = n => n > 0 ? inrW(n) : '<span class="acx-late">not received</span>';
+  return `<small class="acx-cp" title="Bank loan, part 1 received">Bank part 1: ${v(b1)}</small><small class="acx-cp" title="Bank loan, part 2 received">Bank part 2: ${v(b2)}</small>`
+    + (b0 > 0 ? `<small class="acx-cp" title="Bank payments recorded without a part: edit one to set part 1 or 2">Bank, part not set: ${inrW(b0)}</small>` : '');
+};
 const acCanRemind = () => canW('payments') || canW('accounts'); /* the reminder is logged (acc/log needs payments or accounts write) */
 const acQ = s => String(s || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
 const acPer = P => `&period=${encodeURIComponent(P.key)}`;
@@ -139,7 +148,7 @@ function acPendRow(r, rem) {
     + acExpBtn(r.id)
     + `<a class="ib" href="#/customers/${+r.customer_id}" title="Open customer" aria-label="Open customer"><i class="i i-user"></i></a>`;
   return `<tr data-id="${+r.id}"><td class="acx-cn"><a href="#/customers/${+r.customer_id}">${esc(r.customer || r.title || '')}</a>${acLoan(r)}${r.bank_only ? ' <span class="pill b acx-tag" title="The customer has paid their share; the rest comes from the loan bank, so there is no reminder">Bank\'s part only</span>' : ''}${r.stage ? `<small>${esc(r.stage)}</small>` : ''}</td>
-    <td class="num">${kw ? esc(kw) + ' kW' : '<span class="mut">—</span>'}</td><td class="num">${inrW(r.cost)}</td><td class="num">${inrW(r.paid)}</td><td class="num over">${inrW(r.due)}${part ? `<small class="acx-cp" title="The customer's own share (price − loan amount) still unpaid; the rest comes from the bank">customer ${inrW(r.cust_due)}</small>` : ''}</td>
+    <td class="num">${kw ? esc(kw) + ' kW' : '<span class="mut">—</span>'}</td><td class="num">${inrW(r.cost)}</td><td class="num">${inrW(r.paid)}${acBankParts(r)}</td><td class="num over">${inrW(r.due)}${part ? `<small class="acx-cp" title="The customer's own share (price − loan amount) still unpaid; the rest comes from the bank">customer ${inrW(r.cust_due)}</small>` : ''}</td>
     <td>${r.last_pay ? `${acDt(r.last_pay)} <span class="${n > 30 ? 'acx-late' : 'mut'}">· ${acAgo(n)}</span>` : '<span class="mut">None yet</span>'}</td>
     ${rem ? `<td data-acx-rm>${acRemCell(r)}</td>` : ''}<td class="acx-act">${acts}</td></tr>`;
 }

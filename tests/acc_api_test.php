@@ -170,6 +170,8 @@ $cp = (int)(call($admin, 'payments', 'save', ['project_id' => $pidL, 'date' => '
 chk($partOf($cp) === '' && $partOf((int)(call($admin, 'payments', 'save', ['project_id' => $pidL, 'date' => '2026-11-11', 'amount' => 500, 'mode' => 'Loan', 'ref_no' => 'B9', 'src' => 'bank', 'bank_part' => '7'])['id'] ?? 0)) === '', 'a customer payment has no part, and only 1 or 2 is kept');
 $rcp = call($acct, 'acc', 'ac_receipt', null, "&payment_id=$bpId");
 chk(($rcp['payment']['bank_part'] ?? null) === '2', 'the receipt knows it is loan part 2');
+$rl = find_by(call($acct, 'acc', 'ac_pending')['rows'] ?? [], 'id', $pidL);
+chk($rl && (float)$rl['bank1'] == 0 && (float)$rl['bank2'] == 21000 && (float)$rl['bank0'] == 500, 'Pending payments row: bank part 1 ₹0, part 2 ₹21,000, ₹500 from the bank with no part');
 $dues = array_column($pp['rows'], 'due'); $sorted = $dues; rsort($sorted);
 chk($dues === $sorted, 'ac_pending ordered by due DESC');
 $pe = call($acct, 'acc', 'ac_pending', null, '&early=1');

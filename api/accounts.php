@@ -265,6 +265,9 @@ function acc_pending_rows($withEarly = false, $limit = 500, $withRemind = true) 
       CASE WHEN p.loan='Yes' THEN c.loan_amount ELSE '' END loan_amt,
       (SELECT MAX(date) FROM payments WHERE project_id=p.id) last_pay,
       (SELECT COUNT(*) FROM payments WHERE project_id=p.id) pays,
+      COALESCE((SELECT SUM(amount) FROM payments WHERE project_id=p.id AND src='bank' AND bank_part='1'),0) bank1,
+      COALESCE((SELECT SUM(amount) FROM payments WHERE project_id=p.id AND src='bank' AND bank_part='2'),0) bank2,
+      COALESCE((SELECT SUM(amount) FROM payments WHERE project_id=p.id AND src='bank' AND COALESCE(bank_part,'') NOT IN ('1','2')),0) bank0,
       (SELECT COUNT(*) FROM payments WHERE project_id=p.id AND COALESCE(receipt_no,'')='') no_rcpt,
       (SELECT id FROM payments WHERE project_id=p.id AND COALESCE(receipt_no,'')='' ORDER BY date, id LIMIT 1) rcpt_pid,
       (SELECT id FROM payments WHERE project_id=p.id ORDER BY date DESC, id DESC LIMIT 1) last_pid,
@@ -278,7 +281,7 @@ function acc_pending_rows($withEarly = false, $limit = 500, $withRemind = true) 
   foreach ($rs as &$r) {
     foreach (['id', 'customer_id', 'early', 'pays', 'no_rcpt', 'rcpt_pid', 'last_pid'] as $k) $r[$k] = (int)$r[$k];
     $r['tax_no'] = (string)($r['tax_no'] ?? ''); /* receipt / tax bill status on the row (owner, 2026-11-30): pays, no_rcpt = payments without a receipt yet */
-    foreach (['cost', 'paid', 'due'] as $k) $r[$k] = round((float)$r[$k], 2);
+    foreach (['cost', 'paid', 'due', 'bank1', 'bank2', 'bank0'] as $k) $r[$k] = round((float)$r[$k], 2); /* bank1 / bank2: the loan's part 1 and part 2 received; bank0: bank payments with no part */
     $r['cust_due'] = $r['due']; $r['bank_only'] = false;
     $loan = $r['loan'] === 'Yes' ? acc_loan_amt($r['loan_amt']) : 0;
     if ($loan > 0) { $left = max(0, max(0, $r['cost'] - $loan) - (float)$r['cust_paid']); $r['cust_due'] = round(min($left, $r['due']), 2); $r['bank_only'] = $left <= 1; }
