@@ -295,7 +295,7 @@ function acc_cats() {
 
 /* payments dated in the period, newest first; $withShares false = no share ticks (the overview only adds them up) */
 function acc_received_rows($from, $to, $withShares = true) {
-  $rs = rows("SELECT pa.id, pa.project_id, p.customer_id, c.name customer, pa.date, pa.amount, pa.mode, pa.ref_no, pa.receipt_no, pa.src, p.loan
+  $rs = rows("SELECT pa.id, pa.project_id, p.customer_id, c.name customer, pa.date, pa.amount, pa.mode, pa.ref_no, pa.receipt_no, pa.src, COALESCE(pa.bank_part,'') bank_part, p.loan
     FROM payments pa JOIN projects p ON p.id=pa.project_id JOIN customers c ON c.id=p.customer_id
     WHERE pa.date >= ? AND pa.date <= ? AND " . cust_scope('c') . ' ORDER BY pa.date DESC, pa.id DESC', [$from, $to]);
   $sh = [];
@@ -488,12 +488,12 @@ function handle_acc($a) {
       $p = acc_project((int)$pay['project_id']); $cid = (int)$p['customer_id'];
       $cols = 'id, name, phone, email, address, district, pincode, consumer_no' . (can('loans') ? ', jansamarth_id, loan_bank, loan_bank_email, loan_mgr_name, loan_mgr_phone' : '');
       $cu = row("SELECT $cols FROM customers WHERE id=?", [$cid]); $cu['id'] = (int)$cu['id'];
-      $pays = rows('SELECT id, date, amount, mode, ref_no, receipt_no, src, note FROM payments WHERE project_id=? ORDER BY date, id', [(int)$p['id']]);
+      $pays = rows('SELECT id, date, amount, mode, ref_no, receipt_no, src, bank_part, note FROM payments WHERE project_id=? ORDER BY date, id', [(int)$p['id']]);
       foreach ($pays as &$x) { $x['id'] = (int)$x['id']; $x['amount'] = (float)$x['amount']; $x['src'] = $x['src'] === 'bank' ? 'bank' : 'customer'; } unset($x);
       $latest = (int)(row('SELECT id FROM projects WHERE customer_id=? ORDER BY id DESC LIMIT 1', [$cid])['id'] ?? 0) === (int)$p['id'];
       $bill = null;
       if ($latest && ($b = row("SELECT number, issued_on, data FROM gen_docs WHERE customer_id=? AND kind='tax'", [$cid]))) $bill = ['no' => $b['number'], 'date' => $b['issued_on'], 'total' => (float)((json_decode((string)$b['data'], true) ?: [])['grand'] ?? 0)];
-      $one = ['id' => (int)$pay['id'], 'project_id' => (int)$p['id'], 'date' => $pay['date'], 'amount' => (float)$pay['amount'], 'mode' => $pay['mode'], 'ref_no' => $pay['ref_no'], 'receipt_no' => $pay['receipt_no'], 'src' => $pay['src'] === 'bank' ? 'bank' : 'customer', 'note' => $pay['note']];
+      $one = ['id' => (int)$pay['id'], 'project_id' => (int)$p['id'], 'date' => $pay['date'], 'amount' => (float)$pay['amount'], 'mode' => $pay['mode'], 'ref_no' => $pay['ref_no'], 'receipt_no' => $pay['receipt_no'], 'src' => $pay['src'] === 'bank' ? 'bank' : 'customer', 'bank_part' => $pay['src'] === 'bank' ? (string)($pay['bank_part'] ?? '') : '', 'note' => $pay['note']];
       out(['payment' => $one, 'project' => ['id' => (int)$p['id'], 'kw' => $p['kw'], 'loan' => $p['loan'], 'cost' => (float)$p['cost']], 'customer' => $cu, 'payments' => $pays, 'bill' => $bill, 'company' => acc_company(),
         'shared' => acc_shares("l.payment_id=? AND l.kind='receipt'", [(int)$pay['id']])]);
     }

@@ -85,7 +85,14 @@ function handle_crud($t, $a) {
     case 'save':
       $v = pick($in, $cols);
       if ($t === 'leads' || $t === 'customers') $v['lead_type'] = lead_type_save($t, $in, (int)($in['id'] ?? 0));
-      if ($t === 'payments') $v['src'] = strtolower($v['src']) === 'bank' ? 'bank' : 'customer'; /* who paid: always exactly 'bank' (loan disbursement) or 'customer' */
+      if ($t === 'payments') {
+        $v['src'] = strtolower($v['src']) === 'bank' ? 'bank' : 'customer'; /* who paid: always exactly 'bank' (loan disbursement) or 'customer' */
+        /* bank_part: which loan disbursement a bank payment is, '1' or '2' (owner, 2026-11-30: "payment for bank loan party - customer
+           portion, part 1 and part 2"); '' = not set. A customer payment has none. A save without the field (an older page) keeps the saved one. */
+        $was = !empty($in['id']) ? (string)(row('SELECT bank_part FROM payments WHERE id=?', [(int)$in['id']])['bank_part'] ?? '') : '';
+        $bp = array_key_exists('bank_part', $in) ? (string)$in['bank_part'] : $was;
+        $v['bank_part'] = $v['src'] === 'bank' && in_array($bp, ['1', '2'], true) ? $bp : '';
+      }
       /* KSEB sub division / division / circle follow the consumer number or section office (api/kseb_offices.php) */
       if ($t === 'customers') $v = kseb_autofill($v, !empty($in['id']) ? row('SELECT consumer_no, kseb_section, kseb_subdivision, kseb_division, kseb_circle FROM customers WHERE id=?', [(int)$in['id']]) : null);
       if (isset($v['name']) && $v['name'] === '') fail('Name required');

@@ -57,7 +57,7 @@ function cust_cost_summary($cid) {
   $pcost = 0; $paid = 0;
   foreach ($projs as &$p) {
     $p['cost'] = (float)$p['cost'];
-    $p['payments'] = rows('SELECT id, date, amount, mode, ref_no, receipt_no, src, note FROM payments WHERE project_id=? ORDER BY date, id', [$p['id']]);
+    $p['payments'] = rows('SELECT id, date, amount, mode, ref_no, receipt_no, src, bank_part, note FROM payments WHERE project_id=? ORDER BY date, id', [$p['id']]);
     foreach ($p['payments'] as &$x) { $x['amount'] = (float)$x['amount']; $x['src'] = $x['src'] === 'bank' ? 'bank' : 'customer'; } unset($x);
     $p['paid'] = array_sum(array_column($p['payments'], 'amount')); $pcost += $p['cost']; $paid += $p['paid'];
   }

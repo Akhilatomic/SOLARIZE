@@ -159,6 +159,17 @@ chk($ra2 && $ra2['no_rcpt'] === 1 && $ra2['rcpt_pid'] !== $ra['rcpt_pid'], 'ac_p
 chk(find_by($pp['rows'], 'id', $pidC) === null, 'ac_pending: overpaid project absent');
 $cA = call($acct, 'acc', 'ac_cost', null, "&project_id=$pidA");
 chk($cA['_code'] === 200 && (float)$cA['paid'] == 80000 && (float)$cA['cust_paid'] == 50000, 'Project cost sheet: ₹80,000 received, ₹50,000 of it from the customer (the rest from the bank)');
+/* loan payments: customer portion, bank loan part 1 and part 2 (payments.bank_part), on a project of their own */
+[$cidL, $pidL] = $mkc('Pend Loanparts', '9000000019', 'Electrical installation', 400000);
+$bp = call($admin, 'payments', 'save', ['project_id' => $pidL, 'date' => '2026-11-10', 'amount' => 20000, 'mode' => 'Loan', 'ref_no' => 'LN2', 'src' => 'bank', 'bank_part' => '2']);
+$bpId = (int)($bp['id'] ?? 0); $partOf = fn($id) => (string)(find_by(call($admin, 'payments', 'list'), 'id', $id)['bank_part'] ?? '');
+chk($bpId > 0 && $partOf($bpId) === '2', 'a bank payment saved as loan part 2');
+call($admin, 'payments', 'save', ['id' => $bpId, 'project_id' => $pidL, 'date' => '2026-11-10', 'amount' => 21000, 'mode' => 'Loan', 'ref_no' => 'LN2', 'src' => 'bank']);
+chk($partOf($bpId) === '2', 'an edit from an older page (no bank_part sent) keeps part 2');
+$cp = (int)(call($admin, 'payments', 'save', ['project_id' => $pidL, 'date' => '2026-11-11', 'amount' => 1000, 'mode' => 'UPI', 'ref_no' => 'C1', 'src' => 'customer', 'bank_part' => '1'])['id'] ?? 0);
+chk($partOf($cp) === '' && $partOf((int)(call($admin, 'payments', 'save', ['project_id' => $pidL, 'date' => '2026-11-11', 'amount' => 500, 'mode' => 'Loan', 'ref_no' => 'B9', 'src' => 'bank', 'bank_part' => '7'])['id'] ?? 0)) === '', 'a customer payment has no part, and only 1 or 2 is kept');
+$rcp = call($acct, 'acc', 'ac_receipt', null, "&payment_id=$bpId");
+chk(($rcp['payment']['bank_part'] ?? null) === '2', 'the receipt knows it is loan part 2');
 $dues = array_column($pp['rows'], 'due'); $sorted = $dues; rsort($sorted);
 chk($dues === $sorted, 'ac_pending ordered by due DESC');
 $pe = call($acct, 'acc', 'ac_pending', null, '&early=1');

@@ -202,7 +202,7 @@ async function acProjectFor(customerId, cost) {
    (a reference no., or cash). j = {pid, customer, kw?, loan, due?}; p = a saved payment to correct (a receipt that needs its reference no.);
    o = {done(), why: the reason shown, open(id): opens the receipt (default acReceipt)}. */
 function acPayForm(j, p, o = {}) {
-  const loan = j.loan === 'Yes', src = p && p.src === 'bank' ? 'bank' : 'customer', due = +j.due || 0, kw = acKw(j.kw);
+  const loan = j.loan === 'Yes', src = p && p.src === 'bank' ? 'bank' : 'customer', who = ACC.whoOf(p), due = +j.due || 0, kw = acKw(j.kw);
   const modes = p && p.mode && !ACX_MODES.includes(p.mode) ? ACX_MODES.concat(p.mode) : ACX_MODES;
   const info = [kw && kw + ' kW', loan && 'Loan project', due > 0 && inrW(due) + ' pending'].filter(Boolean);
   const m = modal(`<div class="mh"><h3>${p ? 'Edit payment' : 'Add payment'} · ${esc(j.customer || '')}</h3><button type="button" class="ib" data-x title="Close" aria-label="Close"><i class="i i-x"></i></button></div>
@@ -211,14 +211,14 @@ function acPayForm(j, p, o = {}) {
      <div><label for="acx_ya">Amount (₹)</label><input id="acx_ya" inputmode="decimal" autocomplete="off" value="${p ? acV(p.amount) : ''}">${!p && due > 0 ? `<button type="button" class="acx-link acx-small" id="acx_yfull">Whole pending amount, ${inrW(due)}</button>` : ''}</div>
      <div><label for="acx_ym">Mode</label><select id="acx_ym">${modes.map(x => `<option ${p && x === p.mode ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
      <div><label for="acx_yr">Reference no.</label><input id="acx_yr" maxlength="60" autocomplete="off" value="${esc(p ? p.ref_no || '' : '')}"></div>
-     ${loan || src === 'bank' ? `<div><label for="acx_ys">From</label><select id="acx_ys"><option value="customer">Customer</option><option value="bank" ${src === 'bank' ? 'selected' : ''}>Bank (loan)</option></select></div>` : ''}
+     ${loan || src === 'bank' ? `<div><label for="acx_ys">From</label><select id="acx_ys">${ACC.whoOpts(who).map(([v, t]) => `<option value="${v}" ${who === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}
      <div class="full"><label for="acx_yn">Note</label><input id="acx_yn" maxlength="120" value="${esc(p ? p.note || '' : '')}" ${SPELL}></div></div>
     <p class="acx-note acx-top8">A receipt needs the reference number (UTR / cheque / transaction no.) unless the payment is in cash.${p && p.receipt_no ? ' The receipt keeps its number.' : ''}</p>
     <div class="bar acx-mft"><button type="button" class="btn" id="acx_ygo">${p ? 'Save' : 'Save payment'}</button><button type="button" class="btn sec" data-x>Cancel</button></div>`);
   const amt = $('#acx_ya', m), ref = $('#acx_yr', m), mode = $('#acx_ym', m), from = $('#acx_ys', m);
   const ph = () => { ref.placeholder = mode.value === 'Cash' ? 'Optional for cash' : 'UTR / cheque / transaction no.'; };
   let autoBank = false; /* mode Loan puts From on Bank; another mode puts it back, unless Bank was picked by hand */
-  mode.onchange = () => { ph(); if (!from) return; if (mode.value === 'Loan') { if (from.value !== 'bank') { from.value = 'bank'; autoBank = true; } } else if (autoBank) { from.value = 'customer'; autoBank = false; } };
+  mode.onchange = () => { ph(); if (!from) return; if (mode.value === 'Loan') { if (!/^bank/.test(from.value)) { from.value = 'bank1'; autoBank = true; } } else if (autoBank) { from.value = 'customer'; autoBank = false; } };
   if (from) from.onchange = () => { autoBank = false; };
   ph();
   $$('[data-x]', m).forEach(b => b.onclick = () => m.remove());
@@ -229,7 +229,7 @@ function acPayForm(j, p, o = {}) {
     if (!p && due > 0 && a > due + 1 && !await ask(`${inrW(a)} is more than the ${inrW(due)} pending on this project.\n\nSave it anyway?`)) return;
     const b = e.currentTarget; b.disabled = true;
     /* src is always sent: a save without it would turn a bank payment into a customer one */
-    const x = { project_id: j.pid, date: $('#acx_yd', m).value || today(), amount: a, mode: mode.value, ref_no: ref.value.trim(), note: $('#acx_yn', m).value.trim(), src: $('#acx_ys', m) ? $('#acx_ys', m).value : src };
+    const x = { project_id: j.pid, date: $('#acx_yd', m).value || today(), amount: a, mode: mode.value, ref_no: ref.value.trim(), note: $('#acx_yn', m).value.trim(), ...ACC.whoSave($('#acx_ys', m) ? $('#acx_ys', m).value : who) };
     if (p) x.id = p.id;
     let id = 0;
     try { id = +(await api('payments', 'save', x)).id || (p ? p.id : 0); } catch (er) { b.disabled = false; return; }
@@ -386,7 +386,7 @@ function acTicks(sh) {
 function acRecvRow(r) {
   const ref = String(r.ref_no || '').trim();
   return `<tr data-id="${+r.id}"><td>${acDt(r.date)}</td><td class="acx-cn"><a href="#/customers/${+r.customer_id}">${esc(r.customer)}</a>${acLoan(r)}</td>
-    <td>${r.src === 'bank' ? 'Bank (loan)' : 'Customer'}</td><td class="num">${inrW(r.amount)}</td>
+    <td>${esc(ACC.whoLabel(r))}</td><td class="num">${inrW(r.amount)}</td>
     <td>${esc(r.mode || '—')}${ref ? `<span class="mut"> · ${esc(ref)}</span>` : ''}</td>
     <td>${r.receipt_no ? esc(r.receipt_no) : !acIsCash(r) && !ref ? '<span class="acx-late">Needs reference no.</span>' : '<span class="mut">Not made yet</span>'}</td>
     <td class="acx-tks">${acTicks(r.shared)}</td>

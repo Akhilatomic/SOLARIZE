@@ -79,7 +79,7 @@ function gen_tax_draft($cid) {
 function gen_acct($cid) {
   $p = row('SELECT id, cost FROM projects WHERE customer_id=? ORDER BY id DESC LIMIT 1', [$cid]);
   if (!$p) return ['project_id' => 0, 'cost' => 0, 'payments' => [], 'paid' => 0];
-  $pay = rows('SELECT id, date, amount, mode, note, ref_no, receipt_no, src FROM payments WHERE project_id=? ORDER BY date, id', [$p['id']]);
+  $pay = rows('SELECT id, date, amount, mode, note, ref_no, receipt_no, src, bank_part FROM payments WHERE project_id=? ORDER BY date, id', [$p['id']]);
   foreach ($pay as &$x) $x['src'] = $x['src'] === 'bank' ? 'bank' : 'customer'; unset($x); /* who paid: the customer or the loan bank (an edit sends it back) */
   return ['project_id' => (int)$p['id'], 'cost' => (float)$p['cost'], 'payments' => $pay, 'paid' => array_sum(array_map(fn($x) => (float)$x['amount'], $pay))];
 }

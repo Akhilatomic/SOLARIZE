@@ -131,10 +131,18 @@ test('material list: no double rule on continuation pages, no dangling | in the 
   sub.forEach(t => assert.ok(!/^\s*\||\|\s*$/.test(t), JSON.stringify(t)));
 });
 test('who paid: a Loan-mode payment defaults to the bank, any other mode keeps the choice', () => {
-  assert.equal(ACC.payFrom('Loan', 'customer'), 'bank');
+  assert.equal(ACC.payFrom('Loan', 'customer'), 'bank1', 'mode Loan: the bank, part 1 unless part 2 is chosen');
+  assert.equal(ACC.payFrom('Loan', 'bank2'), 'bank2');
   assert.equal(ACC.payFrom('UPI', 'bank'), 'bank');
+  assert.equal(ACC.payFrom('UPI', 'bank2'), 'bank2');
   assert.equal(ACC.payFrom('Bank transfer', 'customer'), 'customer');
   assert.equal(ACC.payFrom('UPI', undefined), 'customer');
+  /* customer portion, bank loan part 1 and part 2 */
+  assert.deepEqual(ACC.WHO.map(x => x[0]), ['customer', 'bank1', 'bank2']);
+  assert.equal(ACC.whoOf({ src: 'bank', bank_part: '2' }), 'bank2'); assert.equal(ACC.whoOf({ src: 'bank', bank_part: '' }), 'bank'); assert.equal(ACC.whoOf({ src: 'customer', bank_part: '1' }), 'customer');
+  assert.deepEqual(ACC.whoSave('bank1'), { src: 'bank', bank_part: '1' }); assert.deepEqual(ACC.whoSave('customer'), { src: 'customer', bank_part: '' }); assert.deepEqual(ACC.whoSave('bank'), { src: 'bank', bank_part: '' });
+  assert.equal(ACC.whoLabel({ src: 'bank', bank_part: 2 }), 'Bank loan – part 2'); assert.equal(ACC.whoLabel({ src: 'bank' }), 'Bank (loan)'); assert.equal(ACC.whoLabel({ src: 'customer' }), 'Customer');
+  assert.equal(ACC.whoOpts('bank').length, 4); assert.equal(ACC.whoOpts('bank1').length, 3);
 });
 test('reminder amount: the customer part on a loan project, else what is due', () => {
   assert.equal(ACC.remindDue({ due: 290000, cust_due: 20000 }), 20000);
