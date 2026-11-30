@@ -172,6 +172,12 @@ $rcp = call($acct, 'acc', 'ac_receipt', null, "&payment_id=$bpId");
 chk(($rcp['payment']['bank_part'] ?? null) === '2', 'the receipt knows it is loan part 2');
 $rl = find_by(call($acct, 'acc', 'ac_pending')['rows'] ?? [], 'id', $pidL);
 chk($rl && (float)$rl['bank1'] == 0 && (float)$rl['bank2'] == 21000 && (float)$rl['bank0'] == 500, 'Pending payments row: bank part 1 ₹0, part 2 ₹21,000, ₹500 from the bank with no part');
+/* customer margin receipt before the margin is received: read only, no payment recorded */
+$nPays = count(call($admin, 'payments', 'list') ?? []);
+$mg = call($acct, 'acc', 'ac_margin', null, "&project_id=$pidL");
+chk($mg['_code'] === 200 && (int)$mg['project']['id'] === $pidL && (float)$mg['project']['cost'] == 400000 && $mg['customer']['name'] === 'Pend Loanparts' && count($mg['payments']) >= 3 && array_key_exists('company', $mg), 'ac_margin: the project, customer, payments so far and company for the margin receipt');
+chk(count(call($admin, 'payments', 'list') ?? []) === $nPays, 'ac_margin records no payment');
+chk(call($sales, 'acc', 'ac_margin', null, "&project_id=$pidL")['_code'] === 403 && call($acct, 'acc', 'ac_margin', null, '&project_id=999999')['_code'] === 404, 'ac_margin: needs Accounts (or Payments with Finance); unknown project 404');
 $dues = array_column($pp['rows'], 'due'); $sorted = $dues; rsort($sorted);
 chk($dues === $sorted, 'ac_pending ordered by due DESC');
 $pe = call($acct, 'acc', 'ac_pending', null, '&early=1');

@@ -258,7 +258,7 @@ async function payTab(box, c, id) {
   const pct = has ? Math.min(100, Math.round(s.paid / s.cost * 100)) : 0, full = has && s.balance <= 1, n = s.projects.reduce((k, p) => k + p.payments.length, 0);
   const kseb = s.kseb_extra ? `Additional — paid on top${s.kseb_extra_amt > 0 ? ' · ' + inr(s.kseb_extra_amt) : ' (amount not entered)'}` : has ? 'Included in the plant cost' : '—';
   const NEEDREF = 'A receipt needs the reference number (UTR / cheque / transaction no.) unless the payment was in cash.';
-  const rcBtn = x => x.receipt_no ? `<button class="acx-link" type="button" data-pr="${+x.id}" title="Open the receipt">${esc(x.receipt_no)}</button>`
+  const rcBtn = x => x.receipt_no ? `<button class="acx-link" type="button" data-pr="${+x.id}" title="Open the receipt">${esc(x.receipt_no)}</button> <button class="ib" type="button" data-pdl="${+x.id}" title="Download the receipt (PDF)" aria-label="Download the receipt"><i class="i i-download"></i></button>`
     : x.mode === 'Cash' || String(x.ref_no || '').trim() ? `<button class="btn sec sm" type="button" data-pr="${+x.id}" title="Give this payment a receipt number and open the receipt">Make receipt</button>`
       : `<button class="btn sec sm" type="button" data-pn="${+x.id}" title="${NEEDREF}">Add reference no.</button>`;
   /* each payment with what was still to come after it; "Paid by" only where the bank pays part (a loan project) */
@@ -271,7 +271,7 @@ async function payTab(box, c, id) {
   const acct = tk.state === 'off' ? 'Not shown in Accounts. Payments can still be recorded here.'
     : tk.state === 'done' ? `Completed${tk.done_at ? ' on ' + esc(dmy(String(tk.done_at).slice(0, 10))) : ''}${tk.done_by ? ' · ' + esc(tk.done_by) : ''}.` : s.paid > 0 ? 'Listed under In progress.' : 'Shows under In progress once the first payment is recorded.';
   box.innerHTML = `<div class="pyt"><div class="pyt-main">
-     <div class="card pfc"><div class="pfch"><i class="i i-card"></i><h3>Payments</h3><span class="pill">Admin only</span><span class="sp"></span><button class="btn sm" id="pczpay" type="button"><i class="i i-plus"></i> Record payment</button></div>
+     <div class="card pfc"><div class="pfch"><i class="i i-card"></i><h3>Payments</h3><span class="pill">Admin only</span><span class="sp"></span>${s.projects.some(p => p.loan === 'Yes') ? '<button class="btn sec sm" id="pczmr" type="button" title="A customer margin receipt for the bank, before the margin is received: no payment is recorded"><i class="i i-receipt"></i> Customer margin receipt</button>' : ''}<button class="btn sm" id="pczpay" type="button"><i class="i i-plus"></i> Record payment</button></div>
       <div class="pcz-sum"><div><small>Total plant cost</small><b>${has ? inr(s.cost) : 'Not entered'}</b></div><div><small>Received</small><b class="pcz-g">${inr(s.paid)}</b></div><div><small>Balance</small><b class="${s.balance > 0 ? 'over' : ''}">${has ? inr(s.balance) : '—'}</b></div></div>
       ${has ? `<div class="pyt-bar" role="img" aria-label="${pct}% of the plant cost received"><i style="width:${pct}%"></i></div><p class="mut pyt-pc">${pct}% of the plant cost received${n ? ` in ${n} payment${n === 1 ? '' : 's'}` : ''}</p>` : '<p class="mut pyt-pc">Enter the total plant cost to see the balance.</p>'}
       ${full && s.paid > 0 && tk.state === 'open' ? '<div class="pyt-ok"><i class="i i-check"></i><span>The payment is complete.</span><button class="btn sm" type="button" data-done="1">Move to Completed</button></div>' : ''}
@@ -290,12 +290,15 @@ async function payTab(box, c, id) {
   const projOf = b => s.projects.find(y => y.id == b.dataset.pp), payOf = pid => { for (const p of s.projects) { const x = p.payments.find(y => y.id == pid); if (x) return [p, x]; } return []; };
   const openRc = pid => acReceipt(pid, { onChange: redraw });
   /* Record payment: the same form as Accounts. A payment belongs to a project, so the first one starts the project with the plant cost. */
+  /* customer margin receipt before the margin is received (the latest loan project) */
+  if ($('#pczmr', box)) $('#pczmr', box).onclick = () => { const lp = s.projects.filter(p => p.loan === 'Yes').pop(); if (lp) acMarginReceipt(lp.id); };
   $('#pczpay', box).onclick = async e => {
     const b = e.currentTarget; let pj = s.projects[s.projects.length - 1];
     if (!pj) { b.disabled = true; const pid = await acProjectFor(id, s.cost); b.disabled = false; if (!pid) return; pj = { id: pid, kw: '', loan: '' }; }
-    acPayForm({ pid: pj.id, customer: c.name, kw: pj.kw, loan: pj.loan, due: s.balance }, null, { done: redraw, open: openRc });
+    acPayForm({ pid: pj.id, customer: c.name, kw: pj.kw, loan: pj.loan, due: s.balance, cost: s.cost }, null, { done: redraw, open: openRc });
   };
   $$('[data-pr]', box).forEach(b => b.onclick = () => openRc(+b.dataset.pr));
+  $$('[data-pdl]', box).forEach(b => b.onclick = async () => { b.disabled = true; try { await acReceipt(+b.dataset.pdl, { download: true }); } finally { b.disabled = false; } }); /* straight to the PDF */
   $$('[data-pn]', box).forEach(b => b.onclick = () => { const [p, x] = payOf(b.dataset.pn); if (x) acPayForm({ pid: p.id, customer: c.name, kw: p.kw, loan: p.loan }, x, { why: NEEDREF, done: redraw, open: openRc }); });
   $$('[data-pe]', box).forEach(b => b.onclick = () => { const p = projOf(b), x = p && p.payments.find(y => y.id == b.dataset.pe); if (x) acPayForm({ pid: p.id, customer: c.name, kw: p.kw, loan: p.loan }, x, { done: redraw, open: openRc }); });
   $$('[data-pd]', box).forEach(b => b.onclick = async () => { const [, x] = payOf(b.dataset.pd); if (!x || !await ask(`Delete the payment of ${inr(x.amount)} on ${dmy(x.date)}?\n\nIt goes to the Recycle bin for ${RULE('trash_hours')} hours.`)) return;

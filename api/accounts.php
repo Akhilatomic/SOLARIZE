@@ -461,7 +461,7 @@ function handle_acc($a) {
   /* receipts, templates and the share log are also open to the Payments roles; everything else needs Accounts.
      ac_receipt returns the price and amounts, so it also needs Finance; the writes (receipt_no, log) need write access. */
   if ($a === 'ac_tpl') { if (!can('payments') && !can('accounts')) fail('Not allowed for your role', 403); }
-  elseif ($a === 'ac_receipt') { if (!can('accounts') && !(can('payments') && can('finance'))) fail('Not allowed for your role', 403); }
+  elseif ($a === 'ac_receipt' || $a === 'ac_margin') { if (!can('accounts') && !(can('payments') && can('finance'))) fail('Not allowed for your role', 403); }
   elseif ($a === 'receipt_no' || $a === 'log') { if (!can('accounts', true) && !can('payments', true)) fail('Not allowed for your role', 403); }
   else need('accounts');
   $in = body();
@@ -499,6 +499,17 @@ function handle_acc($a) {
       $one = ['id' => (int)$pay['id'], 'project_id' => (int)$p['id'], 'date' => $pay['date'], 'amount' => (float)$pay['amount'], 'mode' => $pay['mode'], 'ref_no' => $pay['ref_no'], 'receipt_no' => $pay['receipt_no'], 'src' => $pay['src'] === 'bank' ? 'bank' : 'customer', 'bank_part' => $pay['src'] === 'bank' ? (string)($pay['bank_part'] ?? '') : '', 'note' => $pay['note']];
       out(['payment' => $one, 'project' => ['id' => (int)$p['id'], 'kw' => $p['kw'], 'loan' => $p['loan'], 'cost' => (float)$p['cost']], 'customer' => $cu, 'payments' => $pays, 'bill' => $bill, 'company' => acc_company(),
         'shared' => acc_shares("l.payment_id=? AND l.kind='receipt'", [(int)$pay['id']])]);
+    }
+    case 'ac_margin': { /* GET project_id: what a customer margin receipt needs before the margin is received (owner, 2026-11-30:
+         "sometimes we need to submit customer margin before the payment receive"). Read only: no payment is recorded and nothing counts
+         as received; the money is recorded as a payment, with its own receipt, when it comes. */
+      $p = acc_project((int)($_GET['project_id'] ?? 0)); $cid = (int)$p['customer_id'];
+      if (!row('SELECT 1 FROM customers c WHERE c.id=? AND ' . cust_scope('c'), [$cid])) fail('Customer not found', 404);
+      $cols = 'id, name, phone, email, address, district, pincode, consumer_no' . (can('loans') ? ', jansamarth_id, loan_bank, loan_bank_email, loan_mgr_name, loan_mgr_phone' : '');
+      $cu = row("SELECT $cols FROM customers WHERE id=?", [$cid]); $cu['id'] = (int)$cu['id'];
+      $pays = rows('SELECT id, date, amount, mode, ref_no, receipt_no, src, bank_part, note FROM payments WHERE project_id=? ORDER BY date, id', [(int)$p['id']]);
+      foreach ($pays as &$x) { $x['id'] = (int)$x['id']; $x['amount'] = (float)$x['amount']; $x['src'] = $x['src'] === 'bank' ? 'bank' : 'customer'; } unset($x);
+      out(['project' => ['id' => (int)$p['id'], 'kw' => $p['kw'], 'loan' => $p['loan'], 'cost' => (float)$p['cost']], 'customer' => $cu, 'payments' => $pays, 'bill' => null, 'company' => acc_company()]);
     }
 
     case 'log': {

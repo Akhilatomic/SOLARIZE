@@ -24,12 +24,18 @@ const ACC = {
   payFrom(mode, cur) { return mode === 'Loan' ? (/^bank[12]?$/.test(cur || '') ? cur : 'bank1') : /^bank[12]?$/.test(cur || '') ? cur : 'customer'; },
   /* who paid a loan project's payment (owner, 2026-11-30: "payment for bank loan party - customer portion, part 1 and part 2"):
      one choice in the forms ('customer', 'bank1', 'bank2'; 'bank' = an older bank payment with no part), saved as src + bank_part */
-  WHO: [['customer', 'Customer portion'], ['bank1', 'Bank loan – part 1'], ['bank2', 'Bank loan – part 2']],
+  /* owner, 2026-11-30: "customer margin, payment 1 (first disbursement) from bank 70%, payment 2 (final disbursement) from bank 20%";
+     the shares are a guide only (SPLIT), the amounts are typed by hand */
+  WHO: [['customer', 'Customer margin (about 10%)'], ['bank1', 'Bank – first disbursement (about 70%)'], ['bank2', 'Bank – final disbursement (about 20%)']],
+  SPLIT: { customer: 10, bank1: 70, bank2: 20 },
+  PART: { 1: 'first disbursement', 2: 'final disbursement' },
   whoOf(p) { return p && p.src === 'bank' ? (String(p.bank_part) === '2' ? 'bank2' : String(p.bank_part) === '1' ? 'bank1' : 'bank') : 'customer'; },
   whoSave(v) { const b = /^bank/.test(v || ''); return { src: b ? 'bank' : 'customer', bank_part: v === 'bank1' ? '1' : v === 'bank2' ? '2' : '' }; },
-  whoLabel(p) { return p && p.src === 'bank' ? (String(p.bank_part) === '1' || String(p.bank_part) === '2' ? 'Bank loan – part ' + p.bank_part : 'Bank (loan)') : 'Customer'; },
+  whoLabel(p) { return p && p.src === 'bank' ? (ACC.PART[String(p.bank_part)] ? 'Bank – ' + ACC.PART[String(p.bank_part)] : 'Bank (loan)') : 'Customer'; },
+  /* the guide amount for a choice: its usual share of the plant cost, rounded to the rupee (0 without a cost) */
+  whoGuide(v, cost) { const pc = ACC.SPLIT[v]; return pc && +cost > 0 ? Math.round(+cost * pc / 100) : 0; },
   /* the options of the choice; an older bank payment without a part keeps its own option until a part is picked */
-  whoOpts(cur) { return (cur === 'bank' ? ACC.WHO.concat([['bank', 'Bank loan (part not set)']]) : ACC.WHO); },
+  whoOpts(cur) { return (cur === 'bank' ? ACC.WHO.concat([['bank', 'Bank loan (first or final not set)']]) : ACC.WHO); },
   /* {pending} in the payment reminder: a pending row's cust_due (on a loan project only the customer's own part), else its due */
   remindDue(r) { return ACC.r2(r && r.cust_due !== undefined && r.cust_due !== null ? r.cust_due : r && r.due); },
   /* KSEB / stamp paper fees: each customer's own (Finance › Fees), added on a cost sheet with this note; never copied between projects */

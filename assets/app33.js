@@ -95,8 +95,8 @@ const acBankParts = r => {
   const b1 = +r.bank1 || 0, b2 = +r.bank2 || 0, b0 = +r.bank0 || 0;
   if (r.loan !== 'Yes' && !(b1 + b2 + b0 > 0)) return '';
   const v = n => n > 0 ? inrW(n) : '<span class="acx-late">not received</span>';
-  return `<small class="acx-cp" title="Bank loan, part 1 received">Bank part 1: ${v(b1)}</small><small class="acx-cp" title="Bank loan, part 2 received">Bank part 2: ${v(b2)}</small>`
-    + (b0 > 0 ? `<small class="acx-cp" title="Bank payments recorded without a part: edit one to set part 1 or 2">Bank, part not set: ${inrW(b0)}</small>` : '');
+  return `<small class="acx-cp" title="Bank: first disbursement (about 70%) received">First disbursement: ${v(b1)}</small><small class="acx-cp" title="Bank: final disbursement (about 20%) received">Final disbursement: ${v(b2)}</small>`
+    + (b0 > 0 ? `<small class="acx-cp" title="Bank payments recorded before the disbursements were told apart: edit one to set first or final">Bank, not set: ${inrW(b0)}</small>` : '');
 };
 const acCanRemind = () => canW('payments') || canW('accounts'); /* the reminder is logged (acc/log needs payments or accounts write) */
 const acQ = s => String(s || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -145,6 +145,7 @@ function acPendRow(r, rem) {
   const acts = (!r.early && !r.bank_only && acCanRemind() ? `<button type="button" class="btn sec sm" data-acx-a="remind" title="WhatsApp payment reminder for ${esc(inrW(ACC.remindDue(r)))}: opens WhatsApp with the message ready"><i class="i i-whatsapp"></i> Reminder</button>` : '')
     + (canW('payments') ? '<button type="button" class="btn sec sm" data-acx-a="pay" title="Record a payment received"><i class="i i-plus"></i> Payment</button>' : '')
     + acDocBtns(r)
+    + (r.loan === 'Yes' ? '<button type="button" class="btn sec sm" data-acx-a="mr" title="Customer margin receipt for the bank, before the margin is received: no payment is recorded"><i class="i i-receipt"></i> Margin receipt</button>' : '')
     + acExpBtn(r.id)
     + `<a class="ib" href="#/customers/${+r.customer_id}" title="Open customer" aria-label="Open customer"><i class="i i-user"></i></a>`;
   return `<tr data-id="${+r.id}"><td class="acx-cn"><a href="#/customers/${+r.customer_id}">${esc(r.customer || r.title || '')}</a>${acLoan(r)}${r.bank_only ? ' <span class="pill b acx-tag" title="The customer has paid their share; the rest comes from the loan bank, so there is no reminder">Bank\'s part only</span>' : ''}${r.stage ? `<small>${esc(r.stage)}</small>` : ''}</td>
@@ -159,6 +160,7 @@ function acPendBind(tb, rows, reload) {
     if (!r || b.disabled) return;
     if (b.dataset.acxA === 'pay') return acAddPayment(r, reload);
     if (b.dataset.acxA === 'rcpt') return acReceipt(+b.dataset.pid, { onChange: reload }); /* opens the receipt (a pending one gets its number there) */
+    if (b.dataset.acxA === 'mr') return acMarginReceipt(r.id); /* customer margin receipt, before the margin is received */
     if (b.dataset.acxA === 'tax') { PFT = 'tax'; PFT_ID = r.customer_id; location.hash = '#/customers/' + r.customer_id; return; } /* the customer's Tax bill tab */
     b.disabled = true;
     try { await acRemind(r, () => { const c = tb.querySelector(`tr[data-id="${r.id}"] [data-acx-rm]`); if (c) c.innerHTML = acRemCell(r); }); }
@@ -197,7 +199,7 @@ async function acRemind(r, done) {
 }
 
 /* + Payment on a pending row; done() redraws the list */
-function acAddPayment(r, done) { acPayForm({ pid: r.id, customer: r.customer, kw: r.kw, loan: r.loan, due: r.due }, null, { done }); }
+function acAddPayment(r, done) { acPayForm({ pid: r.id, customer: r.customer, kw: r.kw, loan: r.loan, due: r.due, cost: r.cost }, null, { done }); }
 /* A payment belongs to a project: a customer who has none gets it started with the plant cost first (gen/cost). Gives the project id, or 0 after saying why not. */
 /* A payment belongs to a project. A customer with none gets one now (pipeline/ensure), so recording the first payment
    puts the customer on the Project pipeline; the plant cost, when known, becomes the project value. */
@@ -220,7 +222,7 @@ function acPayForm(j, p, o = {}) {
      <div><label for="acx_ya">Amount (₹)</label><input id="acx_ya" inputmode="decimal" autocomplete="off" value="${p ? acV(p.amount) : ''}">${!p && due > 0 ? `<button type="button" class="acx-link acx-small" id="acx_yfull">Whole pending amount, ${inrW(due)}</button>` : ''}</div>
      <div><label for="acx_ym">Mode</label><select id="acx_ym">${modes.map(x => `<option ${p && x === p.mode ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
      <div><label for="acx_yr">Reference no.</label><input id="acx_yr" maxlength="60" autocomplete="off" value="${esc(p ? p.ref_no || '' : '')}"></div>
-     ${loan || src === 'bank' ? `<div><label for="acx_ys">From</label><select id="acx_ys">${ACC.whoOpts(who).map(([v, t]) => `<option value="${v}" ${who === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}
+     ${loan || src === 'bank' ? `<div><label for="acx_ys">From</label><select id="acx_ys">${ACC.whoOpts(who).map(([v, t]) => `<option value="${v}" ${who === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${loan && !p ? '<p class="acx-note acx-top0 full" id="acx_yg"></p>' : ''}` : ''}
      <div class="full"><label for="acx_yn">Note</label><input id="acx_yn" maxlength="120" value="${esc(p ? p.note || '' : '')}" ${SPELL}></div></div>
     <p class="acx-note acx-top8">A receipt needs the reference number (UTR / cheque / transaction no.) unless the payment is in cash.${p && p.receipt_no ? ' The receipt keeps its number.' : ''}</p>
     <div class="bar acx-mft"><button type="button" class="btn" id="acx_ygo">${p ? 'Save' : 'Save payment'}</button><button type="button" class="btn sec" data-x>Cancel</button></div>`);
@@ -228,7 +230,14 @@ function acPayForm(j, p, o = {}) {
   const ph = () => { ref.placeholder = mode.value === 'Cash' ? 'Optional for cash' : 'UTR / cheque / transaction no.'; };
   let autoBank = false; /* mode Loan puts From on Bank; another mode puts it back, unless Bank was picked by hand */
   mode.onchange = () => { ph(); if (!from) return; if (mode.value === 'Loan') { if (!/^bank/.test(from.value)) { from.value = 'bank1'; autoBank = true; } } else if (autoBank) { from.value = 'customer'; autoBank = false; } };
-  if (from) from.onchange = () => { autoBank = false; };
+  /* loan: the usual share (10 / 70 / 20 % of the plant cost) is shown as a guide; the amount is typed by hand */
+  const cost = +j.cost || 0, guide = $('#acx_yg', m);
+  const showGuide = () => { if (!guide) return; const v = from ? from.value : 'customer', g = ACC.whoGuide(v, cost);
+    guide.innerHTML = g ? `Usually about ${ACC.SPLIT[v]}% of the ${inrW(cost)} plant cost: <button type="button" class="acx-link" data-g="${g}">${inrW(g)}</button>. Type the amount actually received.` : ''; };
+  if (guide) guide.onclick = e => { const b = e.target.closest('[data-g]'); if (b) { amt.value = b.dataset.g; amt.focus(); } };
+  if (from) from.onchange = () => { autoBank = false; showGuide(); };
+  const mc = mode.onchange; mode.onchange = () => { mc(); showGuide(); };
+  showGuide();
   ph();
   $$('[data-x]', m).forEach(b => b.onclick = () => m.remove());
   if ($('#acx_yfull', m)) $('#acx_yfull', m).onclick = () => { amt.value = String(ACC.r2(due)); amt.focus(); };
@@ -321,7 +330,7 @@ async function acTrackTab(box, done) {
     if (!r || b.disabled) return;
     const a = b.dataset.acxA;
     if (a === 'pay') { let pid = r.project_id; if (!pid) { b.disabled = true; pid = await acProjectFor(r.customer_id, r.cost); b.disabled = false; if (!pid) return; }
-      return acPayForm({ pid, customer: r.customer, kw: r.kw, loan: r.loan, due: r.due }, null, { done: reload }); }
+      return acPayForm({ pid, customer: r.customer, kw: r.kw, loan: r.loan, due: r.due, cost: r.cost }, null, { done: reload }); }
     if (a === 'rcpt') return acReceipt(+b.dataset.pid, { onChange: reload });
     if (a === 'tax') { PFT = 'tax'; PFT_ID = r.customer_id; location.hash = '#/customers/' + r.customer_id; return; }
     let body = { customer_id: r.customer_id, done: a === 'done' ? 1 : 0 };

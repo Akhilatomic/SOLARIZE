@@ -162,18 +162,50 @@ function acRcStamp(CN, so, seal) {
 function acRcHtml(r, seal) {
   const p = r.payment, cu = r.customer || {}, co = r.company || {}, pr = r.project || {}, bill = r.bill;
   const CN = co.name || 'Jasper Solar Solutions', ph = co.phone || '', em = co.email || '', web = co.site || '', kw = acKw(pr.kw);
-  const list = r.payments || [], i = list.findIndex(x => x.id === p.id);
+  /* r.margin: the customer margin receipt made before the margin is received (acMarginReceipt): no receipt number, after every payment recorded */
+  const list = r.payments || [], i = r.margin ? list.length : list.findIndex(x => x.id === p.id);
   const before = (i < 0 ? [] : list.slice(0, i)).reduce((t, x) => t + (+x.amount || 0), 0), amt = +p.amount || 0;
   const total = bill && +bill.total ? +bill.total : +pr.cost || 0, bal = Math.round((total - before - amt) * 100) / 100; /* the bill's total, else the plant cost */
   return `<div class="dhead"><div class="dhco"><img src="${location.origin}/assets/logo.png" alt=""><div><b>${esc(CN)}</b><div class="dco">${esc(co.address || '')}${co.gstin ? '<br>GSTIN ' + esc(co.gstin) : ''}${[ph, em, web].filter(Boolean).length ? '<br>' + [ph, em, web].filter(Boolean).map(esc).join(' · ') : ''}</div></div></div></div>
-    <h1 class="drt">PAYMENT RECEIPT</h1>
-    <div class="drc"><div class="rf"><span>Receipt no.</span><b>${esc(p.receipt_no)}</b><span>Payment date</span><b>${fdt(p.date)}</b><span>Reference number</span><b>${esc(p.ref_no || (acIsCash(p) ? 'Cash' : ''))}</b><span>Payment mode</span><b>${esc(p.mode || '')}</b><span>Amount received in words</span><b>${rupeeWords(amt)}</b></div>
+    <h1 class="drt">${r.margin ? 'CUSTOMER MARGIN RECEIPT' : 'PAYMENT RECEIPT'}</h1>
+    <div class="drc"><div class="rf">${r.margin ? `<span>Towards</span><b>Customer margin for the bank loan</b>` : `<span>Receipt no.</span><b>${esc(p.receipt_no)}</b>`}<span>Payment date</span><b>${fdt(p.date)}</b><span>Reference number</span><b>${esc(p.ref_no || (acIsCash(p) ? 'Cash' : ''))}</b><span>Payment mode</span><b>${esc(p.mode || '')}</b><span>Amount received in words</span><b>${rupeeWords(amt)}</b></div>
      <div class="drbox"><small>Amount Received</small><b>${inr2(amt)}</b></div></div>
-    <div class="drfrom"><div><h4>Received from</h4><b>${esc(cu.name || '')}</b><br>${esc([cu.address, cu.district, cu.pincode].filter(Boolean).join(', '))}${cu.phone ? '<br>Ph: ' + esc(cu.phone) : ''}${p.src === 'bank' ? `<br><span class="dlbl">Paid by ${esc(cu.loan_bank || 'the bank')} (loan disbursement${String(p.bank_part) === '1' || String(p.bank_part) === '2' ? ', part ' + p.bank_part : ''})</span>` : ''}</div>
+    <div class="drfrom"><div><h4>Received from</h4><b>${esc(cu.name || '')}</b><br>${esc([cu.address, cu.district, cu.pincode].filter(Boolean).join(', '))}${cu.phone ? '<br>Ph: ' + esc(cu.phone) : ''}${p.src === 'bank' ? `<br><span class="dlbl">Paid by ${esc(cu.loan_bank || 'the bank')} (${ACC.PART[String(p.bank_part)] ? 'loan ' + ACC.PART[String(p.bank_part)] : 'loan disbursement'})</span>` : ''}</div>
      ${acRcStamp(CN, co.signoff || {}, seal)}</div>
     <table class="dt"><thead><tr><th>Payment for</th><th>Date</th><th class="r">Amount</th><th class="r">Received earlier</th><th class="r">This payment</th><th class="r">Balance due</th></tr></thead>
-     <tbody><tr><td>${bill ? 'Tax invoice ' + esc(bill.no) : `Solar power plant${kw ? ' (' + esc(kw) + ' kW)' : ''} — plant cost`}</td><td>${bill ? fdt(bill.date) : '—'}</td><td class="r">${inr2(total)}</td><td class="r">${inr2(before)}</td><td class="r">${inr2(amt)}</td><td class="r"><b>${inr2(Math.max(0, bal))}</b></td></tr></tbody></table>
+     <tbody><tr><td>${bill ? 'Tax invoice ' + esc(bill.no) : `Solar power plant${kw ? ' (' + esc(kw) + ' kW)' : ''} — ${r.margin ? 'customer margin' : 'plant cost'}`}</td><td>${bill ? fdt(bill.date) : '—'}</td><td class="r">${inr2(total)}</td><td class="r">${inr2(before)}</td><td class="r">${inr2(amt)}</td><td class="r"><b>${inr2(Math.max(0, bal))}</b></td></tr></tbody></table>
     ${bal < 0 ? `<div class="dsmall">Received ${inr2(-bal)} more than the ${bill ? 'invoice amount' : 'plant cost'}.</div>` : ''}`;
+}
+
+/* Customer margin receipt for a loan project, made before the margin is received (owner, 2026-11-30: "sometimes we need to submit
+   customer margin before the payment receive"): amount (about 10% of the plant cost, typed by hand), date, mode and reference; PDF or print.
+   No payment is recorded, so Accounts still shows the margin as not received; record the payment when the money comes. */
+async function acMarginReceipt(pid) {
+  let r; try { r = await api('acc', 'ac_margin', undefined, `&project_id=${+pid}`); } catch (e) { return; }
+  acCss();
+  const cu = r.customer || {}, cost = +(r.project || {}).cost || 0, g = ACC.whoGuide('customer', cost);
+  const so = (r.company || {}).signoff || {}, adm = !!(ME && ME.role === 'admin'), hasSo = !!(so.sign || so.seal);
+  const m = modal(`<div class="mh"><h3>Customer margin receipt · ${esc(cu.name || '')}</h3><button class="ib" data-x title="Close"><i class="i i-x"></i></button></div>
+    <p class="acx-note acx-top0">For the bank before the margin is received. No payment is recorded: record it as a payment when the money comes, and it gets its own receipt.</p>
+    <div class="two"><div><label for="acx_mra">Amount (₹)</label><input id="acx_mra" inputmode="decimal" autocomplete="off" value="${g || ''}">${g ? `<small class="mut">About 10% of the ${inrW(cost)} plant cost. Type the actual margin.</small>` : ''}</div>
+     <div><label for="acx_mrd">Date</label><input type="date" id="acx_mrd" value="${today()}"></div>
+     <div><label for="acx_mrm">Mode</label><select id="acx_mrm">${ACX_MODES.filter(x => x !== 'Loan').map(x => `<option>${esc(x)}</option>`).join('')}</select></div>
+     <div><label for="acx_mrr">Reference no.</label><input id="acx_mrr" maxlength="60" autocomplete="off" placeholder="Optional"></div></div>
+    <div class="bar acx-rcb"><button class="btn" data-pdf><i class="i i-download"></i> PDF</button><button class="btn sec" data-print>Print</button><span class="sp"></span>${adm ? `<label class="acx-seal"><input type="checkbox" data-seal ${hasSo ? '' : 'disabled'}> Seal &amp; signature</label>` : ''}</div>
+    <div class="gdp acx-pv"><div class="acx-doc"><div class="doc drcpt"></div></div></div>`, true);
+  const pd = $('.doc', m), sb = $('[data-seal]', m);
+  const pay = () => ({ id: 0, receipt_no: '', date: $('#acx_mrd', m).value || today(), amount: acNum($('#acx_mra', m).value) || 0, mode: $('#acx_mrm', m).value, ref_no: $('#acx_mrr', m).value.trim(), src: 'customer' });
+  const html = () => acRcHtml(Object.assign({}, r, { margin: true, payment: pay() }), !!(sb && sb.checked));
+  const draw = () => { pd.innerHTML = html(); };
+  draw(); m.addEventListener('input', draw); m.addEventListener('change', draw);
+  const name = () => acFileName('Customer margin receipt', '', cu.name);
+  const ok = () => { if (!(pay().amount > 0)) { toast('Enter the margin amount', true); $('#acx_mra', m).focus(); return false; } return true; };
+  $('[data-x]', m).onclick = () => m.remove();
+  $('[data-print]', m).onclick = () => { if (ok()) printDoc('Customer margin receipt — ' + (cu.name || ''), `<div class="doc drcpt">${html()}</div>`); };
+  $('[data-pdf]', m).onclick = async e => { if (!ok()) return; const b = e.currentTarget; b.disabled = true;
+    try { const f = await acPdfFromHtml(`<div class="doc drcpt">${html()}</div>`, DOC_CSS, name()); acDownload(f); toast('Customer margin receipt downloaded'); }
+    catch (x) { toast('Could not make the PDF. Use Print instead.', true); } finally { b.disabled = false; } };
+  return m;
 }
 
 /* The receipt window for a payment. opt.onNoRef(payment, why): the payment needs its reference no. first (e.g. open the edit form);
@@ -195,6 +227,16 @@ async function acReceipt(pid, opt = {}) {
   let doc = acRcHtml(r, false);
   const list = r.payments || [], i = list.findIndex(y => y.id === p.id), recv = list.slice(0, i + 1).reduce((t, y) => t + (+y.amount || 0), 0);
   const vars = acVars({ customer: cu, company: co, payment: p, bill: r.bill, received_total: recv, kw: (r.project || {}).kw });
+  /* opt.download (owner, 2026-11-30: "need option to download receipt"): straight to the PDF, no window; logged as a PDF download
+     and kept in the customer's Documents, as from the window */
+  if (opt.download) {
+    try { const f = await acPdfFromHtml(`<div class="doc drcpt">${doc}</div>`, DOC_CSS, name);
+      docKeep(cu.id, 'receipt:' + p.id, 'Payment receipt ' + p.receipt_no, name, f);
+      await acShare({ kind: 'receipt', via: 'pdf', to_whom: 'customer', blob: f, name, vars, cust: cu, customer_id: cu.id, project_id: (r.project || {}).id, payment_id: p.id });
+      toast('Receipt ' + p.receipt_no + ' downloaded'); }
+    catch (e) { toast('Could not make the receipt PDF. Open the receipt and try PDF there.', true); }
+    return null;
+  }
   const b = (via, to, icon, label, main) => `<button class="btn ${main ? '' : 'sec'}" data-via="${via}" data-to="${to}"><i class="i i-${icon}"></i> ${label}</button>`;
   const m = modal(`<div class="mh"><h3>Payment receipt ${esc(p.receipt_no)}</h3><button class="ib" data-x title="Close"><i class="i i-x"></i></button></div>
     <div class="bar acx-rcb">${b('pdf', 'customer', 'download', 'PDF', 1)}${b('whatsapp', 'customer', 'whatsapp', 'WhatsApp')}${b('email', 'customer', 'mail', 'Email')}${loan ? b('email', 'bank', 'bank', 'Email to bank') + b('whatsapp', 'bank', 'whatsapp', 'WhatsApp to bank') : ''}<span class="sp"></span>${adm ? `<label class="acx-seal" title="${hasSo ? 'Print the company seal and signature on this receipt' : 'Upload the seal and signature first: Quotations › gear button › Quotation settings › Seal and signature'}"><input type="checkbox" data-seal ${hasSo ? '' : 'disabled'}> Seal &amp; signature</label>` : ''}<button class="btn sec" data-print>Print</button></div>

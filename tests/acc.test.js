@@ -141,7 +141,11 @@ test('who paid: a Loan-mode payment defaults to the bank, any other mode keeps t
   assert.deepEqual(ACC.WHO.map(x => x[0]), ['customer', 'bank1', 'bank2']);
   assert.equal(ACC.whoOf({ src: 'bank', bank_part: '2' }), 'bank2'); assert.equal(ACC.whoOf({ src: 'bank', bank_part: '' }), 'bank'); assert.equal(ACC.whoOf({ src: 'customer', bank_part: '1' }), 'customer');
   assert.deepEqual(ACC.whoSave('bank1'), { src: 'bank', bank_part: '1' }); assert.deepEqual(ACC.whoSave('customer'), { src: 'customer', bank_part: '' }); assert.deepEqual(ACC.whoSave('bank'), { src: 'bank', bank_part: '' });
-  assert.equal(ACC.whoLabel({ src: 'bank', bank_part: 2 }), 'Bank loan – part 2'); assert.equal(ACC.whoLabel({ src: 'bank' }), 'Bank (loan)'); assert.equal(ACC.whoLabel({ src: 'customer' }), 'Customer');
+  assert.equal(ACC.whoLabel({ src: 'bank', bank_part: 2 }), 'Bank – final disbursement'); assert.equal(ACC.whoLabel({ src: 'bank', bank_part: '1' }), 'Bank – first disbursement');
+  assert.equal(ACC.whoLabel({ src: 'bank' }), 'Bank (loan)'); assert.equal(ACC.whoLabel({ src: 'customer' }), 'Customer');
+  /* the 10 / 70 / 20 % split is a guide for the amount typed */
+  assert.equal(ACC.whoGuide('customer', 615440), 61544); assert.equal(ACC.whoGuide('bank1', 615440), 430808); assert.equal(ACC.whoGuide('bank2', 615440), 123088);
+  assert.equal(ACC.whoGuide('bank', 615440), 0); assert.equal(ACC.whoGuide('bank1', 0), 0);
   assert.equal(ACC.whoOpts('bank').length, 4); assert.equal(ACC.whoOpts('bank1').length, 3);
 });
 test('reminder amount: the customer part on a loan project, else what is due', () => {
