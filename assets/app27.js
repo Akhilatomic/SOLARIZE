@@ -5,6 +5,10 @@
 // Incentive "Edit" (Settings → User access) manages the staff incentives too, never one's own and never approving.
 // A BA / staff member sees only what was shared with them, as "Commission received" / "Incentive received", plus the milestone bar.
 // The rules in COMM are plain functions (Node-tested in tests/comm.test.js); the screen code below runs only in the browser.
+/* the same customer entered twice (same phone, near-identical name): the server shows it once; this note names the other record.
+   A pair that was paid on both records stays as two rows, each marked in red (owner, 2026-11-30: "avoid duplication") */
+const commDupNote = r => (r.dupes || []).map(x => `<div class="fsm mut" title="The same customer entered twice: the commission or incentive is recorded here only">Also entered as <a href="#/customers/${+x.id}">${esc(x.name)}</a></div>`).join('')
+  + (r.twin ? `<div class="fsm"><span class="pill r" title="Same phone and name: check this is not paid twice">Also paid as <a href="#/customers/${+r.twin.id}">${esc(r.twin.name)}</a></span></div>` : '');
 const COMM = {
   num: v => { const s = String(v ?? '').replace(/[,₹\s]/g, ''); return s === '' ? 0 : +s; },
   paid: r => (+r.p1_amount || 0) + (+r.p2_amount || 0),
@@ -98,7 +102,7 @@ async function pgComm() {
     const note = r.scheme && r.auto && r.calc ? `<div class="cmn-calc">${esc(r.calc)}</div>` : r.scheme && !r.auto && +r.amount > 0 ? '<div class="cmn-calc">typed amount</div>' : '';
     return (ed(r) ? `<button class="famt" data-cme="${r.customer_id}" title="Edit">${+r.amount > 0 ? inr(r.amount) : '<span class="mut">Set</span>'}</button>` : cmMoney(r.amount)) + note; };
   const rowHtml = (r, i) => `<tr data-cid="${r.customer_id}" class="${ed(r) || apr(r) ? 'cmn-row' : ''}${r.pending ? ' cmn-wait' : ''}"><td class="mut">${i + 1}</td>
-      <td><a href="#/customers/${r.customer_id}"><b>${esc(r.name)}</b></a>${r.phone ? `<div class="fsm">${esc(r.phone)}</div>` : ''}${inc ? `<div class="fsm cmn-lt">${ltBadge(r.lead_type)}${r.ym ? `<span class="mut">won ${cmYm(r.ym)}</span>` : ''}${+r.kw ? `<span class="mut">· ${+r.kw} kW</span>` : ''}</div>` : r.district ? `<div class="fsm mut">${esc(r.district)}</div>` : ''}</td>
+      <td><a href="#/customers/${r.customer_id}"><b>${esc(r.name)}</b></a>${r.phone ? `<div class="fsm">${esc(r.phone)}</div>` : ''}${inc ? `<div class="fsm cmn-lt">${ltBadge(r.lead_type)}${r.ym ? `<span class="mut">won ${cmYm(r.ym)}</span>` : ''}${+r.kw ? `<span class="mut">· ${+r.kw} kW</span>` : ''}</div>` : r.district ? `<div class="fsm mut">${esc(r.district)}</div>` : ''}${commDupNote(r)}</td>
       ${adm ? `<td><b class="cmn-who-n">${esc(r.user_name)}</b>${r.own ? ' <span class="pill b">You</span>' : ''}${r.user_active ? '' : ' <span class="pill">inactive</span>'}${r.id ? '' : '<div class="fsm mut">customer owner</div>'}</td>` : ''}
       <td class="num">${cmMoney(r.cost)}</td><td class="num">${cmMoney(r.received)}</td>
       <td class="num">${amountCell(r)}</td>
@@ -256,6 +260,11 @@ async function commProfileTab(box, c, cid) {
   if (!box.isConnected || !$('[data-pt="comm"].on')) return; /* another tab was opened meanwhile */
   const r = d.row, people = d.people || [], reload = () => commProfileTab(box, c, cid);
   const head = (t, extra) => `<div class="pfch"><i class="i i-users"></i><h3>${t}</h3>${extra || ''}</div>`;
+  if (d.dup_of) { /* the same customer entered twice: the commission / incentive is kept on the other record */
+    box.innerHTML = `<div class="card pfc">${head('Commission / Incentive')}
+      <p class="mut u-m0">This customer is also entered as <a href="#/customers/${+d.dup_of.id}"><b>${esc(d.dup_of.name)}</b></a> (same phone number). The commission or incentive is recorded there, so it is not paid twice.</p></div>`;
+    return;
+  }
   if (!r) {
     box.innerHTML = `<div class="card pfc">${head('Commission / Incentive')}
       <p class="mut" style="margin:0 0 12px">No Business Associate or staff member is assigned to this customer yet. Assign a Business Associate for a commission, or a staff member for an incentive.</p>

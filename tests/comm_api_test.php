@@ -1,7 +1,7 @@
 <?php
 // Finance › Commission / Incentive API tests. Usage: php tests/comm_api_test.php http://localhost:8094 <path to crm.sqlite>
 // Runs after the other API suites on the same throw-away server (the admin "boss" may already exist).
-$base = rtrim($argv[1] ?? 'http://localhost:8094', '/');
+$base = rtrim($argv[1] ?? 'http://localhost:8094', '/');
 require_once __DIR__ . '/_onboard.php'; /* onb(): staff add customers with the approved quotation and plant cost */
 $pass = 0; $fail = 0;
 function chk($ok, $label) { global $pass, $fail; if ($ok) { $pass++; echo "  ok   $label\n"; } else { $fail++; echo "  FAIL $label\n"; } }
@@ -185,6 +185,24 @@ chk(call($admin, 'comm', 'save', ['customer_id' => $cNo, 'user_id' => $ids['ba']
 $x1 = call($acc, 'comm', 'for_customer', null, "&customer_id=$cSa")['_code']; $x2 = call($ba, 'comm', 'for_customer', null, "&customer_id=$cBa")['_code'];
 chk(in_array($x1, [403, 404], true) && in_array($x2, [403, 404], true), "profile tab data: admin only (accounts $x1, BA $x2)");
 chk(call($admin, 'comm', 'for_customer', null, '&customer_id=999999')['_code'] === 404, 'profile tab: unknown customer → 404');
+
+// the same customer entered twice (same phone, name spelt a little differently): one row, approved and paid on one record only
+$dA = (int)(onb($ba, 'customers', 'save', ['name' => 'A VISWANATHAN ASSARI', 'phone' => '9447100001'])['id'] ?? 0);
+$dB = (int)(onb($ba, 'customers', 'save', ['name' => 'A Viswanathan Asari', 'phone' => '+91 94471 00001'])['id'] ?? 0);
+$fam = (int)(onb($ba, 'customers', 'save', ['name' => 'Lakshmi Viswanathan', 'phone' => '9447100001'])['id'] ?? 0);
+chk($dA && $dB && $fam && $dA !== $dB, 'two records for the same customer, and a family member on the same phone');
+$L = call($admin, 'comm', 'list', null, '&kind=commission');
+$kA = by_cid($L['rows'], $dA); $kB = by_cid($L['rows'], $dB);
+chk(($kA xor $kB), 'the same customer is listed once');
+$kept = $kA ?: $kB; $dupId = $kA ? $dB : $dA;
+chk($kept && count($kept['dupes'] ?? []) === 1 && (int)$kept['dupes'][0]['id'] === $dupId, 'the listed row names the duplicate record');
+chk((bool)by_cid($L['rows'], $fam), 'a different name on the same phone stays a customer of its own');
+$s = call($admin, 'comm', 'save', ['customer_id' => $dupId, 'amount' => 4000]);
+chk($s['_code'] >= 400 && str_contains($s['error'] ?? '', 'same customer'), 'saving on the duplicate record is refused, naming the record to use');
+chk(call($admin, 'comm', 'save', ['customer_id' => (int)$kept['customer_id'], 'amount' => 4000, 'p1_amount' => 2000, 'p1_date' => '2026-11-20', 'p1_ref' => 'DUP1'])['_code'] === 200, 'saving on the listed record works');
+$F = call($admin, 'comm', 'for_customer', null, "&customer_id=$dupId");
+chk($F['_code'] === 200 && $F['row'] === null && (int)($F['dup_of']['id'] ?? 0) === (int)$kept['customer_id'], 'profile tab of the duplicate points to the listed record');
+chk(!in_array($dupId, array_map('intval', array_column(call($admin, 'comm', 'candidates'), 'id'))), 'the duplicate is not offered to add by hand');
 
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

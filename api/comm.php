@@ -43,8 +43,9 @@ function inc_compute() {
   $rs = rows("SELECT c.id cid, cm.user_id, COALESCE(NULLIF(c.lead_type,''),'office') lt, " . INC_MONTH . " ym, " . INC_KW . " kw
     FROM commissions cm JOIN customers c ON c.id=cm.customer_id JOIN users u ON u.id=cm.user_id AND u.role NOT IN ('admin','ba')" . INC_JOINS . "
     WHERE cm.appr='ok' AND " . INC_MONTH . ">=? ORDER BY cm.user_id, ym, c.created, c.id", [INC_START]);
-  $out = []; $n = [];
+  $out = []; $n = []; $dup = comm_dupes()['dup'];
   foreach ($rs as $r) {
+    if (isset($dup[(int)$r['cid']])) continue; /* the same customer entered twice counts once in the month's steps */
     $g = $r['user_id'] . '|' . $r['ym'];
     if ($r['lt'] === 'own') { $rate = INC_OWN_RATE; $why = 'own lead'; }
     else { $n[$g] = ($n[$g] ?? 0) + 1; $rate = inc_rate($n[$g]); $why = inc_ord($n[$g]) . ' Meta / Office project in ' . inc_month_label($r['ym']); }
@@ -61,6 +62,60 @@ function inc_recalc() {
     if (abs((float)$r['amount'] - $x[0]) > 0.004 || (string)$r['calc'] !== $x[1]) q('UPDATE commissions SET amount=?, calc=? WHERE id=?', [$x[0], $x[1], $r['id']]);
   }
 }
+/* The same customer entered twice: same phone and a near-identical name ("A VISWANATHAN ASSARI" / "A VISWANATHAN ASARI",
+   owner, 2026-11-30: "commission or incentive - avoid duplication"). Such a pair is one row on the commission / incentive lists,
+   counts once in the incentive month steps, and can be approved or paid on one record only, so nobody is paid twice.
+   Kept: the record paid on, else the one with an amount or an approval, else the one with a project cost, else the oldest.
+   The same phone with a clearly different name (family members with plants of their own) stays separate, and a record that
+   already has a payment is never folded away (both stay, each marked).
+   Returns ['dup' => [customer_id => kept customer_id], 'twin' => [customer_id => [id, name] of the other paid record]]. */
+function comm_dupes(): array {
+  static $res = null; if ($res !== null) return $res;
+  $rs = rows("SELECT c.id, c.name, c.phone, COALESCE(cm.p1_amount,0)+COALESCE(cm.p2_amount,0) paid, COALESCE(cm.amount,0) amt, COALESCE(cm.appr,'') appr, COALESCE(pj.cost,0) cost
+    FROM customers c LEFT JOIN commissions cm ON cm.customer_id=c.id
+    LEFT JOIN (SELECT customer_id, SUM(cost) cost FROM projects GROUP BY customer_id) pj ON pj.customer_id=c.id
+    WHERE COALESCE(c.phone,'')<>''");
+  $by = []; foreach ($rs as $r) { $k = norm_phone($r['phone']); if (strlen($k) >= 10) $by[$k][] = $r; }
+  $res = ['dup' => [], 'twin' => []];
+  foreach ($by as $g) {
+    if (count($g) < 2) continue;
+    $score = fn($r) => [(float)$r['paid'] > 0 ? 1 : 0, ((float)$r['amt'] > 0 || $r['appr'] !== '') ? 1 : 0, (float)$r['cost'] > 0 ? 1 : 0, -(int)$r['id']];
+    usort($g, fn($a, $b) => $score($b) <=> $score($a));
+    $kept = [];
+    foreach ($g as $r) {
+      $hit = null; foreach ($kept as $k) if (imp_same_name($r['name'], $k['name'])) { $hit = $k; break; }
+      if (!$hit) { $kept[] = $r; continue; }
+      if ((float)$r['paid'] > 0) { /* both paid on: keep both on the list, each showing the other */
+        $res['twin'][(int)$r['id']] = [(int)$hit['id'], $hit['name']]; $res['twin'][(int)$hit['id']] = [(int)$r['id'], $r['name']];
+        $kept[] = $r; continue;
+      }
+      $res['dup'][(int)$r['id']] = (int)$hit['id'];
+    }
+  }
+  return $res;
+}
+/* list rows without the duplicate records: each kept row lists the duplicates folded into it (dupes) and a paid twin (twin) */
+function comm_fold(array $rs): array {
+  $d = comm_dupes(); $names = [];
+  foreach ($rs as $r) $names[$r['customer_id']] = $r['name'];
+  $extra = [];
+  foreach ($d['dup'] as $dup => $keep) $extra[$keep][] = ['id' => $dup, 'name' => $names[$dup] ?? (string)(row('SELECT name FROM customers WHERE id=?', [$dup])['name'] ?? '')];
+  $out = [];
+  foreach ($rs as $r) {
+    if (isset($d['dup'][$r['customer_id']])) continue;
+    $r['dupes'] = $extra[$r['customer_id']] ?? [];
+    if (isset($d['twin'][$r['customer_id']])) $r['twin'] = ['id' => $d['twin'][$r['customer_id']][0], 'name' => $d['twin'][$r['customer_id']][1]];
+    $out[] = $r;
+  }
+  return $out;
+}
+/* a duplicate record cannot be approved or paid on: the message names the record to use */
+function comm_not_dup($cid) {
+  $keep = comm_dupes()['dup'][(int)$cid] ?? 0; if (!$keep) return;
+  $k = row('SELECT name FROM customers WHERE id=?', [$keep]);
+  fail('This is the same customer as ' . ($k['name'] ?? 'another record') . ' (same phone number). Record the commission or incentive on that customer, so it is not paid twice.');
+}
+
 // customers with their person (saved on the row, else the owner), project cost, payments received, kW and lead type
 function comm_rows($where, $args = []) {
   $rs = rows("SELECT c.id customer_id, c.name, c.phone, c.district, c.created c_created, cm.id,
@@ -113,7 +168,7 @@ function handle_comm($a) {
       inc_recalc();
       $kind = isset(COMM_KINDS[$_GET['kind'] ?? '']) ? $_GET['kind'] : (is_ba() ? 'commission' : 'incentive');
       if (comm_can_manage($kind) && (is_admin() || empty($_GET['mine']))) {
-        $rs = comm_rows("u.role<>'admin' AND " . ($kind === 'commission' ? "u.role='ba'" : "u.role<>'ba'"));
+        $rs = comm_fold(comm_rows("u.role<>'admin' AND " . ($kind === 'commission' ? "u.role='ba'" : "u.role<>'ba'")));
         foreach ($rs as &$r) $r['own'] = !is_admin() && $r['user_id'] === uid() ? 1 : 0; unset($r); // my own row: read-only for me
         if ($kind === 'incentive') inc_previews($rs);
         $people = comm_people(); if (!is_admin()) $people = array_values(array_filter($people, fn($p) => $p['kind'] === 'incentive'));
@@ -123,7 +178,7 @@ function handle_comm($a) {
       $kind = comm_kind_of($_SESSION['role'] ?? '');
       if ($kind === 'incentive' && !can('incentive')) fail('Not allowed for your role', 403);
       $keep = ['customer_id', 'name', 'district', 'amount', 'p1_amount', 'p1_date', 'p1_ref', 'p2_amount', 'p2_date', 'p2_ref', 'cost', 'received', 'kind', 'lead_type', 'ym', 'kw', 'calc', 'auto', 'scheme'];
-      $rs = array_map(fn($r) => array_intersect_key($r, array_flip($keep)), comm_rows("cm.user_id=? AND cm.visible=1 AND COALESCE(cm.appr,'')<>'no'", [uid()]));
+      $rs = array_map(fn($r) => array_intersect_key($r, array_flip($keep)), comm_fold(comm_rows("cm.user_id=? AND cm.visible=1 AND COALESCE(cm.appr,'')<>'no'", [uid()])));
       out(['kind' => $kind, 'manage' => false, 'admin' => false, 'rows' => $rs, 'start' => INC_START, 'lead_types' => LEAD_TYPES]);
 
     case 'milestone': // one person's month: approved Meta / Office projects against the steps, own leads, and what waits for approval
@@ -150,22 +205,28 @@ function handle_comm($a) {
       inc_recalc();
       $cid = (int)($_GET['customer_id'] ?? 0);
       $c = row('SELECT id, name FROM customers WHERE id=?', [$cid]); if (!$c) fail('Customer not found', 404);
-      $r = comm_rows('c.id=' . $cid)[0] ?? null;
+      /* the same customer entered twice: the commission / incentive lives on the other record (dup_of) */
+      $keep = comm_dupes()['dup'][$cid] ?? 0;
+      if ($keep) out(['customer' => ['id' => (int)$c['id'], 'name' => $c['name']], 'row' => null, 'dup_of' => ['id' => $keep, 'name' => (string)(row('SELECT name FROM customers WHERE id=?', [$keep])['name'] ?? '')],
+        'people' => comm_people(), 'start' => INC_START, 'lead_types' => LEAD_TYPES]);
+      $r = comm_fold(comm_rows('c.id=' . $cid))[0] ?? null;
       if ($r && $r['user_role'] === 'admin') $r = null; /* owned by an admin: on neither list until someone is assigned */
       if ($r && $r['pending']) { /* the approval preview needs the person's month, so work it out over the whole incentive list */
-        $all = comm_rows("u.role NOT IN ('admin','ba')"); inc_previews($all);
+        $all = comm_fold(comm_rows("u.role NOT IN ('admin','ba')")); inc_previews($all);
         foreach ($all as $x) if ($x['customer_id'] === $cid) { $r = $x; break; }
       }
       out(['customer' => ['id' => (int)$c['id'], 'name' => $c['name']], 'row' => $r, 'people' => comm_people(), 'start' => INC_START, 'lead_types' => LEAD_TYPES]);
 
     case 'candidates': // customers on neither list (no owner, or owned by an admin), to add one by hand
       if (!comm_can_manage('incentive')) fail('Not allowed for your role', 403);
-      out(rows("SELECT c.id, c.name, c.phone, c.district, " . INC_MONTH . " ym, EXISTS(SELECT 1 FROM leads l WHERE l.customer_id=c.id) from_lead FROM customers c LEFT JOIN commissions cm ON cm.customer_id=c.id
-        LEFT JOIN users u ON u.id=COALESCE(NULLIF(cm.user_id,0), c.owner_id) WHERE u.id IS NULL OR u.role='admin' ORDER BY c.id DESC LIMIT 2000"));
+      $dup = comm_dupes()['dup']; /* a duplicate record is not offered: its customer is already on a list as the other record */
+      out(array_values(array_filter(rows("SELECT c.id, c.name, c.phone, c.district, " . INC_MONTH . " ym, EXISTS(SELECT 1 FROM leads l WHERE l.customer_id=c.id) from_lead FROM customers c LEFT JOIN commissions cm ON cm.customer_id=c.id
+        LEFT JOIN users u ON u.id=COALESCE(NULLIF(cm.user_id,0), c.owner_id) WHERE u.id IS NULL OR u.role='admin' ORDER BY c.id DESC LIMIT 2000"), fn($c) => !isset($dup[(int)$c['id']]))));
 
     case 'approve': // admin: a staff customer of the scheme is eligible (ok=1, with its lead type) or not (ok=0)
       if (!is_admin()) fail('Only the admin approves incentives', 403);
       $cid = (int)($in['customer_id'] ?? 0);
+      comm_not_dup($cid);
       $c = row('SELECT c.id, c.name, c.owner_id, ' . INC_MONTH . ' ym FROM customers c WHERE c.id=?', [$cid]); if (!$c) fail('Customer not found', 404);
       $lt = (string)($in['lead_type'] ?? ''); if (!isset(LEAD_TYPES[$lt])) fail('Choose the lead type: Own lead, Office or Meta');
       if ($lt === 'meta' && !cust_from_lead($cid)) fail('This customer was added directly, not from a lead, so it cannot be Meta. Choose Own lead or Office.');
@@ -184,12 +245,13 @@ function handle_comm($a) {
       inc_recalc();
       $id = (int)row('SELECT id FROM commissions WHERE customer_id=?', [$cid])['id'];
       audit('approve', 'commissions', $id, "{$c['name']} · incentive " . ($ok ? 'approved' : 'not eligible') . ' · ' . LEAD_TYPES[$lt] . " · {$u['name']}");
-      $rs = comm_rows('c.id=?', [$cid]);
+      $rs = comm_fold(comm_rows('c.id=?', [$cid]));
       out(['ok' => true, 'row' => $rs[0] ?? null]);
 
     case 'save': // any of user_id, amount, auto, p1_*, p2_*, visible, note; fields not sent keep their value
       if (!comm_can_manage('incentive')) fail('Not allowed for your role', 403);
       $cid = (int)($in['customer_id'] ?? 0);
+      comm_not_dup($cid);
       $c = row('SELECT c.id, c.name, c.owner_id, ' . INC_MONTH . ' ym FROM customers c WHERE c.id=?', [$cid]); if (!$c) fail('Customer not found', 404);
       $old = row('SELECT * FROM commissions WHERE customer_id=?', [$cid]);
       if ($old && !is_admin()) { // an incentive manager: never someone's commission, never their own incentive
@@ -241,7 +303,7 @@ function handle_comm($a) {
       $db->commit();
       // admin-only audit entry (entity 'commissions' never reaches the customer timeline)
       audit('save', 'commissions', $id, "{$c['name']} · $label for {$u['name']} · ₹" . number_format($amount) . ($f['auto'] ? ' (calculated)' : '') . ' · paid ₹' . number_format($paid) . ($f['visible'] ? ' · visible' : ' · hidden'));
-      out(['ok' => true, 'row' => comm_rows('c.id=?', [$cid])[0] ?? null]);
+      out(['ok' => true, 'row' => comm_fold(comm_rows('c.id=?', [$cid]))[0] ?? null]);
   }
   fail('Unknown action', 404);
 }
