@@ -480,6 +480,15 @@ call($acct, 'acc', 'cost_save', ['project_id' => $pidW, 'lines' => [$wl, ['mater
 chk($rateOf($wb2) === 11000.0, 'a line that arrives with a price but not typed here (Copy from another project) leaves the list alone');
 call($acct, 'acc', 'cost_save', ['project_id' => $pidW, 'lines' => [['rate' => 15000, 'price_typed' => 1] + $wl]]);
 chk($rateOf($wb) === 15000.0, 'typing a new price (15,000) on the line still updates the item');
+/* price_set: a dealer price typed on a sheet goes on the price list at once, before Save; saved sheets keep their own prices */
+[$cidV, $pidV] = $mkc('Wb Victor', '9000000035', 'Electrical installation', 300000, 5);
+$wV = call($acct, 'acc', 'ac_cost', null, "&project_id=$pidW")['lines'][0]['rate'] ?? null;
+$ps = call($acct, 'acc', 'price_set', ['material_id' => $wb, 'rate' => 15800]);
+chk($ps['_code'] === 200 && $ps['changed'] === 1 && $rateOf($wb) === 15800.0, 'price_set: the price list takes 15,800 at once');
+chk((float)(call($acct, 'acc', 'ac_cost', null, "&project_id=$pidW")['lines'][0]['rate'] ?? 0) === (float)$wV, 'another customer\'s saved sheet keeps its own price');
+chk(call($acct, 'acc', 'price_set', ['material_id' => $wb, 'rate' => 15800])['changed'] === 0, 'the same price again changes nothing');
+chk(call($acct, 'acc', 'price_set', ['material_id' => 999999, 'rate' => 100])['_code'] === 404 && call($acct, 'acc', 'price_set', ['material_id' => $wb, 'rate' => 0])['_code'] === 400, 'unknown item or no price: refused');
+chk(call($sales, 'acc', 'price_set', ['material_id' => $wb, 'rate' => 1])['_code'] === 403 && $rateOf($wb) === 15800.0, 'without Accounts write access: refused');
 /* KSEB fee items are pass-through costs: 0 % profit (once, only where the % was blank) */
 /* null = blank (the default), else the % as a float (JSON gives a whole number as an int) */
 $feeP = function ($name) use ($mats) { $x = find_by($mats(), 'name', $name); return $x ? ($x['profit'] === null ? null : (float)$x['profit']) : 'missing'; };

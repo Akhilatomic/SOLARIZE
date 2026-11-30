@@ -120,6 +120,15 @@ async function acCostSheet(pid, emb) {
     acGsum(); acCsTiles(); acDirty(true);
   };
   tb.addEventListener('input', onEdit); tb.addEventListener('change', onEdit);
+  /* a dealer price typed on a line of an item on the price list: the price list takes it at once (not waiting for Save).
+     Other customers' saved sheets keep their own prices. A new item typed on the sheet goes on the list when the sheet is saved. */
+  tb.addEventListener('change', async e => {
+    const el = e.target.closest('[data-f="rate"]'), tr = el && el.closest('tr[data-i]'), l = tr && ACS.lines[+tr.dataset.i];
+    if (!l || !(+l.material_id > 0) || !(+l.rate > 0) || l.fee) return;
+    try { const r = await api('acc', 'price_set', { material_id: +l.material_id, rate: +l.rate });
+      if (r.changed) toast(`Price list updated: ${l.name} ${inrW(r.rate)}. Other customers’ sheets keep their prices.`); }
+    catch (x) { /* not on the price list any more, or no write access: the sheet still saves its own price */ }
+  });
   tb.addEventListener('change', e => {
     const c = e.target.closest('[data-acx-sel]'), tr = c && c.closest('tr[data-i]'), l = tr && ACS.lines[+tr.dataset.i];
     if (!l) return;

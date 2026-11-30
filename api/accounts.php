@@ -690,6 +690,19 @@ function handle_acc($a) {
       out(['ok' => true, 'groups' => acc_groups_all()]);
     }
 
+    case 'price_set': { /* {material_id, rate}: a dealer price typed on a Project cost sheet goes on the price list at once
+         (owner, 2026-11-30: "when enter dealer price here, auto update the price to latest. leave the old material list of other customers").
+         Only the price list changes: every saved sheet keeps the prices it was saved with. A typed price is no supplier's price (offer_id cleared). */
+      need('accounts', true);
+      $mid = (int)($in['material_id'] ?? 0); $rate = acc_money($in['rate'] ?? 0, 'Dealer price');
+      if (!($rate > 0)) fail('Type the dealer price');
+      $m = row('SELECT id, name, rate FROM acc_materials WHERE id=?', [$mid]); if (!$m) fail('This item is not on the price list', 404);
+      if (abs((float)$m['rate'] - $rate) > 0.005) {
+        q('UPDATE acc_materials SET rate=?, offer_id=NULL, updated=CURRENT_TIMESTAMP WHERE id=?', [$rate, $mid]);
+        audit('acc_price_set', 'acc_materials', $mid, $m['name'] . ' · ₹' . number_format((float)$m['rate'], 2) . ' → ₹' . number_format($rate, 2) . ' (typed on a Project cost sheet)');
+      }
+      out(['ok' => true, 'material_id' => $mid, 'rate' => $rate, 'changed' => abs((float)$m['rate'] - $rate) > 0.005 ? 1 : 0]);
+    }
     case 'material_save': {
       need('accounts', true);
       $id = (int)($in['id'] ?? 0);
