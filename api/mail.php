@@ -196,9 +196,32 @@ function mail_clean_html($h) {
   $h = preg_replace('/(href|src|action|background)\s*=\s*(["\']?)\s*(javascript|vbscript|data:text\/html)[^"\'\s>]*/i', '$1=$2#', $h);
   return $h;
 }
-// customers / leads behind these addresses
+/* The CRM's own addresses: every connected mailbox (anyone's) and the company email (Settings › Company), in small letters.
+   A customer or lead record that carries one of them (typed in for a customer with no email of their own) must not put that
+   customer's name on every email that arrives in the mailbox (owner, 2026-12-01: one customer's name showed on every email). */
+function mail_own_addrs(): array {
+  $o = array_column(rows("SELECT LOWER(TRIM(email)) e FROM mail_accounts WHERE TRIM(COALESCE(email,'')) <> ''"), 'e');
+  $co = strtolower(trim((string)(settings()['company']['email'] ?? ''))); if ($co !== '') $o[] = $co;
+  return array_values(array_unique($o));
+}
+const MAIL_OWN_MSG = "This is the company's own email address. Leave Email empty if the customer has no email of their own.";
+function mail_is_own($e): bool { $e = strtolower(trim((string)$e)); return $e !== '' && in_array($e, mail_own_addrs(), true); }
+/* Hourly (housekeeping): the company's own addresses are taken off customer and lead records, however they got there (typed in
+   before the forms refused them, an import, a Meta form). Each removal is in the audit log. Returns how many records changed. */
+function mail_own_cleanup(): int {
+  $own = mail_own_addrs(); if (!$own) return 0;
+  $in = implode(',', array_fill(0, count($own), '?')); $n = 0;
+  foreach (['customers', 'leads'] as $t)
+    foreach (rows("SELECT id, name, email FROM $t WHERE LOWER(TRIM(email)) IN ($in)", $own) as $r) {
+      q("UPDATE $t SET email='' WHERE id=?", [$r['id']]);
+      audit('own_email_removed', $t, (int)$r['id'], trim((string)$r['email']) . " (the company's own email) taken off " . $r['name']); $n++;
+    }
+  return $n;
+}
+// customers / leads behind these addresses (never the CRM's own addresses)
 function mail_people(array $emails) {
-  $emails = array_values(array_unique(array_filter($emails))); if (!$emails) return [];
+  $own = mail_own_addrs();
+  $emails = array_values(array_unique(array_filter($emails, fn($e) => trim((string)$e) !== '' && !in_array(strtolower(trim((string)$e)), $own, true)))); if (!$emails) return [];
   $in = implode(',', array_fill(0, count($emails), '?')); $o = [];
   if (can('leads')) foreach (rows("SELECT id, name, LOWER(TRIM(email)) e FROM leads WHERE LOWER(TRIM(email)) IN ($in) AND COALESCE(customer_id,0)=0", $emails) as $r) $o[$r['e']] = ['kind' => 'lead', 'id' => (int)$r['id'], 'name' => $r['name']];
   if (can('customers')) foreach (rows("SELECT id, name, LOWER(TRIM(email)) e FROM customers WHERE LOWER(TRIM(email)) IN ($in)", $emails) as $r) $o[$r['e']] = ['kind' => 'customer', 'id' => (int)$r['id'], 'name' => $r['name']];

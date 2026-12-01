@@ -29,6 +29,7 @@ function profile_page_save($cid, $old) {
     elseif (in_array($k, $pc, true)) need('customers', true);
   }
   if (array_key_exists('name', $data) && trim((string)$data['name']) === '') fail('Name required');
+  if (array_key_exists('email', $data) && mail_is_own($data['email'])) fail(MAIL_OWN_MSG); /* api/mail.php */
   $c = []; $p = []; $j = [];
   foreach ($data as $k => $v) {
     $v = is_string($v) ? trim($v) : (string)$v;

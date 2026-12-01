@@ -96,7 +96,8 @@ function handle_crud($t, $a) {
       /* KSEB sub division / division / circle follow the consumer number or section office (api/kseb_offices.php) */
       if ($t === 'customers') $v = kseb_autofill($v, !empty($in['id']) ? row('SELECT consumer_no, kseb_section, kseb_subdivision, kseb_division, kseb_circle FROM customers WHERE id=?', [(int)$in['id']]) : null);
       if (isset($v['name']) && $v['name'] === '') fail('Name required');
-      $onb = ($t === 'customers' && empty($in['id'])) ? onboard_check($in) : null; /* a new customer comes with the approved quotation and the plant cost (api/onboard.php) */
+      if (($t === 'customers' || $t === 'leads') && mail_is_own($v['email'] ?? '')) fail(MAIL_OWN_MSG); /* api/mail.php */
+      $onb =($t === 'customers' && empty($in['id'])) ? onboard_check($in) : null; /* a new customer comes with the approved quotation and the plant cost (api/onboard.php) */
       if ($t === 'projects' && !$v['customer_id']) fail('Select a customer');
       if ($t === 'quotes') { $v = prep_quote($v, $in); }
       if ($t === 'projects') $v['stage'] = 'Customer';

@@ -19,6 +19,8 @@ RC=0
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/qm_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/kseb_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/meta_err_test.php" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/mail_people_test.php" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/mail_own_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/comm_api_test.php" "http://localhost:$PORT" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/ba_whatsapp_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/milestone_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1

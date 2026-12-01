@@ -166,6 +166,7 @@ function housekeeping($force = false) {
   try { claim_release(); } catch (Throwable $e) { } /* claimed leads not converted in time → unlocked */
   try { lead_autolost(); } catch (Throwable $e) { } /* new leads nobody attended within 24 hours → Lost */
   try { lead_quotes_expire(); } catch (Throwable $e) { error_log('lead quotations: ' . $e->getMessage()); }
+  try { mail_own_cleanup(); } catch (Throwable $e) { error_log('own email cleanup: ' . $e->getMessage()); } /* the company's own email off customers and leads (api/mail.php) */
   foreach (rows("SELECT id,data FROM trash WHERE deleted_at < datetime('now', ?)", ['-' . rule('trash_hours') . ' hours']) as $t) trash_purge_row($t);
   try { db()->exec('PRAGMA optimize'); } catch (Throwable $e) { } // keeps the query planner's statistics current (cheap, usually a no-op)
 }

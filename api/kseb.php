@@ -22,7 +22,7 @@ function kseb_fill_ok($col, $v) {
     'pincode' => (bool)preg_match('/^\d{6}$/', $v),
     'consumer_no' => (bool)preg_match('/^\d{6,16}$/', $v),
     'bank_ifsc' => (bool)preg_match('/^[A-Z]{4}0[A-Z0-9]{6}$/', $v),
-    'email' => filter_var($v, FILTER_VALIDATE_EMAIL) !== false,
+    'email' => filter_var($v, FILTER_VALIDATE_EMAIL) !== false && !mail_is_own($v), /* never the company's own address (api/mail.php) */
     'premises' => in_array($v, ['Owned', 'Leased'], true),
     'meter_by', 'net_meter_by' => in_array($v, ['Consumer', 'KSEB'], true),
     default => true,
