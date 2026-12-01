@@ -5,13 +5,20 @@ var QM = (function () {
   /* customer scope (owner, 2026-11-25): walkway / ladder / sliding door for a sheet roof, paid by the customer. Printed in their own
      "charged extra" box under the items table (no amount), never in the items table, the warranties, the rates guide or the price */
   Q.SCOPE = ['addstr'];
+  /* the customer-scope categories of ONE quotation: the Additional structure switch on its tab (doc.addstr_inc, owner 2026-12-01: "add a
+     button to add the additional structure is included in the quotation amount") makes those lines our supply, so they print as ordinary
+     rows in the items table and count in the rates guide; there is then no "charged extra" box */
+  Q.scopeOf = function (doc) { return doc && doc.addstr_inc ? [] : Q.SCOPE; };
   /* printed row order: optimisers come before the inverter, as in the SolarEdge quotations (warranty boxes keep CATS order) */
-  Q.ROWS = ['panels', 'optimiser', 'inverter'].concat(Q.CATS.slice(3).filter(function (c) { return Q.SCOPE.indexOf(c) < 0; }));
+  Q.rowsOf = function (scope) { scope = scope || Q.SCOPE; return ['panels', 'optimiser', 'inverter'].concat(Q.CATS.slice(3).filter(function (c) { return scope.indexOf(c) < 0; })); };
+  Q.ROWS = Q.rowsOf(Q.SCOPE);
   /* sheet roof (owner, 2026-11-25: "structure is included - only additional works are customer scope - ladder / walkway / sliding door"):
      the elevated GI structure is our supply, a Mounting structure line like any other (row, warranty, price); only the walkway, ladder and
      sliding door (Additional structure, QM.SCOPE) are the customer's. A quotation is a sheet-roof one when it has an Additional structure
      line or a sheet-roof structure: then no StormShield page, and the sheet-roof page prints last. */
   Q.SHEET_PAGE = 'assets/quote/page-sheetroof.jpg';
+  /* the same page when the Additional structure is included in the quotation amount: walkway and roof door tagged Included, no customer scope */
+  Q.SHEET_PAGE_INC = 'assets/quote/page-sheetroof-inc.jpg';
   Q.isSheetStr = function (l) { return !!l && (l.code === 'as-elev-gi' || /sheet[- ]?roof|elevated/i.test([l.name, l.line, l.details].join(' '))); };
   Q.isSheetRoof = function (lines) { lines = lines || {}; return Q.SCOPE.some(function (c) { return (lines[c] || []).length > 0; }) || (lines.structure || []).some(Q.isSheetStr); };
   /* a quotation or template saved while the elevated GI structure was an Additional structure line still lists it there (owner, 2026-11-25:
@@ -209,13 +216,14 @@ var QM = (function () {
       };
     }
 
-    var warranties = [], feature = [], scopePages = [];
+    var warranties = [], feature = [], scopePages = [], scope = Q.scopeOf(doc);
+    var addstrInc = !!doc.addstr_inc && Q.SCOPE.some(function (c) { return (lines[c] || []).length > 0; });
     var sheetRoof = Q.isSheetRoof(lines); /* sheet roof: no StormShield page (owner, 2026-11-25: "remove stormshield page for sheet roof quotes") */
     /* StormShield (Q.HDG_PAGE) is the hot-dip galvanised structure's page: it prints only with a hot-dip line (the HDG product, or wording
        that says hot-dip / HDG), never with a welded or other GI structure (owner, 2026-11-25: "only for hot dip structure") */
     var hotDip = function (l) { return l.code === 'str-hdg' || /hot[- ]?dip|\bHDG\b/i.test([l.name, l.line, l.details].join(' ')); };
     Q.CATS.forEach(function (cat) {
-      if (Q.SCOPE.indexOf(cat) >= 0) { /* customer scope: not our supply, no warranty box; its full-page picture prints LAST (owner,
+      if (scope.indexOf(cat) >= 0) { /* customer scope: not our supply, no warranty box; its full-page picture prints LAST (owner,
         2026-11-25: the sheet-roof page "as the final page if the additional structure is selected") */
         (lines[cat] || []).forEach(function (l) { if (l.page && scopePages.indexOf(l.page) < 0) scopePages.push(l.page); });
         return;
@@ -227,6 +235,7 @@ var QM = (function () {
     });
     if (feature.indexOf(Q.SHEET_PAGE) >= 0 && scopePages.indexOf(Q.SHEET_PAGE) < 0) scopePages.push(Q.SHEET_PAGE); /* the elevated structure's own page: last too */
     scopePages.forEach(function (p) { var i = feature.indexOf(p); if (i >= 0) feature.splice(i, 1); feature.push(p); });
+    if (addstrInc) feature = feature.map(function (p) { return p === Q.SHEET_PAGE ? Q.SHEET_PAGE_INC : p; }); /* its note would say "customer scope" */
 
     var phase = isThree(firstOf(lines, 'meter')) || (!firstOf(lines, 'meter') && isThree(inv)) ? 'three-phase' : 'single-phase';
 
@@ -235,6 +244,7 @@ var QM = (function () {
       subsidy: subsidy, subsidyAuto: subsidyAuto, net: net, kseb: kseb, ksebSep: !!doc.kseb_sep, /* kseb_sep: KSEB charges are paid on top of the price (owner, 2026-11-29), else included in it */
       pay: doc.pay || settings.pay || [], loan: loan, warranties: warranties,
       pages: { loan: !!doc.loan, feature: feature }, phase: phase, sheetRoof: sheetRoof,
+      scope: scope, addstrInc: addstrInc, /* scope = this quotation's customer-scope categories (QM.scopeOf) */
     };
   };
 

@@ -84,6 +84,27 @@ test('customer scope (Additional structure): own category after the mounting str
   assert.deepEqual([c.net, c.subsidy, c.loan.loan, c.plantKw, c.dcKwp], [c0.net, c0.subsidy, c0.loan.loan, c0.plantKw, c0.dcKwp], 'price, subsidy and loan unchanged');
 });
 
+test('Additional structure included in the quotation amount (doc.addstr_inc): not customer scope, own rows, warranties, included sheet-roof page', () => {
+  assert.deepEqual(QM.scopeOf({}), ['addstr']); assert.deepEqual(QM.scopeOf(null), ['addstr']); assert.deepEqual(QM.scopeOf({ addstr_inc: true }), []);
+  assert.deepEqual(QM.rowsOf(QM.SCOPE), QM.ROWS, 'ROWS = rows of the default scope');
+  const rows = QM.rowsOf([]);
+  assert.equal(rows.indexOf('addstr'), rows.indexOf('structure') + 1, 'included: printed right after the mounting structure');
+  assert.deepEqual(rows.slice().sort(), QM.CATS.slice().sort());
+  const P = PRODUCTS.concat([{ id: 971, cat: 'addstr', name: 'Walkway', line: 'x', unit: 'As required', qty: 0, warranty: [{ years: 5, label: 'Walkway' }], page: QM.SHEET_PAGE }]);
+  const out = Object.assign({}, SETUP2, { items: Object.assign({}, SETUP2.items, { addstr: [{ pid: 971 }] }) }), inc = Object.assign({}, out, { addstr_inc: true });
+  const cOut = QM.calc(out, QM.resolve(out, P), SET, R), cIn = QM.calc(inc, QM.resolve(inc, P), SET, R);
+  assert.deepEqual(cOut.scope, ['addstr']); assert.equal(cOut.addstrInc, false);
+  assert.deepEqual(cIn.scope, []); assert.equal(cIn.addstrInc, true);
+  assert.deepEqual(cOut.pages.feature, [QM.SHEET_PAGE], 'customer scope: the usual sheet-roof page');
+  assert.deepEqual(cIn.pages.feature, [QM.SHEET_PAGE_INC], 'included: the sheet-roof page that says the roof works are included, still last');
+  assert.ok(cIn.warranties.some(x => x.label === 'Walkway') && !cOut.warranties.some(x => x.label === 'Walkway'), 'included items are our supply: their warranty prints');
+  assert.equal(cIn.sheetRoof, true, 'still a sheet-roof quotation (no StormShield page)');
+  assert.deepEqual([cIn.net, cIn.subsidy, cIn.loan.loan], [cOut.net, cOut.subsidy, cOut.loan.loan], 'the typed package price decides the amounts');
+  const none = QM.calc({ addstr_inc: true }, QM.resolve(SETUP2, PRODUCTS), SET, R);
+  assert.equal(none.addstrInc, false, 'the switch alone, with no Additional structure line, includes nothing');
+  assert.ok(require('fs').existsSync(require('path').join(__dirname, '..', QM.SHEET_PAGE_INC)), 'the included sheet-roof page is in the repo');
+});
+
 test('sheet roof: the structure is our supply (row, warranty, price); only walkway / ladder / door are customer scope; no StormShield', () => {
   const P6 = PRODUCTS.concat([{ id: 961, cat: 'addstr', name: 'Walkway', line: 'x', unit: 'set', qty: 1 }, { id: 962, code: 'str-hdg', cat: 'structure', name: 'Mounting structure', line: '', details: 'Hot-dip galvanised (HDG) steel structure.', unit: 'set', qty: 1, warranty: [{ years: 25, label: 'Structure design life' }], page: 'assets/quote/page-stormshield.jpg' }]);
   const concrete = Object.assign({}, SETUP2, { items: Object.assign({}, SETUP2.items, { structure: [{ pid: 962 }] }) });

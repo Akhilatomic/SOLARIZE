@@ -5,7 +5,10 @@
    included - only additional works are customer scope - ladder / walkway / sliding door".
    Rebuild:  node tools/qm_sheetroof_page.js   (writes tools/out/sheetroof.html), then render at A4 200 dpi with headless Chrome:
      chrome --headless=new --hide-scrollbars --force-device-scale-factor=2.0831 --window-size=794,1123 --screenshot=tools/out/sheetroof.png tools/out/sheetroof.html
-   and save the PNG as a JPEG (quality ~88, 1654 x 2339) over assets/quote/page-sheetroof.jpg. */
+   and save the PNG as a JPEG (quality ~88, 1654 x 2339) over assets/quote/page-sheetroof.jpg.
+   It also writes tools/out/sheetroof-inc.html = the same page for a quotation whose Additional structure is included in the quotation amount
+   (owner, 2026-12-01; QM.SHEET_PAGE_INC): walkway and roof door tagged Included, no customer scope. Render it the same way over
+   assets/quote/page-sheetroof-inc.jpg. */
 const fs = require('fs');
 const C = { navy: '#1E2638', panel: '#24305A', cell: '#3E4F88', red: '#D8363D', redDk: '#B52A30', sheet: '#B9C4D1', ridge: '#9DAABA', hi: '#D3DBE4',
   steel: '#7E8A9B', wall: '#F6F1E8', wallSh: '#E7E0D3', slab: '#CBD0D7', glass: '#3B4A6B', skin: '#A86B47', skinDk: '#8E5838', pant: '#39425A',
@@ -361,11 +364,11 @@ const ICON = {
 };
 const TAGS = [['rain', 'Heavy monsoon'], ['sun', 'Strong sun'], ['drop', 'Humid sea air']];
 
-function page() {
+function page(inc) {
   const m1 = PR(0.12, 0.62), m2 = P(0.04, 0.105), m3 = P(0.95, 0.45), m4 = [592, 778], m5 = [622, 640];
   const markers = marker(1, 92, 318, m1[0], m1[1]) + marker(2, 70, 446, m2[0], m2[1]) + marker(3, 716, 330, m3[0], m3[1]) + marker(4, 704, 806, m4[0] + 20, m4[1] + 6) + marker(5, 712, 598, m5[0], m5[1]);
   const TAG = { in: 'Included', cs: 'Customer scope' };
-  const legend = LEGEND.map((c, i) => `<div><span class="no">${i + 1}</span><span><b>${c[0]}</b><small>${c[1]}</small>${c[2] ? `<i class="tg ${c[2]}">${TAG[c[2]]}</i>` : ''}</span></div>`).join('');
+  const legend = LEGEND.map(c => inc && c[2] === 'cs' ? [c[0], c[1], 'in'] : c).map((c, i) => `<div><span class="no">${i + 1}</span><span><b>${c[0]}</b><small>${c[1]}</small>${c[2] ? `<i class="tg ${c[2]}">${TAG[c[2]]}</i>` : ''}</span></div>`).join('');
   const info = '<svg viewBox="0 0 20 20" width="15" height="15"><circle cx="10" cy="10" r="7.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 @font-face{font-family:Poppins;font-weight:400;src:url(../../assets/fonts/Poppins-Regular.ttf)}
@@ -416,10 +419,11 @@ ${backdrop()}${scene()}${markers}
 <span class="rep">${info}Picture for representation only</span></div>
 <img class="logo" src="../../assets/quote/jasper-logo.png" alt="">
 <div class="lg">${legend}</div>
-<div class="nt"><p><b>Picture for representation only.</b> The actual structure, layout and fittings depend on the roof and the site.</p><p><b>Not as recommended by MNRE.</b> This elevated structure on the sheet roof is made of GI (galvanised iron, not hot-dip galvanised). For module mounting structures under PM Surya Ghar, MNRE allows hot-dip galvanised iron, aluminium, hot-dip galvanised mild steel or ZAM alloy (OM No.&nbsp;318/61/2025-GCRT-Part(2), 19.05.2026).</p><p><b>Structure included.</b> The elevated GI structure is part of our supply. <b>Customer scope:</b> only the walkway, ladder and sliding roof door, charged extra.</p></div>
+<div class="nt"><p><b>Picture for representation only.</b> The actual structure, layout and fittings depend on the roof and the site.</p><p><b>Not as recommended by MNRE.</b> This elevated structure on the sheet roof is made of GI (galvanised iron, not hot-dip galvanised). For module mounting structures under PM Surya Ghar, MNRE allows hot-dip galvanised iron, aluminium, hot-dip galvanised mild steel or ZAM alloy (OM No.&nbsp;318/61/2025-GCRT-Part(2), 19.05.2026).</p>${inc ? '<p><b>Structure and roof works included.</b> The elevated GI structure is part of our supply, and the roof works listed in this quotation (walkway, ladder or sliding roof door) are in the quotation amount.</p>' : '<p><b>Structure included.</b> The elevated GI structure is part of our supply. <b>Customer scope:</b> only the walkway, ladder and sliding roof door, charged extra.</p>'}</div>
 <div class="ft"><span>www.jasper.solar</span><i></i><span>info@jasper.solar</span><i></i><span>Nedumangad, Thiruvananthapuram</span><i></i><b>96055 25552</b></div>
 </div></body></html>`;
 }
 fs.mkdirSync(__dirname + '/out', { recursive: true });
-fs.writeFileSync(__dirname + '/out/sheetroof.html', page());
+fs.writeFileSync(__dirname + '/out/sheetroof.html', page(false));
+fs.writeFileSync(__dirname + '/out/sheetroof-inc.html', page(true));
 console.log('ok');

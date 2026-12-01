@@ -38,7 +38,8 @@ const qpSplit = s => {
   const k = w.length > 2 && w[0].length < 7 ? 2 : 1;
   return [w.slice(0, k).join(' '), w.slice(k).join(' ')];
 };
-const qpCats = lines => QM.ROWS.concat(Object.keys(lines || {}).filter(k => QM.ROWS.indexOf(k) < 0 && QM.SCOPE.indexOf(k) < 0)); /* items-table rows: customer scope goes in its own box */
+/* items-table rows: customer scope (calc.scope; QM.SCOPE unless the Additional structure is included in the price) goes in its own box */
+const qpCats = (lines, scope) => { scope = scope || QM.SCOPE; const rows = QM.rowsOf(scope); return rows.concat(Object.keys(lines || {}).filter(k => rows.indexOf(k) < 0 && scope.indexOf(k) < 0)); };
 const qpKv = rows => '<table class="qp-kv" data-nofit="1">' + rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(qpVal(v))}</td></tr>`).join('') + '</table>';
 const qpCard = (title, body, cls) => `<div class="qp-card${cls ? ' ' + cls : ''}"><div class="qp-ct"><span class="qp-tick"></span>${esc(title)}</div>${body}</div>`;
 const qpSec = (title, cls) => `<div class="qp-sec${cls ? ' ' + cls : ''}"><span class="qp-dash"></span>${esc(title)}</div>`;
@@ -161,8 +162,8 @@ function qpRow(n, l, calc, main) {
 }
 /* customer-scope lines (QM.SCOPE: walkway / ladder / sliding door for a sheet roof) in their own box, no amount; it travels with the
    closing note (.qp-n2) to the last items page in qpPaginate */
-function qpScope(lines) {
-  const ls = [].concat(...QM.SCOPE.map(c => lines[c] || []));
+function qpScope(lines, scope) {
+  const ls = [].concat(...(scope || QM.SCOPE).map(c => lines[c] || []));
   if (!ls.length) return '';
   return '<div class="qp-scope"><div class="qp-sct"><span class="qp-tick"></span>Customer scope · charged extra</div>'
     + '<div class="qp-scs">Not included in the plant price. Charged extra as per site measurement.</div>'
@@ -172,12 +173,12 @@ function qpScope(lines) {
 }
 function qpItems(lines, calc, ctx) {
   let n = 0;
-  const rows = qpCats(lines).map(cat => (lines[cat] || []).map(l => qpRow(++n, l, calc, QM.MAIN.indexOf(cat) >= 0)).join('')).join('');
+  const rows = qpCats(lines, calc.scope).map(cat => (lines[cat] || []).map(l => qpRow(++n, l, calc, QM.MAIN.indexOf(cat) >= 0)).join('')).join('');
   return qpPage('qp-items', ctx, qpHead(ctx)
     + qpH1('What is included in your plant<span class="qp-contd">(continued)</span>', 'Every item has a picture, a simple explanation, the brand and the quantity.')
     + `<table class="qp-tb" data-nofit="1"><thead><tr><th>#</th><th>Item</th><th>What it is</th><th>Brand</th><th>Qty</th></tr></thead><tbody>${rows}</tbody></table>`
     + '<div class="qp-notes"><p class="qp-n1">Brands are chosen from the approved makes listed, based on availability at the time of installation.</p>'
-    + qpScope(lines)
+    + qpScope(lines, calc.scope)
     + '<p class="qp-n2">“As required” items are measured on site. PV modules and inverters comply with IEC standards; all other accessories comply with IS standards.</p></div>');
 }
 

@@ -2,7 +2,7 @@
 // category, price & loan), live A4 preview, save and PDF. Needs QM (app20.js) and qmLines / qmPagesHtml / qmMount /
 // qmDownloadPdf (app21.js). UI classes start with .qm (assets/quote.css). Every value shown in HTML goes through esc().
 const QMK = { boot: null, doc: null, tab: 'customer', dirty: false, id: null, status: 'Draft', cust: {}, tpl: '', hash: '', cs: [], ls: [], over: [], stale: true, busy: false, pdf: false, touched: false, snapOld: false, picking: false, t: 0, sign: null, signing: false, signP: null };
-const QMK_TPL = ['items', 'price', 'kseb_sep', 'subsidy', 'loan', 'title', 'project', 'pill', 'kseb', 'pay', 'terms', 'delivery'];
+const QMK_TPL = ['items', 'price', 'kseb_sep', 'addstr_inc', 'subsidy', 'loan', 'title', 'project', 'pill', 'kseb', 'pay', 'terms', 'delivery'];
 const QMK_ST = ['Draft', 'Sent', 'Accepted', 'Rejected'];
 const qmkCopy = o => o == null ? o : JSON.parse(JSON.stringify(o));
 const qmkObj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
@@ -14,7 +14,7 @@ const qmkTplById = id => QMK.boot.templates.find(t => t.id == id);
 const qmkNum = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[^\d.]/g, '')); return isFinite(n) ? n : 0; };
 const qmkOn = () => !!$('#qmk');
 const qmkWide = () => matchMedia('(min-width:1100px)').matches;
-const qmkBlank = () => ({ items: {}, price: 0, kseb_sep: false, subsidy: null, loan: false, seal: false, cover: false, title: '', project: '', pill: '', kseb: null, pay: null, terms: null, delivery: null });
+const qmkBlank = () => ({ items: {}, price: 0, kseb_sep: false, addstr_inc: false, subsidy: null, loan: false, seal: false, cover: false, title: '', project: '', pill: '', kseb: null, pay: null, terms: null, delivery: null });
 const qmkGet = (o, path) => path.split('.').reduce((v, k) => v == null ? '' : v[k], o);
 const qmkSet = (o, path, v) => { const ks = path.split('.'), last = ks.pop(); ks.reduce((x, k) => (x[k] = qmkObj(x[k])), o)[last] = v; };
 /* run an async handler; API errors were already shown by api(), anything else becomes a red toast */
@@ -215,10 +215,10 @@ function qmkTab(t) {
 function qmkPvTo(t) {
   let el = null;
   if (qmkIsCat(t)) {
-    const { lines } = qmkCalc(), rows = $$('#qmpages .qp-items tbody tr'); let n = 0;
-    for (const c of qpCats(lines)) { if (c === t) break; n += (lines[c] || []).length; }
-    el = (lines[t] || []).length && qpCats(lines).indexOf(t) >= 0 ? rows[n] : $('#qmpages .qp-items');
-    if (QM.SCOPE.indexOf(t) >= 0) el = $('#qmpages .qp-scope') || $('#qmpages .qp-items');
+    const { lines, calc } = qmkCalc(), cats = qpCats(lines, calc.scope), rows = $$('#qmpages .qp-items tbody tr'); let n = 0;
+    for (const c of cats) { if (c === t) break; n += (lines[c] || []).length; }
+    el = (lines[t] || []).length && cats.indexOf(t) >= 0 ? rows[n] : $('#qmpages .qp-items');
+    if (calc.scope.indexOf(t) >= 0) el = $('#qmpages .qp-scope') || $('#qmpages .qp-items');
   } else el = t === 'price' ? $('#qmpages .qp-price') : $('#qmpages .qp');
   qmkPvShow(el);
 }
@@ -311,10 +311,14 @@ function qmkEdItems(c) {
   const drop = sl && QM.isSheetRoof(sl) && !(sl.structure || []).some(QM.isSheetStr) ? `<p class="qm-snap"><i class="i i-alert"></i><span>This is a sheet-roof quotation (it has Additional structure items). Choose the Elevated GI structure here: the structure is included in our supply. Only the walkway, ladder and sliding door are customer scope.</span></p>` : '';
   const snap = drop + (QMK.snapOld ? `<p class="qm-snap"><i class="i i-alert"></i><span>The preview shows this quotation exactly as it was saved. Products or quotation settings have changed since; changing any item switches the whole quotation to today’s products and settings.</span></p>` : '');
   const add = `<button type="button" class="btn sec sm qm-add" data-a="add" data-k="${c}"><i class="i i-plus"></i> Add another component</button>`;
-  const tip = scope ? 'Customer scope: prints in its own “charged extra” box under the items, with no amount, and is not part of the package price. Tap each item the customer needs; tap again to take it out.'
+  const inc = scope && !!d.addstr_inc;
+  /* customer scope or included in the quotation amount (owner, 2026-12-01) — per quotation, like the KSEB charges switch */
+  const seg = scope ? `<div class="qm-kseg" role="group" aria-label="Who pays for the ${esc(name)}"><span>Price</span><button type="button" data-a="asinc" data-k="0" aria-pressed="${!inc}">Customer scope (charged extra)</button><button type="button" data-a="asinc" data-k="1" aria-pressed="${inc}">Included in the quotation amount</button></div>` : '';
+  const tip = inc ? 'Included in the quotation amount: these items print as rows in the items table, with no separate charge. Tap each item the customer needs; tap again to take it out.'
+    : scope ? 'Customer scope: prints in its own “charged extra” box under the items, with no amount, and is not part of the package price. Tap each item the customer needs; tap again to take it out.'
     : its.length ? 'Tap a product to use it instead.' : 'Tap a product to add it to this quote.';
   return `<section class="qm-sec">${snap}<div class="qm-sh"><h3>${esc(name)}</h3>${its.length ? '' : pill('Not in this quote')}</div>
-     ${prods.length ? `<p class="qm-hint qm-top0">${tip}</p><div class="qm-cards">${prods.map(card).join('')}</div>` : '<p class="qm-hint qm-top0">There are no products in this category yet.</p>'}${its.length ? '' : add}</section>
+     ${seg}${prods.length ? `<p class="qm-hint qm-top0">${tip}</p><div class="qm-cards">${prods.map(card).join('')}</div>` : '<p class="qm-hint qm-top0">There are no products in this category yet.</p>'}${its.length ? '' : add}</section>
    ${its.length ? `<section class="qm-sec"><h3>In this quote</h3>${its.map((it, i) => qmkLineHtml(c, it, i)).join('')}${add}</section>` : ''}`;
 }
 function qmkLineHtml(c, it, i) {
@@ -413,9 +417,16 @@ function qmkSum(c) {
 }
 function qmkGuide(lines) {
   let sum = 0, miss = 0;
-  Object.keys(lines).filter(c => QM.SCOPE.indexOf(c) < 0).forEach(c => (lines[c] || []).forEach(l => { /* customer scope is not in the package price */ const p = l.pid != null && qmkProd(l.pid), r = p ? +p.rate || 0 : 0; if (!r) miss++; else sum += r * (+l.qty > 0 ? +l.qty : 1); }));
+  const scope = QM.scopeOf(QMK.doc);
+  Object.keys(lines).filter(c => scope.indexOf(c) < 0).forEach(c => (lines[c] || []).forEach(l => { /* customer scope is not in the package price (an included Additional structure is) */ const p = l.pid != null && qmkProd(l.pid), r = p ? +p.rate || 0 : 0; if (!r) miss++; else sum += r * (+l.qty > 0 ? +l.qty : 1); }));
   if (!sum) return `<i class="i i-coin"></i><span>No rates are filled in for these items yet (an admin adds them under Products &amp; rates). Rates are only a guide: the package price is what prints.</span>`;
   return `<i class="i i-coin"></i><span>Items add up to <b>₹${QM.inr(sum)}</b> at your rates${miss ? ` · ${miss} item${miss === 1 ? ' has' : 's have'} no rate yet` : ''}. Only a guide: the package price is what prints.</span>`;
+}
+/* under the package price: whether the Additional structure items are in it (switch on their tab) */
+function qmkScopeHint(lines, calc) {
+  const ls = [].concat(...QM.SCOPE.map(c => lines[c] || [])).map(l => l.name).filter(Boolean);
+  if (!ls.length) return '';
+  return `<p class="qm-hint">${calc.addstrInc ? 'Included in this price' : 'Not in this price (customer scope, charged extra)'}: ${esc(ls.join(', '))}. Change it on the Additional structure tab.</p>`;
 }
 function qmkEdPrice() {
   const d = QMK.doc, { lines, calc } = qmkCalc();
@@ -423,7 +434,7 @@ function qmkEdPrice() {
   return `<section class="qm-sec" data-pv=".qp-price"><h3>Price</h3><div class="qm-sum" id="qmsum">${qmkSum(calc)}</div>
     <div class="qm-kseg" role="group" aria-label="KSEB charges"><span>KSEB charges</span><button type="button" data-a="ksep" data-k="0" aria-pressed="${!d.kseb_sep}">Included in the price</button><button type="button" data-a="ksep" data-k="1" aria-pressed="${!!d.kseb_sep}">Separate (extra)</button></div>
     <label for="qmprice">Package price, ${d.kseb_sep ? 'without' : 'including'} KSEB charges</label><div class="qm-rs qm-big"><span>₹</span><input id="qmprice" inputmode="numeric" autocomplete="off" value="${+d.price > 0 ? esc(QM.inr(d.price)) : ''}" placeholder="Type the price, e.g. 1,70,000"></div>
-    ${QMK.boot.finance ? `<p class="qm-guide" id="qmguide">${qmkGuide(lines)}</p>` : ''}
+    ${qmkScopeHint(lines, calc)}${QMK.boot.finance ? `<p class="qm-guide" id="qmguide">${qmkGuide(lines)}</p>` : ''}
     <label for="qmsub">Subsidy</label><div class="qm-rs"><span>₹</span><input id="qmsub" inputmode="numeric" autocomplete="off" value="${has(d.subsidy) ? esc(QM.inr(d.subsidy)) : ''}" placeholder="Automatic: ${QM.inr(calc.subsidyAuto)}"></div>
     <p class="qm-hint" id="qmsubh">Leave it empty for the automatic PM Surya Ghar amount on ${esc(calc.dcKwp)} kWp.</p></section>
    <section class="qm-sec" data-pv=".qp-loan"><h3>Loan page</h3><label class="qm-sw"><input type="checkbox" id="qmloan" ${d.loan ? 'checked' : ''}><span>Add the SBI Surya Ghar loan page (margin, loan, EMI table)</span></label></section>
@@ -570,7 +581,7 @@ async function qmkPdf() {
   finally { QMK.busy = false; QMK.pdf = false; b.innerHTML = old; b.disabled = !!QMK.over.length; if (QMK.stale) qmkRender(); }
 }
 /* WhatsApp message with the quotation's details ({name} and {company} are filled in by waOpen) */
-function qmWaText(d, calc, st) {
+function qmWaText(d, calc, st, lines) {
   const rs = n => '₹' + QM.inr(n), co = (st && st.company) || {}, L = calc.loan;
   const dt = d.date ? new Date(d.date + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const days = +d.valid_days || +(st && st.valid_days) || 0;
@@ -580,6 +591,8 @@ function qmWaText(d, calc, st) {
     `• Quotation no: ${d.number || '—'}${dt ? ` (${dt}${days ? `, valid for ${days} days` : ''})` : ''}`,
     `• Plant: ${plant}${panels}`,
     d.kseb_sep ? `• Package price (KSEB charges extra): ${rs(d.price)}` : `• Package price (incl. KSEB charges): ${rs(d.price)}`];
+  const asl = [].concat(...QM.SCOPE.map(c => (lines || {})[c] || [])).map(l => l.name).filter(Boolean);
+  if (asl.length) out.push(calc.addstrInc ? `• Included in the package price: ${asl.join(', ')}` : `• Customer scope, charged extra: ${asl.join(', ')}`);
   if (d.kseb_sep && calc.kseb.total > 0) out.push(`• KSEB charges (paid separately): ${rs(calc.kseb.total)}`, `• Total payable incl. KSEB charges: ${rs(+d.price + calc.kseb.total)}`);
   if (calc.kseb.refund > 0) out.push(`• Refundable by KSEB later: ${rs(calc.kseb.refund)} (${calc.kseb.refundPct}% of the registration fee)`);
   if (calc.subsidy > 0) out.push(`• PM Surya Ghar subsidy: ${rs(calc.subsidy)} (credited to your bank account after commissioning)`, `• Cost after subsidy: ${rs(calc.net)}`);
@@ -594,8 +607,8 @@ async function qmkWa() {
   else if (!QMK.id) { toast('Save the quotation first', true); return; }
   if (QMK.signP) await QMK.signP;
   if (QSIGN.state(QMK.sign).k === 'signed') return qsMakerAct('share'); /* signed: the share window sends the signed PDF, as on the Quotations list */
-  const d = QMK.doc, c = QMK.cust, { calc } = qmkCalc();
-  waOpen({ name: d.customer.name, phone: d.customer.mobile, customer_id: c.customer_id || null, lead_id: c.lead_id || null, amount: QM.inr(d.price), quote_no: d.number, date: d.date, text: qmWaText(d, calc, qmkSt()) });
+  const d = QMK.doc, c = QMK.cust, { lines, calc } = qmkCalc();
+  waOpen({ name: d.customer.name, phone: d.customer.mobile, customer_id: c.customer_id || null, lead_id: c.lead_id || null, amount: QM.inr(d.price), quote_no: d.number, date: d.date, text: qmWaText(d, calc, qmkSt(), lines) });
 }
 /* Quotations list → WhatsApp: maker quotations get their details; older ones the usual templates */
 let QMB = null; /* catalogue for sharing from the list, loaded once */
@@ -607,7 +620,7 @@ async function qmShareQuote(id, person) {
   qmkNorm(d);
   if (!QMB) QMB = await api('qm', 'boot');
   const st = QM.effectiveSettings(d, QMB.settings, S.subsidy_rates), lines = qmLines(d, QMB.products), calc = QM.calc(d, lines, st, st.subsidy_rates);
-  waOpen(Object.assign(base, { name: d.customer.name || base.name, phone: d.customer.mobile || base.phone, text: qmWaText(d, calc, st) }));
+  waOpen(Object.assign(base, { name: d.customer.name || base.name, phone: d.customer.mobile || base.phone, text: qmWaText(d, calc, st, lines) }));
 }
 /* An accepted quotation: make its PDF off-screen (no download) from the saved copy and keep it in the customer's Documents.
    Gives { kept } or { kept: false, why: 'lead' | 'old' } — a lead has no Documents page yet; quotations from before the
@@ -778,6 +791,7 @@ function qmkOnClick(e) {
   if (a === 'add') return qmkAdd(k, b);
   if (a === 'cov') { QMK.doc.cover = k || false; qmkChanged(false); qmkTab('customer'); setTimeout(() => qmkPvShow($('#qmpages .qp')), 450); return; }
   if (a === 'rstd') { d[k] = null; qmkChanged(true); return qmkTab('price'); }
+  if (a === 'asinc') { const on = k === '1', t = QMK.tab; if (!!d.addstr_inc === on) return; d.addstr_inc = on; qmkChanged(true); qmkTab(t); setTimeout(() => qmkPvTo(t), 450); return; }
   if (a === 'ksep') { const on = k === '1'; if (!!d.kseb_sep === on) return; d.kseb_sep = on; qmkChanged(true); qmkTab('price'); setTimeout(() => qmkPvShow($('#qmpages .qp-price')), 450); return; }
   if (a === 'radd' || a === 'rrm') {
     const [key, i] = k.split('|'), rows = qmkRowsOf(key, qmkCalc().calc);
