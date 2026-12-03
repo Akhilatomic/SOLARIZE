@@ -1,5 +1,5 @@
 /* Sign-in screen (design: docs/design/login, "Measured Light" on frosted glass). loginView (app.js) hands over to lgView.
-   Glass card over the animated forest (LGF.mount, app68.js; the sunrise LG.sceneSvg when there is no canvas) or over the owner's login photo (brand.bg with its dim);
+   Glass card over the fish tank with its goldfish (LGT.mount, app68.js; the sunrise LG.sceneSvg when there is no canvas) or over the owner's login photo (brand.bg with its dim);
    greeting by the hour; the last person who signed in on this browser as a chip with "Not you?" (localStorage lgLast: username +
    name, this browser only); a Caps Lock note while typing the password; "Keep me signed in · 7 days" (the same lgRem setting).
    Sign-in: the button gathers into a dial whose 12 ticks sweep while the request runs; admitted = the dial turns red with a tick and
@@ -47,8 +47,8 @@ function lgView(setup, brand) {
     <button class="lgx-go" id="go" type="submit"><span class="lgx-gl">${label}<svg viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6H15M10 1L15 6L10 11"/></svg></span>${LGX_DIAL}</button>
     <p class="lgx-help">${setup ? '' : 'Forgot your password? Your admin can reset it.'}</p>
    </form></div>`;
-  /* no login photo: the animated forest (LGF, app68.js), lit by the hour; the sunrise when there is no canvas */
-  if (!photo) { const bg = $('.lgx-bg'); if (typeof LGF !== 'undefined' && LGF.mount(bg, now.getHours())) bg.parentNode.classList.add('forest'); else bg.innerHTML = LG.sceneSvg(LG.rays(now.getHours())); }
+  /* no login photo: the fish tank (LGT, app68.js), its goldfish following the pointer; the sunrise when there is no canvas */
+  if (!photo) { const bg = $('.lgx-bg'); if (typeof LGT !== 'undefined' && LGT.mount(bg, $('.lgx-card'))) bg.parentNode.classList.add('tank'); else bg.innerHTML = LG.sceneSvg(LG.rays(now.getHours())); }
   const card = $('#lf'), un = $('#un'), pw = $('#pw'), caps = $('#lgxCaps');
   (last ? pw : setup ? $('#nm') : un).focus();
   /* the time pill and the greeting follow the clock while the page stays open */
