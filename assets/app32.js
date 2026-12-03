@@ -170,10 +170,14 @@ const ACC = {
   },
   /* Undo: back to To buy; supplier and bill text stay */
   undoBought: l => Object.assign({}, l, { bought: 0, bought_on: '' }),
-  /* the material list's lines: materials only (no services, no blank names); onlyToBuy also drops the purchased ones */
-  mlLines(lines, onlyToBuy) { return (lines || []).filter(l => l.grp !== ACC.SVC && String(l.name || '').trim() && !(onlyToBuy && ACC.isBought(l))); },
-  /* true when a material (not a service) is already purchased: only then the PDF asks All items / Only items still to buy */
-  hasBoughtMaterial: lines => (lines || []).some(l => l.grp !== ACC.SVC && ACC.isBought(l)),
+  /* the material list's lines: every material, purchased or not (no services, no blank names) */
+  mlLines(lines) { return (lines || []).filter(l => l.grp !== ACC.SVC && String(l.name || '').trim()); },
+  /* what the material list prints under a purchased item: "Purchased on 12 Nov 2026 from Supplier · Bill no. 123" ('' parts left out);
+     date = the date as it should print */
+  mlGot(l, date) {
+    const sup = String((l && l.supplier) || '').trim(), bill = String((l && l.bill_no) || '').trim();
+    return ['Purchased', date && 'on ' + date, sup && 'from ' + sup].filter(Boolean).join(' ') + (bill ? ' · Bill no. ' + bill : '');
+  },
   custPrice(dealer, pct) { return ACC.r2((Number(dealer) || 0) * (1 + (Number(pct) || 0) / 100)); },
   /* ---- suppliers and their prices for a price list item (mat.offers, mat.offer_id = the one in use) ---- */
   /* the short name shown beside a price: the supplier's tag, else the first word of its name */
@@ -267,7 +271,9 @@ const ACC = {
   /* Material-list PDF layout: mm on A4 (210 x 297), text sizes in pt. Returns {pages:[{ops}]}; the caller draws the ops with jsPDF.
      d.wrap(text, widthMm, sizePt) -> string[] may be supplied (jsPDF's splitTextToSize); the default estimates the width.
      Ops: {t:'text',x,y,s,txt,b?,c?,a?} (a:'r' = right-aligned at x), {t:'line',x1,y1,x2,y2,w}, {t:'box',x,y,w,h}. No prices.
-     A line may carry sup (the supplier to buy it from, with the brand): printed under the item name. */
+     Every material is listed. A line's bought (truthy) prints ✓ Purchased in the Purchase column and got (ACC.mlGot) under the item name;
+     a line still to buy prints To buy and sup (the supplier to buy it from, with the brand) under its name. Delivered (a box) and
+     Qty received (a line) are left blank for the site check. Above the table: N items · N purchased · N to buy. */
   mlLayout(d) {
     const M = 14, W = 210, H = 297, R = W - M, BOTTOM = H - M - 6, LH = 4.4, SIG_H = 30;
     const wrap = d.wrap || ((t, w, s) => {
@@ -281,7 +287,8 @@ const ACC = {
       return out.length ? out : [''];
     });
     const co = d.company || {}, cu = d.customer || {}, pr = d.project || {};
-    const X = { sr: 15, name: 23, qr: 108, unit: 111, ord: 125, del: 137, ok: 159, rem: 168 };
+    /* st = Purchase (✓ Purchased / To buy), dl = Delivered (a box), rq = Qty received (a line), rem = Remarks */
+    const X = { sr: 15, name: 23, qr: 103, unit: 105, st: 118, dl: 139, rq: 156, rem: 177 };
     const pages = [];
     let ops, y;
     const text = (x, yy, s, txt, o) => ops.push(Object.assign({ t: 'text', x, y: yy, s, txt }, o));
@@ -289,11 +296,10 @@ const ACC = {
     const newPage = first => {
       ops = []; pages.push({ ops }); y = M + 4;
       text(M, y, first ? 15 : 11, co.name || '', { b: 1 });
-      text(R, y, d.partial && !first ? 11 : 13, d.partial && !first ? 'MATERIAL LIST (items still to buy)' : 'MATERIAL LIST', { b: 1, a: 'r' });
+      text(R, y, 13, 'MATERIAL LIST', { b: 1, a: 'r' });
       if (first) {
         text(R, y + 4.5, 8, 'Purchase & site delivery check', { a: 'r', c: '#555555' });
-        if (d.partial) text(R, y + 9, 9, '(items still to buy)', { b: 1, a: 'r' });
-        const y0 = y + (d.partial ? 13.5 : 9);
+        const y0 = y + 9;
         [d.no && 'No: ' + d.no, d.date && 'Date: ' + d.date].filter(Boolean).forEach((l, i) => text(R, y0 + i * 4, 9, l, { a: 'r' }));
         const sub = [co.address, co.phone && 'Ph: ' + co.phone, co.gstin && 'GSTIN: ' + co.gstin].filter(Boolean).join('  |  ');
         y += 1;
@@ -320,18 +326,21 @@ const ACC = {
       if (top !== false) line(M, y - 4, R, y - 4, 0.3);
       text(X.sr, y, 8, '#', { b: 1 }); text(X.name, y, 8, 'Item', { b: 1 });
       text(X.qr, y, 8, 'Qty', { b: 1, a: 'r' }); text(X.unit, y, 8, 'Unit', { b: 1 });
-      text(X.ord, y, 8, 'Ordered', { b: 1 }); text(X.del, y, 8, 'Delivered qty', { b: 1 }); text(X.ok - 1, y, 8, 'OK', { b: 1 }); text(X.rem, y, 8, 'Remarks', { b: 1 });
+      text(X.st, y, 8, 'Purchase', { b: 1 }); text(X.dl, y, 8, 'Delivered', { b: 1 }); text(X.rq, y, 8, 'Qty received', { b: 1 }); text(X.rem, y, 8, 'Remarks', { b: 1 });
       y += 2; line(M, y, R, y, 0.3); y += 5;
     };
     newPage(true);
     block('Customer', [['Name', cu.name], ['Phone', cu.phone], ['Address', cu.address], ['Consumer no.', cu.consumer_no], ['Section', cu.section], ['Landmark', cu.landmark], ['Map', cu.map]]);
     block('Project', [['Capacity (kW)', pr.kw], ['Phase', pr.phase], ['System', pr.system], ['Panels', pr.panels], ['Inverter', pr.inverter], ['Structure', pr.structure], ['Quote no.', pr.quote_no], ['Engineer', pr.engineer], ['Install on', pr.install_on]]);
+    const all = d.lines || [], nb = all.filter(l => l.bought).length;
+    if (all.length) { text(M, y, 9, `${all.length} ${all.length === 1 ? 'item' : 'items'}  ·  ${nb} purchased  ·  ${all.length - nb} to buy`, { b: 1 }); y += 7; }
     y += 2; tableHead();
     const next = () => { newPage(false); tableHead(false); };
     let grp = null, sr = 0;
-    (d.lines || []).forEach(l => {
-      /* l.sup = where to buy it (supplier, brand): a small grey line under the item name */
-      const names = wrap(l.name || '', X.qr - X.name - 10, 9), sups = l.sup ? wrap('Buy from: ' + l.sup, X.qr - X.name - 10, 8) : [];
+    all.forEach(l => {
+      /* under the item name, small and grey: how it was purchased (l.got), or where to buy it (l.sup: supplier, brand) */
+      const sub = l.bought ? l.got || '' : l.sup ? 'Buy from: ' + l.sup : '';
+      const names = wrap(l.name || '', X.qr - X.name - 10, 9), sups = sub ? wrap(sub, X.qr - X.name - 10, 8) : [];
       const h = Math.max(1, names.length) * LH + sups.length * 3.6 + 2.6;
       const g = l.grp || '';
       const needG = g && g !== grp;
@@ -346,9 +355,12 @@ const ACC = {
       sups.forEach((n, i) => text(X.name, y + Math.max(1, names.length) * LH + i * 3.6 - 0.6, 8, n, { c: '#555555' }));
       text(X.qr, y, 9, String(l.qty === undefined || l.qty === null ? '' : l.qty), { a: 'r' });
       text(X.unit, y, 9, String(l.unit || ''));
-      ops.push({ t: 'box', x: X.ord + 3.2, y: y - 3, w: 3.6, h: 3.6 });
-      line(X.del, y + 0.4, X.del + 18, y + 0.4, 0.2);
-      ops.push({ t: 'box', x: X.ok, y: y - 3, w: 3.6, h: 3.6 });
+      if (l.bought) { /* a drawn tick (Helvetica has no ✓), then Purchased */
+        line(X.st, y - 1.3, X.st + 0.9, y - 0.2, 0.4); line(X.st + 0.9, y - 0.2, X.st + 2.6, y - 2.8, 0.4);
+        text(X.st + 3.4, y, 8, 'Purchased', { b: 1 });
+      } else text(X.st, y, 8, 'To buy', { c: '#555555' });
+      ops.push({ t: 'box', x: X.dl + 5, y: y - 3, w: 3.6, h: 3.6 });
+      line(X.rq, y + 0.4, X.rq + 17, y + 0.4, 0.2);
       y += h - 2.6 + 1; line(M, y - 3.2, R, y - 3.2, 0.1); y += 2.2;
     });
     if (y + SIG_H > BOTTOM) newPage(false);

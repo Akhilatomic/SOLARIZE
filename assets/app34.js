@@ -10,7 +10,8 @@
    acTemplates(box)  Settings › Material templates: list, New, Edit (acTplEdit, uses the Add item window), Duplicate, Delete.
    acMaterials(box)  the price list (ACCT_TABS.materials, and Settings › Price list): default profit %, dealer price, profit %, customer price;
                      add, edit, hide, delete (Recycle bin).
-   acMaterialPdf(d)  A4 material list for purchase and the site delivery check (no prices, services left out), drawn with jsPDF from ACC.mlLayout.
+   acMaterialPdf(d)  A4 material list for purchase and the site delivery check (no prices, services left out), drawn with jsPDF from ACC.mlLayout:
+                     every material, the purchased ones marked Purchased (date, supplier, bill no.), Delivered / Qty received left to tick at site.
    Uses ACC (app32.js), acFy / ACCT_TABS (app33.js), acKw / acFileName (app35.js), qpLibs (app21.js), inr2 / fdt (app18.js). */
 const ACX_SVC = 'Services and charges';
 const ACX_GSTS = [0, 5, 12, 18, 28];
@@ -160,11 +161,9 @@ async function acCostSheet(pid, emb) {
     const b = e.currentTarget; if (b.disabled) return;
     b.disabled = true;
     try {
-      /* some materials already purchased: ask for all items or only the ones still to buy (nothing purchased: no question) */
-      let only = false;
-      if (ACC.hasBoughtMaterial(ACS.lines)) { const c = await acPdfAsk(); if (!c) return; only = c === 'tobuy'; }
+      /* every material, the purchased ones marked Purchased (no question) */
       if (ACS.w && ACS.dirty && !(await acCsSave())) return;
-      await acMaterialPdf(Object.assign({}, ACS.d, { lines: ACS.lines, onlyToBuy: only }));
+      await acMaterialPdf(Object.assign({}, ACS.d, { lines: ACS.lines }));
     } catch (x) { toast((x && (x.message || x.error)) || 'Could not make the PDF', true); }
     finally { if (b.isConnected) b.disabled = false; }
   };
@@ -550,22 +549,6 @@ function acCsBuy(chosen) {
   };
   upd(); (all.length === 1 && !wd.value ? wd : $('#acx_bws', m)).focus();
 }
-/* material list PDF: when some materials are purchased, all items or only the ones still to buy (resolves 'all', 'tobuy', or null = cancelled) */
-function acPdfAsk() {
-  return new Promise(res => {
-    let done = false;
-    const fin = v => { if (done) return; done = true; ob.disconnect(); if (m.isConnected) m.remove(); res(v); };
-    const ob = new MutationObserver(() => { if (!m.isConnected) fin(null); }); /* closed by a click outside */
-    const m = modal(`<div class="mh"><h3>Download material list</h3><button type="button" class="ib" data-x title="Close" aria-label="Close"><i class="i i-x"></i></button></div>
-      <p class="mut acx-small acx-top0">Some items are already purchased. Which items should the list have?</p>
-      <div class="bar acx-mft"><button type="button" class="btn" id="acx_pq1"><i class="i i-download"></i> Only items still to buy</button><button type="button" class="btn sec" id="acx_pq2">All items</button><span class="sp"></span><button type="button" class="btn sec" data-x>Cancel</button></div>`);
-    $('#acx_pq1', m).onclick = () => fin('tobuy'); $('#acx_pq2', m).onclick = () => fin('all');
-    $$('[data-x]', m).forEach(b => b.onclick = () => fin(null));
-    ob.observe(document.body, { childList: true });
-    $('#acx_pq1', m).focus();
-  });
-}
-
 /* Copy from another project: a similar plant's items, quantities and profit % (dealer prices when ticked); supplier, bill and note stay behind */
 async function acCsCopy() {
   let cs; try { cs = await list('customers'); } catch (e) { return; }
@@ -998,8 +981,8 @@ const acPdfDate = s => /^\d{4}-\d\d-\d\d$/.test(String(s || '')) ? fdt(s) : Stri
 
 /* d = an ac_cost answer with the lines to print (the Project cost sheet as it is on screen) */
 async function acMaterialPdf(d) {
-  const lines = ACC.mlLines(d.lines, !!d.onlyToBuy);
-  if (!lines.length) { toast(d.onlyToBuy ? 'Every material on this sheet is already purchased, so there is nothing left to buy' : 'No materials on this sheet yet (services are not on the material list)', true); return; }
+  const lines = ACC.mlLines(d.lines);
+  if (!lines.length) { toast('No materials on this sheet yet (services are not on the material list)', true); return; }
   await qpLibs();
   /* where to buy each line: its own supplier, else the supplier in use on the price list */
   const byId = {}; try { (await acMats()).forEach(x => { byId[x.id] = x; }); } catch (e) { }
@@ -1013,13 +996,15 @@ async function acMaterialPdf(d) {
   const pre = String(co0.quote_prefix || '').trim() || 'JS';
   const L = ACC.mlLayout({
     company: { name: co.name || co0.name || '', address: co.address || co0.address || '', phone: co.phone || co0.phone || '', gstin: co.gstin || co0.gstin || '' },
-    no: `${pre}/ML/${acFy(today())}/${p.id}`, date: fdt(today()), partial: !!d.onlyToBuy,
+    no: `${pre}/ML/${acFy(today())}/${p.id}`, date: fdt(today()),
     customer: { name: cu.name, phone: cu.phone, address: j([cu.address, cu.district, cu.pincode], ', '), consumer_no: cu.consumer_no, section: cu.kseb_section, landmark: cu.landmark,
       map: +cu.lat && +cu.lng ? `https://maps.google.com/?q=${+cu.lat},${+cu.lng}` : '' },
     project: { kw, phase: cu.phase, system: pl.system_type, panels: pMake ? j([+pl.panel_count ? pl.panel_count + ' ×' : '', pMake]) : +pl.panel_count ? `${pl.panel_count} panels` : p.panel,
       inverter: iMake ? j([+pl.inverter_count > 1 ? pl.inverter_count + ' ×' : '', iMake]) : p.inverter, structure: j([pl.structure_type, pl.structure_material], ', '), quote_no: d.quote_no,
       engineer: p.engineer, install_on: pl.installed_on ? acPdfDate(pl.installed_on) : p.start ? acPdfDate(p.start) + ' (planned)' : '' },
-    lines: lines.map(l => ({ grp: l.grp || 'Other', name: l.name, qty: acV(l.qty), unit: l.unit, sup: ACC.buyFrom(l, byId[l.material_id] || null, acSups()) })),
+    /* purchased: Purchased on <date> from <supplier> · Bill no. under the name; still to buy: where to buy it */
+    lines: lines.map(l => ACC.isBought(l) ? { grp: l.grp || 'Other', name: l.name, qty: acV(l.qty), unit: l.unit, bought: 1, got: ACC.mlGot(l, l.bought_on ? acPdfDate(l.bought_on) : '') }
+      : { grp: l.grp || 'Other', name: l.name, qty: acV(l.qty), unit: l.unit, sup: ACC.buyFrom(l, byId[l.material_id] || null, acSups()) }),
     wrap,
   });
   L.pages.forEach((pg, i) => {
@@ -1033,7 +1018,7 @@ async function acMaterialPdf(d) {
       } else if (o.t === 'box') { pdf.setDrawColor('#555555'); pdf.setLineWidth(0.25); pdf.rect(o.x, o.y, o.w, o.h, 'S'); }
     });
   });
-  const name = acFileName(d.onlyToBuy ? 'Material list to buy' : 'Material list', '', j([cu.name, kw && kw + ' kW']));
+  const name = acFileName('Material list', '', j([cu.name, kw && kw + ' kW']));
   pdf.setProperties({ title: name.replace(/\.pdf$/i, ''), subject: 'Material list: purchase and site delivery check' });
   pdf.save(name);
   return L.pages.length;
@@ -1084,8 +1069,7 @@ async function acPuView(pid, el) {
   if (dl) dl.onclick = async () => {
     dl.disabled = true;
     try {
-      const only = ACC.hasBoughtMaterial(lines) ? await acPdfAsk() : 'all';
-      if (only) await acMaterialPdf(Object.assign({}, d, { lines, onlyToBuy: only === 'tobuy' }));
+      await acMaterialPdf(Object.assign({}, d, { lines }));
     } catch (e) { toast((e && (e.error || e.message)) || 'Could not make the material list', true); }
     finally { dl.disabled = false; }
   };

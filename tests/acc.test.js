@@ -72,7 +72,7 @@ test('material list: empty fields skipped, ticks present, long names wrap, signa
   const L = ACC.mlLayout({ company: { name: 'Test Co' }, no: 'N1', date: 'd', customer: { name: 'Test Person', phone: '' }, project: {}, lines: [{ grp: 'Solar panels', name: 'x '.repeat(80), qty: 2, unit: 'Nos' }] });
   const t1 = L.pages[0].ops.filter(o => o.t === 'text').map(o => o.txt).join('|');
   assert.ok(t1.includes('Test Person') && !t1.includes('Phone'));
-  assert.ok(L.pages[0].ops.filter(o => o.t === 'box').length >= 2);
+  assert.equal(L.pages[0].ops.filter(o => o.t === 'box').length, 1, 'one Delivered box per row');
   assert.ok(L.pages[0].ops.filter(o => o.t === 'text' && /^x( x)*$/.test(o.txt.trim())).length >= 2);
   for (let n = 1; n < 80; n++) {
     const M = ACC.mlLayout({ company: { name: 'C' }, no: 'N', date: 'd', lines: Array.from({ length: n }, (_, i) => ({ grp: 'Solar panels', name: 'Item ' + i, qty: 1, unit: 'Nos' })) });
@@ -87,7 +87,7 @@ test('material list: spec §9 columns, header on every page, spacing, bounds', (
   assert.ok(L.pages.length >= 2);
   L.pages.forEach(p => {
     const tx = p.ops.filter(o => o.t === 'text').map(o => o.txt);
-    ['Test Co', 'Item', 'Ordered', 'Delivered qty', 'OK', 'Remarks'].forEach(h => assert.ok(tx.includes(h), h));
+    ['Test Co', 'Item', 'Purchase', 'Delivered', 'Qty received', 'Remarks'].forEach(h => assert.ok(tx.includes(h), h));
     p.ops.forEach(o => { if (o.t === 'text' && !/^Page /.test(o.txt)) assert.ok(o.y <= BOTTOM, o.txt + ' y=' + o.y); });
     p.ops.forEach(o => { for (const k of ['x', 'x1', 'x2']) if (o[k] !== undefined) assert.ok(o[k] >= 14 && o[k] <= 196, k + '=' + o[k]); });
     // qty right edge sits left of the unit text on every row
@@ -352,13 +352,37 @@ test('sharedValue: the common value of the chosen lines, else blank', () => {
   assert.equal(ACC.sharedValue(lines, [0, 3], 'supplier'), '');
   assert.equal(ACC.sharedValue(lines, [], 'supplier'), '');
 });
-test('material list filter: items still to buy, services out; ask only when a material is purchased', () => {
+test('material list lines: every material, purchased or not; services and blank names out', () => {
   const lines = [{ grp: 'Solar panels', name: 'A', bought: 1 }, { grp: 'Solar panels', name: 'B' }, { grp: ACC.SVC, name: 'S' }, { grp: 'Solar panels', name: ' ', bought: 0 }];
-  assert.deepEqual(ACC.mlLines(lines, false).map(l => l.name), ['A', 'B']);
-  assert.deepEqual(ACC.mlLines(lines, true).map(l => l.name), ['B']);
-  assert.equal(ACC.hasBoughtMaterial(lines), true);
-  assert.equal(ACC.hasBoughtMaterial([{ grp: ACC.SVC, bought: 1 }, { grp: 'Solar panels' }]), false, 'a paid service does not count');
-  assert.equal(ACC.hasBoughtMaterial(null), false);
+  assert.deepEqual(ACC.mlLines(lines).map(l => l.name), ['A', 'B']);
+  assert.deepEqual(ACC.mlLines(null), []);
+});
+test('material list: how a purchased item was bought', () => {
+  assert.equal(ACC.mlGot({ supplier: ' Beta Electricals ', bill_no: 'B-12' }, '12 Nov 2026'), 'Purchased on 12 Nov 2026 from Beta Electricals · Bill no. B-12');
+  assert.equal(ACC.mlGot({ supplier: '', bill_no: '' }, '12 Nov 2026'), 'Purchased on 12 Nov 2026');
+  assert.equal(ACC.mlGot({ supplier: 'S' }, ''), 'Purchased from S');
+  assert.equal(ACC.mlGot({}, ''), 'Purchased');
+});
+test('material list: purchased items marked Purchased with how they were bought, the rest To buy, delivery left to tick', () => {
+  const L = ACC.mlLayout({ company: { name: 'Test Co' }, no: 'N', date: 'd', lines: [
+    { grp: 'Solar panels', name: 'Item A', qty: 1, unit: 'Nos', bought: 1, got: 'Purchased on 12 Nov 2026 from Beta · Bill no. 7' },
+    { grp: 'Solar panels', name: 'Item B', qty: 2, unit: 'Nos', sup: 'Gamma (Gx)' },
+    { grp: 'Inverter', name: 'Item C', qty: 1, unit: 'Nos', bought: 1, sup: 'ignored when purchased' }] });
+  const ops = L.pages[0].ops, t = ops.filter(o => o.t === 'text'), at = n => t.find(o => o.txt === n).y;
+  const on = (y, txt) => t.some(o => o.y === y && o.txt === txt);
+  assert.ok(on(at('Item A'), 'Purchased') && on(at('Item C'), 'Purchased') && on(at('Item B'), 'To buy'));
+  assert.ok(!on(at('Item A'), 'To buy') && !on(at('Item B'), 'Purchased'));
+  const g = t.find(o => o.txt === 'Purchased on 12 Nov 2026 from Beta · Bill no. 7');
+  assert.ok(g && g.y > at('Item A') && g.y < at('Item B') && g.c === '#555555', 'how it was bought sits under its item');
+  assert.ok(t.some(o => o.txt === 'Buy from: Gamma (Gx)') && !t.some(o => /ignored/.test(o.txt)), 'Buy from only for items still to buy');
+  assert.ok(t.some(o => o.txt === '3 items  ·  2 purchased  ·  1 to buy'));
+  /* a Delivered box on every row, none pre-filled */
+  ['Item A', 'Item B', 'Item C'].forEach(n => assert.ok(ops.some(o => o.t === 'box' && Math.abs(o.y - (at(n) - 3)) < 0.01), 'delivered box for ' + n));
+  /* the tick is drawn with lines in the Purchase column, two per purchased row */
+  assert.equal(ops.filter(o => o.t === 'line' && o.w === 0.4).length, 4);
+  /* Purchased ends before the Delivered column (0.56 em Helvetica-ish width, 8 pt bold) */
+  const p = t.find(o => o.txt === 'Purchased'), d = t.find(o => o.txt === 'Delivered');
+  assert.ok(p.x + 'Purchased'.length * 0.56 * 8 * 0.3528 < d.x);
 });
 test('copy and template loads give To buy lines, nothing of the source status', () => {
   const src = [{ material_id: 1, grp: 'Solar panels', name: 'P', qty: 2, rate: 10, gst: 5, bought: 1, bought_on: '2026-11-12', supplier: 'S', bill_no: 'B', bill_date: '2026-11-12' }];
@@ -368,10 +392,9 @@ test('copy and template loads give To buy lines, nothing of the source status', 
   assert.ok(!t.bought && !t.bought_on);
   assert.deepEqual(ACC.tplFromLines(src), [{ material_id: 1, grp: 'Solar panels', name: 'P', unit: '', qty: 2 }]);
 });
-test('material list title block says (items still to buy) only when filtered', () => {
-  const mk = partial => ACC.mlLayout({ company: { name: 'Test Co' }, no: 'N', date: 'd', partial, lines: [{ grp: 'Solar panels', name: 'Item', qty: 1, unit: 'Nos' }] });
-  const has = L => L.pages[0].ops.some(o => o.t === 'text' && /\(items still to buy\)/.test(o.txt));
-  assert.equal(has(mk(true)), true); assert.equal(has(mk(false)), false); assert.equal(has(mk(undefined)), false);
+test('material list title block: always the whole list, no "(items still to buy)"', () => {
+  const L = ACC.mlLayout({ company: { name: 'Test Co' }, no: 'N', date: 'd', partial: true, lines: [{ grp: 'Solar panels', name: 'Item', qty: 1, unit: 'Nos' }] });
+  assert.equal(L.pages[0].ops.some(o => o.t === 'text' && /still to buy/.test(o.txt)), false);
 });
 test('markBought: a blank supplier / bill no. keeps each line\'s own; a typed one applies to all chosen', () => {
   const lines = [{ name: 'A', qty: 1, rate: 1, supplier: 'S1', bill_no: 'B1' }, { name: 'B', qty: 1, rate: 1, supplier: 'S2', bill_no: 'B2' }, { name: 'C', qty: 1, rate: 1 }];
