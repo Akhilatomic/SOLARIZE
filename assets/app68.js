@@ -1,7 +1,9 @@
 /* Sign-in background: a fish tank with one goldfish that swims after the mouse pointer (a finger on phones).
    Owner's request (2026-12-03): "fish tank, animated, only one gold fish which follows the mouse pointer" (it replaced the forest).
-   Canvas 2D, nothing to download. Water, back plants, sand, pebbles, driftwood and rocks are drawn once into a layer; light shafts,
-   moving caustics, swaying plants, bubbles, specks, the water surface and the fish are drawn every frame. The fish keeps its mouth
+   Owner's next request: "ultra realistic 3D fish": the goldfish is drawn in 3D by FISH3D (app69.js, WebGL); the flat goldfish
+   below is kept for browsers without WebGL. The tank is canvas 2D, nothing to download. Water, back plants, sand, pebbles,
+   driftwood and rocks are drawn once into a layer; light shafts, moving caustics, swaying plants, bubbles, specks, the water
+   surface and the fish are drawn every frame. The fish keeps its mouth
    on the pointer, slows down as it arrives, turns round only when the pointer stays behind it, nibbles at it, and wanders the tank
    when the pointer is still or gone, keeping out from behind the sign-in card. Pure parts (K.step, K.box, K.spot, K.len, K.scale,
    K.rng) are tested in tests/tank.test.js.
@@ -284,7 +286,7 @@ var LGT = (function () {
     g.globalCompositeOperation = 'source-over';
   }
 
-  /* ---------- the goldfish (a fantail), drawn round its centre with the nose towards +x ---------- */
+  /* ---------- the flat goldfish (a fantail) for browsers without WebGL, drawn round its centre with the nose towards +x ---------- */
   var finCol = function (c, x0, y0, x1, y1, a0, a1) { var g = c.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, 'rgba(255,122,30,' + a0 + ')'); g.addColorStop(0.5, 'rgba(255,155,60,' + ((a0 + a1) / 2).toFixed(2) + ')'); g.addColorStop(1, 'rgba(255,210,150,' + a1 + ')'); return g; };
   function leafFin(c, len, wid, a0, a1, L) {
     var p = new Path2D(); p.moveTo(0, 0); p.quadraticCurveTo(len * 0.45, -wid, len, -wid * 0.15); p.quadraticCurveTo(len * 1.02, wid * 0.3, len * 0.8, wid * 0.55); p.quadraticCurveTo(len * 0.4, wid * 0.75, 0, 0);
@@ -420,8 +422,10 @@ var LGT = (function () {
     c.globalAlpha = 0.28 * hgt; c.drawImage(L.shadowS, F.x - rx, sand + H * 0.004 - len * 0.07, rx * 2, len * 0.14); c.globalAlpha = 1;
     var th = F.pitch * F.dir, mx = F.x + Math.cos(th) * 0.5 * len * F.face, my = F.y + Math.sin(th) * 0.5 * len * F.face;
     var lx = (aim.x - mx) * F.dir, ly = aim.y - my, ll = Math.sqrt(lx * lx + ly * ly) || 1, look = { x: lx / ll, y: ly / ll };
-    c.save(); c.translate(F.x, F.y); c.rotate(th); c.scale(Math.abs(F.face) < 0.02 ? 0.02 * (F.face < 0 ? -1 : 1) : F.face, 1);
-    drawFish(c, F, len, t, look, nib); c.restore();
+    if (!(S.G && S.G.draw(c, F, len, t, look, nib, S.s))) { /* the 3D goldfish (FISH3D, app69.js); this flat one without WebGL */
+      c.save(); c.translate(F.x, F.y); c.rotate(th); c.scale(Math.abs(F.face) < 0.02 ? 0.02 * (F.face < 0 ? -1 : 1) : F.face, 1);
+      drawFish(c, F, len, t, look, nib); c.restore();
+    }
     /* plants in front of the fish, soft specks close to the glass */
     L.front.forEach(function (b) { ribbon(c, b, t); });
     L.bokeh.forEach(function (p) { if (moving) { p.x += Math.sin(t * 0.1 + p.ph) * 4 * dt; p.y += Math.cos(t * 0.13 + p.ph) * 3 * dt; }
@@ -459,6 +463,7 @@ var LGT = (function () {
       S.w = w; S.h = h; S.s = K.scale(w, h, window.devicePixelRatio);
       cv.width = Math.round(w * S.s); cv.height = Math.round(h * S.s);
       S.L = build(S);
+      if (S.G === undefined) S.G = typeof FISH3D !== 'undefined' ? FISH3D.create(S.L.tile) : null;
       var B = S.L.box;
       if (!S.F) { var p = K.spot(B, S.L.len, hide(), Math.random); S.F = K.fish(clamp(p.x - S.L.len * 0.48, B.x0, B.x1), p.y); aim = { x: S.F.x + S.L.len, y: S.F.y }; }
       else { S.F.x = clamp(S.F.x, B.x0, B.x1); S.F.y = clamp(S.F.y, B.y0, B.y1); }
@@ -490,7 +495,7 @@ var LGT = (function () {
       size(); if (calm) still(); }, 150); };
     var onMove = function (e) { var r = cv.getBoundingClientRect(); ptr = { x: e.clientX - r.left, y: e.clientY - r.top }; ptrAt = performance.now(); };
     var onOut = function (e) { if (!e.relatedTarget && e.pointerType === 'mouse') ptr = null; }; /* the mouse left the window (a finger's last spot is kept) */
-    var off = function () { removeEventListener('resize', onResize); removeEventListener('pointermove', onMove); removeEventListener('pointerdown', onMove); document.removeEventListener('pointerout', onOut); };
+    var off = function () { if (S.G) { S.G.dispose(); S.G = null; } removeEventListener('resize', onResize); removeEventListener('pointermove', onMove); removeEventListener('pointerdown', onMove); document.removeEventListener('pointerout', onOut); };
     addEventListener('resize', onResize);
     if (calm) { still(); return true; }
     addEventListener('pointermove', onMove, { passive: true }); addEventListener('pointerdown', onMove, { passive: true }); document.addEventListener('pointerout', onOut);
