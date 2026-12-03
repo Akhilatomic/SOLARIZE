@@ -28,6 +28,7 @@ RC=0
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/folder_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/import_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_deliver_test.php" "http://localhost:$PORT" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/lead_autolost_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/claim_unlock_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/pipe_flex_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1

@@ -11,12 +11,15 @@
    acMaterials(box)  the price list (ACCT_TABS.materials, and Settings › Price list): default profit %, dealer price, profit %, customer price;
                      add, edit, hide, delete (Recycle bin).
    acMaterialPdf(d)  A4 material list for purchase and the site delivery check (no prices, services left out), drawn with jsPDF from ACC.mlLayout:
-                     every material, the purchased ones marked Purchased (date, supplier, bill no.), Delivered / Qty received left to tick at site.
+                     every material, the purchased ones marked Purchased (date, supplier, bill no.), the delivered ones ticked Delivered with the day;
+                     the rest leave Delivered / Qty received to tick at site.
+   Delivered: a material is Not delivered / Delivered (acDCell, the Delivery column). Mark delivered (one, or the ticked ones, acCsDeliver) asks the
+                     day it came to site; Undo puts it back. Saved with the sheet.
    Uses ACC (app32.js), acFy / ACCT_TABS (app33.js), acKw / acFileName (app35.js), qpLibs (app21.js), inr2 / fdt (app18.js). */
 const ACX_SVC = 'Services and charges';
 const ACX_GSTS = [0, 5, 12, 18, 28];
 const ACX_UNITS = ['Nos', 'm', 'kg', 'kW', 'Job', 'Set', 'Lot', 'Pair', 'Roll', 'Box', 'Bag'];
-const ACX_COLS = 14;
+const ACX_COLS = 15;
 /* the open Project cost sheet: d = the ac_cost answer, lines = the lines being edited (in group order);
    mats / mdef = the price list and its default profit % as last loaded (acMats) */
 const ACS = { pid: 0, d: null, lines: [], dirty: false, hash: '', w: false, busy: false, mats: null, grps: [], mdef: ACC.PROFIT_DEF, emb: null, seq: 0, sel: new Set() };
@@ -33,10 +36,12 @@ const acGi = ACC.grpIdx;
 const acSort = ls => ls.map((l, i) => [l, i]).sort((a, b) => acGi(a[0].grp) - acGi(b[0].grp) || ACC.grpCmp(a[0].grp, b[0].grp) || a[1] - b[1]).map(x => x[0]);
 const acIn = l => ({ material_id: +l.material_id || 0, grp: String(l.grp || ''), name: String(l.name || ''), qty: +l.qty || 0, unit: String(l.unit || ''), rate: +l.rate || 0, gst: ACX_GSTS.includes(+l.gst) ? +l.gst : 18,
   profit: ACC.pctSet(l.profit) ? +l.profit : null, supplier: String(l.supplier || ''), bill_no: String(l.bill_no || ''), bill_date: String(l.bill_date || ''), note: String(l.note || ''),
-  bought: +l.bought === 1 ? 1 : 0, bought_on: +l.bought === 1 ? String(l.bought_on || '') : '' });
+  bought: +l.bought === 1 ? 1 : 0, bought_on: +l.bought === 1 ? String(l.bought_on || '') : '',
+  ...(+l.delivered === 1 && String(l.grp || '') !== ACX_SVC ? { delivered: 1, delivered_on: String(l.delivered_on || '') } : { delivered: 0, delivered_on: '' }) });
 /* price_typed: the Dealer price box of this line was edited on this sheet (l.typed, never loaded from the server); only then can the
    price go back on the price list. Picked, copied and fee lines and unchanged re-saves leave the owner's price list alone. */
-const acOut = l => ({ material_id: l.material_id, grp: l.grp, name: l.name, qty: l.qty, unit: l.unit, rate: l.rate, gst: l.gst, profit: l.profit, supplier: l.supplier, bill_no: l.bill_no, bill_date: l.bill_date, note: l.note, bought: l.bought ? 1 : 0, bought_on: l.bought ? l.bought_on : '', price_typed: l.typed ? 1 : 0 });
+const acOut = l => ({ material_id: l.material_id, grp: l.grp, name: l.name, qty: l.qty, unit: l.unit, rate: l.rate, gst: l.gst, profit: l.profit, supplier: l.supplier, bill_no: l.bill_no, bill_date: l.bill_date, note: l.note, bought: l.bought ? 1 : 0, bought_on: l.bought ? l.bought_on : '',
+  delivered: ACC.isDelivered(l) ? 1 : 0, delivered_on: ACC.isDelivered(l) ? l.delivered_on : '', price_typed: l.typed ? 1 : 0 });
 /* the sheet's default profit % (settings acc_profit_default, as ac_cost sent it) */
 const acDef = () => ACC.pctOf(ACS.d && ACS.d.profit_default, ACS.mdef);
 /* a price list item as a sheet line with the quantity typed: its dealer price, and its profit % (ACC.addPct: its own; blank = 0 for a
@@ -91,9 +96,9 @@ async function acCostSheet(pid, emb) {
     <div class="acx-tiles" id="acx_tiles"></div>
     <div class="acx-ch"><h3>Purchases and services</h3><span class="sp"></span>${w ? '<button type="button" class="btn sec" id="acx_copy"><i class="i i-copy"></i> Copy from another project</button><button type="button" class="btn sec" id="acx_tload"><i class="i i-folder"></i> Load from template</button><button type="button" class="btn sec" id="acx_tsave"><i class="i i-file"></i> Save as template</button><button type="button" class="btn" id="acx_add"><i class="i i-plus"></i> Add item</button>' : ''}</div>
     <div class="acx-bsel" id="acx_bsel" aria-live="polite"></div>
-    <div class="card tw"><table class="acx-cst" id="acx_tb" data-min="1330"></table></div>
+    <div class="card tw"><table class="acx-cst" id="acx_tb" data-min="1460"></table></div>
     <div id="acx_fee"></div>
-    <p class="acx-note">Dealer prices and expense are before GST. Customer price = dealer price + the line's profit % (blank = the default, ${esc(acPctTxt(acDef()))}). Profit = project price before GST − expense (purchases, services and the commission / incentive). ${w ? 'A product added here goes on the price list, and the dealer price you type becomes its dealer price. ' : ''}The material list PDF has every material with its quantity, no prices, and leaves out services. ${w ? 'Tick lines and press <b>Mark purchased</b> when they are bought: the date, supplier, bill and the price paid are kept on the line.' : ''}</p>
+    <p class="acx-note">Dealer prices and expense are before GST. Customer price = dealer price + the line's profit % (blank = the default, ${esc(acPctTxt(acDef()))}). Profit = project price before GST − expense (purchases, services and the commission / incentive). ${w ? 'A product added here goes on the price list, and the dealer price you type becomes its dealer price. ' : ''}The material list PDF has every material with its quantity, no prices, and leaves out services. ${w ? 'Tick lines and press <b>Mark purchased</b> when they are bought: the date, supplier, bill and the price paid are kept on the line. Press <b>Mark delivered</b> when materials come to site: the material list PDF ticks them as delivered.' : ''}</p>
   </div>`;
   acCsTable(); acCsTiles(); acDirty(false);
   const tb = $('#acx_tb');
@@ -113,7 +118,7 @@ async function acCostSheet(pid, emb) {
       l.profit = bad ? l.profit : n;
     } else {
       l[f] = f === 'gst' ? +el.value : el.value; acDirty(true);
-      if (f === 'bought_on') el.classList.toggle('acx-need', !el.value);
+      if (f === 'bought_on' || f === 'delivered_on') el.classList.toggle('acx-need', !el.value);
       if (l.bought && (f === 'bought_on' || f === 'supplier' || f === 'bill_no')) { const sm = $('.acx-bsum', tr); if (sm) sm.textContent = acBSum(l); }
       return;
     }
@@ -137,6 +142,14 @@ async function acCostSheet(pid, emb) {
     acSelBar();
   });
   tb.addEventListener('click', async e => {
+    const db = e.target.closest('[data-acx-dlv]'), du = e.target.closest('[data-acx-dundo]');
+    if (db || du) {
+      const i = +(db || du).closest('tr').dataset.i, l = ACS.lines[i]; if (!l) return;
+      if (db) { acCsDeliver([l]); return; }
+      ACS.lines[i] = ACC.undoDelivered(l); acChanged();
+      toast(`“${l.name}” is back to not delivered. Save to keep it.`);
+      return;
+    }
     const bb = e.target.closest('[data-acx-buy]'), ub = e.target.closest('[data-acx-undo]');
     if (bb || ub) {
       const i = +(bb || ub).closest('tr').dataset.i, l = ACS.lines[i]; if (!l) return;
@@ -147,14 +160,16 @@ async function acCostSheet(pid, emb) {
     }
     const b = e.target.closest('[data-acx-del]'); if (!b) return;
     const i = +b.closest('tr').dataset.i, l = ACS.lines[i]; if (!l) return;
-    if ((l.rate || l.supplier || l.bill_no || l.note || l.bought) && !await ask(`Remove “${l.name}” from this Project cost sheet?`)) return;
+    if ((l.rate || l.supplier || l.bill_no || l.note || l.bought || l.delivered) && !await ask(`Remove “${l.name}” from this Project cost sheet?`)) return;
     ACS.sel.delete(l); ACS.lines.splice(i, 1); acChanged();
   });
   $('#acx_bsel').addEventListener('click', e => {
     const b = e.target.closest('[data-acx-b]'); if (!b) return;
-    if (b.dataset.acxB === 'go') acCsBuy([...ACS.sel].filter(l => ACS.lines.includes(l)));
+    if (b.dataset.acxB === 'go') acCsBuy([...ACS.sel].filter(l => ACS.lines.includes(l) && !l.bought));
+    else if (b.dataset.acxB === 'dlv') acCsDeliver([...ACS.sel].filter(l => ACS.lines.includes(l) && acToDeliver(l)));
     else if (b.dataset.acxB === 'clr') { ACS.sel.clear(); acCsTable(); }
     else if (b.dataset.acxB === 'all') { ACS.lines.filter(l => !l.bought).forEach(l => ACS.sel.add(l)); acCsTable(); }
+    else if (b.dataset.acxB === 'alld') { ACS.lines.filter(acToDeliver).forEach(l => ACS.sel.add(l)); acCsTable(); }
   });
   /* Download material list; with unsaved changes the button reads Save & download and saves first (a failed save downloads nothing) */
   $('#acx_pdf').onclick = async e => {
@@ -180,13 +195,14 @@ async function acCostSheet(pid, emb) {
 function acCsTable() {
   const tb = $('#acx_tb'); if (!tb) return;
   const w = ACS.w, n = w ? ACX_COLS : ACX_COLS - 1, def = acDef(), dp = esc(String(def));
-  const cols = [['', ''], [152, ''], [58, 'num'], [72, ''], [94, 'num'], [100, 'num'], [60, 'num'], [106, 'num'], [60, 'num'], [104, ''], [80, ''], [124, ''], [104, '']].concat(w ? [[36, '']] : []);
+  const cols = [['', ''], [152, ''], [132, ''], [58, 'num'], [72, ''], [94, 'num'], [100, 'num'], [60, 'num'], [106, 'num'], [60, 'num'], [104, ''], [80, ''], [124, ''], [104, '']].concat(w ? [[36, '']] : []);
   let body = '', g = null, gi = -1;
   ACS.lines.forEach((l, i) => {
     if (gi < 0 || l.grp !== g) { g = l.grp; gi++; body += `<tr class="acx-grp"><td colspan="${n}"><b>${esc(g || 'Other')}</b><span class="acx-gsum" data-acx-g="${gi}"></span></td></tr>`; }
     const exp = inrW(ACC.lineExpense(l)), cp = inrW(ACC.lineCust(l, def));
-    body += w ? `<tr data-i="${i}" data-g="${gi}"${l.bought ? ' class="acx-bgt"' : ''}><td class="acx-nm">${l.bought ? '' : `<input type="checkbox" class="acx-bck" data-acx-sel${ACS.sel.has(l) ? ' checked' : ''} aria-label="Choose ${esc(l.name)} for Mark purchased"> `}${esc(l.name)}${l.material_id ? '' : ' <span class="pill acx-new" title="Goes on the price list when you save">new</span>'}</td>
+    body += w ? `<tr data-i="${i}" data-g="${gi}"${l.bought ? ' class="acx-bgt"' : ''}><td class="acx-nm">${acSelOk(l) ? `<input type="checkbox" class="acx-bck" data-acx-sel${ACS.sel.has(l) ? ' checked' : ''} aria-label="Choose ${esc(l.name)} for Mark purchased or Mark delivered"> ` : ''}${esc(l.name)}${l.material_id ? '' : ' <span class="pill acx-new" title="Goes on the price list when you save">new</span>'}</td>
       <td class="acx-bt">${acBCell(l, true)}</td>
+      <td class="acx-dt">${acDCell(l, true)}</td>
       <td class="num"><input data-f="qty" inputmode="decimal" value="${acV(l.qty)}" placeholder="Qty" class="${l.qty > 0 ? '' : 'acx-need'}" aria-label="Quantity of ${esc(l.name)}"></td>
       <td><input data-f="unit" value="${esc(l.unit)}" list="acx_units" maxlength="20" aria-label="Unit"></td>
       <td class="num"><input data-f="rate" inputmode="decimal" value="${acV(l.rate)}" placeholder="0" aria-label="Dealer price before GST"></td>
@@ -199,14 +215,14 @@ function acCsTable() {
       <td><input data-f="bill_date" type="date" value="${esc(l.bill_date)}" aria-label="Bill date"></td>
       <td><input data-f="note" value="${esc(l.note)}" maxlength="300" aria-label="Note" ${SPELL}></td>
       <td><button type="button" class="ib" data-acx-del title="Remove this line" aria-label="Remove ${esc(l.name)}"><i class="i i-trash"></i></button></td></tr>`
-      : `<tr data-i="${i}" data-g="${gi}"${l.bought ? ' class="acx-bgt"' : ''}><td class="acx-nm">${esc(l.name)}</td><td class="acx-bt">${acBCell(l, false)}</td><td class="num">${l.qty > 0 ? esc(acV(l.qty)) : '<span class="acx-late">—</span>'}</td><td>${esc(l.unit)}</td><td class="num">${l.rate ? inrW(l.rate) : '<span class="mut">—</span>'}</td>
+      : `<tr data-i="${i}" data-g="${gi}"${l.bought ? ' class="acx-bgt"' : ''}><td class="acx-nm">${esc(l.name)}</td><td class="acx-bt">${acBCell(l, false)}</td><td class="acx-dt">${acDCell(l, false)}</td><td class="num">${l.qty > 0 ? esc(acV(l.qty)) : '<span class="acx-late">—</span>'}</td><td>${esc(l.unit)}</td><td class="num">${l.rate ? inrW(l.rate) : '<span class="mut">—</span>'}</td>
       <td class="num acx-amt">${exp}</td><td class="num">${ACC.pctSet(l.profit) ? esc(acPctTxt(l.profit)) : `<span class="mut">${esc(acPctTxt(def))}</span>`}</td><td class="num acx-cpr">${cp}</td><td class="num">${l.gst}</td>
       <td>${esc(l.supplier)}</td><td>${esc(l.bill_no)}</td><td>${l.bill_date ? fdt(l.bill_date) : ''}</td><td>${esc(l.note)}</td></tr>`;
   });
   if (!ACS.lines.length) body += `<tr><td colspan="${n}" class="mut">No lines yet.${w ? ' Use <b>Add item</b> or <b>Copy from another project</b>.' : ''}</td></tr>`;
   body += acCommRow(n);
   tb.innerHTML = `<colgroup>${cols.map(([wd]) => `<col${wd ? ` style="width:${wd}px"` : ''}>`).join('')}</colgroup>
-    <thead><tr><th>Item</th><th>Status</th><th class="num">Qty</th><th>Unit</th><th class="num">Dealer price</th><th class="num">Cost</th><th class="num">Profit %</th><th class="num">Customer price</th><th class="num">GST %</th><th>Supplier</th><th>Bill no.</th><th>Bill date</th><th>Note</th>${w ? '<th><span class="acx-sr">Remove</span></th>' : ''}</tr></thead><tbody>${body}</tbody>`;
+    <thead><tr><th>Item</th><th>Status</th><th>Delivery</th><th class="num">Qty</th><th>Unit</th><th class="num">Dealer price</th><th class="num">Cost</th><th class="num">Profit %</th><th class="num">Customer price</th><th class="num">GST %</th><th>Supplier</th><th>Bill no.</th><th>Bill date</th><th>Note</th>${w ? '<th><span class="acx-sr">Remove</span></th>' : ''}</tr></thead><tbody>${body}</tbody>`;
   acGsum(); acFeeBar(); acSelBar();
 }
 /* the Status cell: To buy / Purchased badge (services: To pay / Paid); w = can edit: Mark purchased button, the purchase date box and Undo */
@@ -216,13 +232,28 @@ function acBCell(l, w) {
   return `<span class="pill g acx-bpill">${esc(word)}</span>${w ? ` <button type="button" class="acx-link acx-small" data-acx-undo title="Back to ${svc ? 'To pay' : 'To buy'}">Undo</button>` : ''}
     <span class="acx-bsum mut acx-small">${esc(acBSum(l))}</span>${w ? `<input data-f="bought_on" type="date" value="${esc(l.bought_on)}" class="${l.bought_on ? '' : 'acx-need'}" aria-label="${svc ? 'Paid' : 'Purchased'} on, ${esc(l.name)}">` : ''}`;
 }
-/* the bar above the table: tick all items to buy, or N chosen with Mark purchased / Clear */
+/* the Delivery cell (materials only; a service shows —): Not delivered / Delivered badge; w = can edit: Mark delivered, the delivery date box and Undo */
+function acDCell(l, w) {
+  if (!ACC.canDeliver(l)) return '<span class="mut">—</span>';
+  if (!ACC.isDelivered(l)) return `<span class="pill acx-bpill">Not delivered</span>${w ? ' <button type="button" class="acx-link acx-small" data-acx-dlv>Mark delivered</button>' : ''}`;
+  return `<span class="pill g acx-bpill">Delivered</span>${w ? ` <button type="button" class="acx-link acx-small" data-acx-dundo title="Back to Not delivered">Undo</button>
+    <input data-f="delivered_on" type="date" value="${esc(l.delivered_on)}" class="${l.delivered_on ? '' : 'acx-need'}" aria-label="Delivered on, ${esc(l.name)}">`
+    : l.delivered_on ? `<span class="acx-bsum mut acx-small">${esc(fdt(l.delivered_on))}</span>` : ''}`;
+}
+/* a material not delivered yet; a line that can be ticked: still to buy, or still to be delivered */
+const acToDeliver = l => ACC.canDeliver(l) && !ACC.isDelivered(l);
+const acSelOk = l => !l.bought || acToDeliver(l);
+/* the bar above the table: tick all lines to buy / all items not delivered, or N chosen with Mark purchased / Mark delivered / Clear
+   (each button acts on the chosen lines it fits, with their count when that is not all of them) */
 function acSelBar() {
   const box = $('#acx_bsel'); if (!box) return;
-  ACS.sel.forEach(l => { if (!ACS.lines.includes(l) || l.bought) ACS.sel.delete(l); });
-  const n = ACS.sel.size, open = ACS.lines.filter(l => !l.bought).length;
-  box.innerHTML = !ACS.w ? '' : n ? `<b>${esc(acPl(n, 'line'))} chosen</b> <button type="button" class="btn sm" data-acx-b="go"><i class="i i-check"></i> Mark purchased</button> <button type="button" class="acx-link acx-small" data-acx-b="clr">Clear</button>`
-    : open > 1 ? `<button type="button" class="acx-link acx-small" data-acx-b="all">Choose all ${open} lines still to buy</button>` : '';
+  ACS.sel.forEach(l => { if (!ACS.lines.includes(l) || !acSelOk(l)) ACS.sel.delete(l); });
+  const ch = [...ACS.sel], n = ch.length, nb = ch.filter(l => !l.bought).length, nd = ch.filter(acToDeliver).length;
+  const open = ACS.lines.filter(l => !l.bought).length, notd = ACS.lines.filter(acToDeliver).length;
+  const cnt = k => k < n ? ` (${k})` : '';
+  box.innerHTML = !ACS.w ? '' : n ? `<b>${esc(acPl(n, 'line'))} chosen</b>${nb ? ` <button type="button" class="btn sm" data-acx-b="go"><i class="i i-check"></i> Mark purchased${cnt(nb)}</button>` : ''}${nd ? ` <button type="button" class="btn sm" data-acx-b="dlv"><i class="i i-check"></i> Mark delivered${cnt(nd)}</button>` : ''} <button type="button" class="acx-link acx-small" data-acx-b="clr">Clear</button>`
+    : [open > 1 ? `<button type="button" class="acx-link acx-small" data-acx-b="all">Choose all ${open} lines still to buy</button>` : '',
+      notd > 1 ? `<button type="button" class="acx-link acx-small" data-acx-b="alld">Choose all ${notd} items not delivered</button>` : ''].filter(Boolean).join(' <span class="mut">·</span> ');
 }
 /* the automatic commission (Business Associate) / incentive (staff) line, from Finance › Commission / Incentive; counts in the expense */
 function acCommRow(n) {
@@ -230,8 +261,8 @@ function acCommRow(n) {
   const why = c.person ? `<span class="pill ${ACX_CST[st] || ''} acx-tag">${esc(st)}</span>${+c.p1 || +c.p2 ? ` <span class="mut">paid ${inrW(ACC.r2((+c.p1 || 0) + (+c.p2 || 0)))}</span>` : ''}`
     : `<span class="mut">${+c.amount ? 'From Finance' : 'No Business Associate or staff owner, so no commission or incentive'}</span>`;
   /* data-label set here: the stacked (narrow) layout labels cells by position, which the colspans would throw off */
-  return `<tr class="acx-auto"><td class="acx-nm" data-label="">${esc(ACC.commLabel(c))} <span class="pill acx-tag">auto</span></td><td colspan="4">${why}${adm ? ` <a class="acx-link acx-small" href="#/comm/${c.kind}">Open in Finance</a>` : ''}</td>
-    <td class="num acx-amt" data-label="Cost">${inrW(c.amount)}</td><td colspan="${n - 6}"></td></tr>`;
+  return `<tr class="acx-auto"><td class="acx-nm" data-label="">${esc(ACC.commLabel(c))} <span class="pill acx-tag">auto</span></td><td colspan="5">${why}${adm ? ` <a class="acx-link acx-small" href="#/comm/${c.kind}">Open in Finance</a>` : ''}</td>
+    <td class="num acx-amt" data-label="Cost">${inrW(c.amount)}</td><td colspan="${n - 7}"></td></tr>`;
 }
 /* the commission / incentive of the open sheet: ac_cost's comm, or auto.comm from an older answer */
 const acComm = () => { const d = ACS.d || {}; return d.comm || { amount: +(d.auto || {}).comm || 0, kind: '', person: '', p1: 0, p2: 0 }; };
@@ -549,6 +580,33 @@ function acCsBuy(chosen) {
   };
   upd(); (all.length === 1 && !wd.value ? wd : $('#acx_bws', m)).focus();
 }
+/* Mark delivered (one item, or the ticked ones): the day they came to site, put on every chosen material (ACC.markDelivered); the sheet is
+   then unsaved and Save keeps it */
+function acCsDeliver(chosen) {
+  if (!ACS.w || ACS.busy || !chosen.length) return;
+  const idxs = chosen.map(l => ACS.lines.indexOf(l)).filter(i => i >= 0 && ACC.canDeliver(ACS.lines[i])); if (!idxs.length) return;
+  const m = modal(`<div class="mh"><h3>Mark delivered</h3><button type="button" class="ib" data-x title="Close" aria-label="Close"><i class="i i-x"></i></button></div>
+    <p class="mut acx-small acx-top0">${esc(acPl(idxs.length, 'item'))} came to site. The date is put on every item chosen. Press Save on the sheet afterwards to keep it.</p>
+    <div class="two"><div><label for="acx_dwd">Delivered on</label><input id="acx_dwd" type="date" value="${esc(today())}"></div></div>
+    <div class="card tw acx-bwl"><table class="acx-mt" data-min="320"><colgroup><col><col style="width:120px"></colgroup>
+      <thead><tr><th>Item</th><th class="num">Qty</th></tr></thead>
+      <tbody>${idxs.map(i => { const l = ACS.lines[i]; return `<tr><td class="acx-nm">${esc(l.name)}</td><td class="num">${esc(acV(l.qty))} ${esc(l.unit)}</td></tr>`; }).join('')}</tbody></table></div>
+    <div class="acx-fcp mut" id="acx_dwm" aria-live="polite"></div>
+    <div class="bar acx-mft"><span class="sp"></span><button type="button" class="btn sec" data-x>Cancel</button><button type="button" class="btn" id="acx_dwg"><i class="i i-check"></i> Mark delivered</button></div>`, true);
+  const wd = $('#acx_dwd', m), go = $('#acx_dwg', m);
+  const upd = () => { const why = ACC.deliveredCheck(idxs, wd.value); go.disabled = !!why; go.title = why; $('#acx_dwm', m).textContent = why; };
+  wd.oninput = upd; wd.onchange = upd;
+  $$('[data-x]', m).forEach(b => b.onclick = () => m.remove());
+  go.onclick = () => {
+    const why = ACC.deliveredCheck(idxs, wd.value);
+    if (why) { toast(why, true); return; }
+    ACS.lines = ACC.markDelivered(ACS.lines, idxs, wd.value);
+    ACS.sel.clear(); m.remove(); acChanged();
+    toast(`${acPl(idxs.length, 'item')} marked delivered. Save to keep ${idxs.length === 1 ? 'it' : 'them'}.`);
+  };
+  upd(); wd.focus();
+}
+
 /* Copy from another project: a similar plant's items, quantities and profit % (dealer prices when ticked); supplier, bill and note stay behind */
 async function acCsCopy() {
   let cs; try { cs = await list('customers'); } catch (e) { return; }
@@ -1003,8 +1061,9 @@ async function acMaterialPdf(d) {
       inverter: iMake ? j([+pl.inverter_count > 1 ? pl.inverter_count + ' ×' : '', iMake]) : p.inverter, structure: j([pl.structure_type, pl.structure_material], ', '), quote_no: d.quote_no,
       engineer: p.engineer, install_on: pl.installed_on ? acPdfDate(pl.installed_on) : p.start ? acPdfDate(p.start) + ' (planned)' : '' },
     /* purchased: Purchased on <date> from <supplier> · Bill no. under the name; still to buy: where to buy it */
-    lines: lines.map(l => ACC.isBought(l) ? { grp: l.grp || 'Other', name: l.name, qty: acV(l.qty), unit: l.unit, bought: 1, got: ACC.mlGot(l, l.bought_on ? acPdfDate(l.bought_on) : '') }
-      : { grp: l.grp || 'Other', name: l.name, qty: acV(l.qty), unit: l.unit, sup: ACC.buyFrom(l, byId[l.material_id] || null, acSups()) }),
+    lines: lines.map(l => Object.assign({ grp: l.grp || 'Other', name: l.name, qty: acV(l.qty), unit: l.unit },
+      ACC.isBought(l) ? { bought: 1, got: ACC.mlGot(l, l.bought_on ? acPdfDate(l.bought_on) : '') } : { sup: ACC.buyFrom(l, byId[l.material_id] || null, acSups()) },
+      ACC.isDelivered(l) ? { delivered: 1, dlv_on: l.delivered_on ? acPdfDate(l.delivered_on) : '' } : {})), /* delivered: the box ticked with the day */
     wrap,
   });
   L.pages.forEach((pg, i) => {
@@ -1052,13 +1111,14 @@ async function acPuView(pid, el) {
   catch (e) { if (seq === ACX_PUSEQ && el.isConnected) el.innerHTML = `<div class="card pfc"><p class="over u-m0">${esc((e && (e.error || e.message)) || 'Could not load the purchases')}</p></div>`; return; }
   if (seq !== ACX_PUSEQ || !el.isConnected) return;
   const lines = acSort((d.lines || []).map(acIn)), bought = lines.filter(ACC.isBought).length, edit = `#/accounts/cost/${+pid}`;
-  const sum = lines.length ? `${acPl(lines.length, 'item')} · ${bought} purchased / paid · ${lines.length - bought} still to buy / pay` : 'Nothing listed yet';
+  const mats = lines.filter(ACC.canDeliver).length, dlv = lines.filter(ACC.isDelivered).length;
+  const sum = lines.length ? `${acPl(lines.length, 'item')} · ${bought} purchased / paid · ${lines.length - bought} still to buy / pay${mats ? ` · ${dlv} of ${mats} materials delivered` : ''}` : 'Nothing listed yet';
   let cards = '';
   [...new Set(lines.map(l => l.grp))].forEach(g => {
-    const L = lines.filter(l => l.grp === g), b = L.filter(ACC.isBought).length;
-    cards += `<div class="card pfc acx-pu"><div class="pfch"><i class="i i-${g === ACX_SVC ? 'check' : 'project'}"></i><h3>${esc(g || 'Other')}</h3><span class="sp"></span><span class="mut acx-small">${acPl(L.length, 'item')}${b ? ` · ${b} ${g === ACX_SVC ? 'paid' : 'purchased'}` : ''}</span></div>
+    const L = lines.filter(l => l.grp === g), b = L.filter(ACC.isBought).length, dv = L.filter(ACC.isDelivered).length;
+    cards += `<div class="card pfc acx-pu"><div class="pfch"><i class="i i-${g === ACX_SVC ? 'check' : 'project'}"></i><h3>${esc(g || 'Other')}</h3><span class="sp"></span><span class="mut acx-small">${acPl(L.length, 'item')}${b ? ` · ${b} ${g === ACX_SVC ? 'paid' : 'purchased'}` : ''}${dv ? ` · ${dv} delivered` : ''}</span></div>
       <div class="acx-pul">${L.map(l => `<div class="acx-pur${l.bought ? ' acx-puok' : ''}"><span class="acx-pun">${esc(l.name)}</span><span class="acx-puq">${l.qty > 0 ? esc(acV(l.qty)) : '—'} <small>${esc(l.unit)}</small></span>
-        <span class="acx-pus">${acBCell(l, false)}</span></div>`).join('')}</div></div>`;
+        <span class="acx-pus">${acBCell(l, false)}${ACC.canDeliver(l) ? `<span class="acx-pud">${acDCell(l, false)}</span>` : ''}</span></div>`).join('')}</div></div>`;
   });
   el.innerHTML = `<div class="card pfc acx-puh"><div class="pfch"><i class="i i-coin"></i><h3>Purchases and services</h3><span class="sp"></span>
       ${lines.some(l => l.grp !== ACX_SVC) ? '<button type="button" class="btn sec sm" id="acx_pudl"><i class="i i-download"></i> Download material list</button>' : ''}

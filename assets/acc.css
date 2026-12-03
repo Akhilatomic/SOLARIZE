@@ -196,6 +196,11 @@ table.acx-cst.stack td[colspan]{grid-column:1/-1}
 .acx-bt .acx-bpill{margin-right:4px}
 .acx-bt .acx-bsum{display:block;margin:3px 0 4px;overflow-wrap:anywhere}
 .acx-bt input[type=date]{width:100%;box-sizing:border-box}
+.acx-dt{white-space:normal;line-height:1.35}
+.acx-dt .acx-bpill{margin-right:4px}
+.acx-dt input[type=date]{width:100%;box-sizing:border-box;margin-top:4px}
+.acx-dt .acx-bsum{display:block;margin-top:3px}
+.acx-pus .acx-pud{display:block;margin-top:6px}
 .acx-cst tr.acx-bgt>td.acx-bt{background:var(--white)}
 table.acx-cst.stack tr.acx-bgt{background:var(--white)}
 .acx-bpt{color:var(--green-text);font-variant-numeric:tabular-nums}

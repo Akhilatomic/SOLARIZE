@@ -170,6 +170,22 @@ const ACC = {
   },
   /* Undo: back to To buy; supplier and bill text stay */
   undoBought: l => Object.assign({}, l, { bought: 0, bought_on: '' }),
+  /* ---- Delivered / Not delivered: a material came to site (1) or not, with the day it came; services are never delivered ---- */
+  canDeliver: l => !!l && l.grp !== ACC.SVC,
+  isDelivered: l => ACC.canDeliver(l) && Number(l.delivered) === 1,
+  isDay: d => { const t = /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? Date.parse(d + 'T00:00:00Z') : NaN; return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === d; },
+  /* '' when the chosen lines can be marked delivered on date, else what to fix */
+  deliveredCheck(idxs, date) {
+    if (!(idxs || []).length) return 'Choose at least one item';
+    return ACC.isDay(date) ? '' : 'Enter the delivery date';
+  },
+  /* Mark delivered: new lines (the input is not changed); the chosen materials get Delivered and the date, services are left alone */
+  markDelivered(lines, idxs, date) {
+    const pick = new Set((idxs || []).map(Number));
+    return (lines || []).map((l, i) => pick.has(i) && ACC.canDeliver(l) ? Object.assign({}, l, { delivered: 1, delivered_on: String(date || '') }) : l);
+  },
+  /* Undo: back to Not delivered */
+  undoDelivered: l => Object.assign({}, l, { delivered: 0, delivered_on: '' }),
   /* the material list's lines: every material, purchased or not (no services, no blank names) */
   mlLines(lines) { return (lines || []).filter(l => l.grp !== ACC.SVC && String(l.name || '').trim()); },
   /* what the material list prints under a purchased item: "Purchased on 12 Nov 2026 from Supplier · Bill no. 123" ('' parts left out);
@@ -272,8 +288,9 @@ const ACC = {
      d.wrap(text, widthMm, sizePt) -> string[] may be supplied (jsPDF's splitTextToSize); the default estimates the width.
      Ops: {t:'text',x,y,s,txt,b?,c?,a?} (a:'r' = right-aligned at x), {t:'line',x1,y1,x2,y2,w}, {t:'box',x,y,w,h}. No prices.
      Every material is listed. A line's bought (truthy) prints ✓ Purchased in the Purchase column and got (ACC.mlGot) under the item name;
-     a line still to buy prints To buy and sup (the supplier to buy it from, with the brand) under its name. Delivered (a box) and
-     Qty received (a line) are left blank for the site check. Above the table: N items · N purchased · N to buy. */
+     a line still to buy prints To buy and sup (the supplier to buy it from, with the brand) under its name. A line's delivered (truthy)
+     ticks its Delivered box, prints dlv_on (the day, as it should print) under the box and the quantity as received; otherwise the
+     box and the Qty received line are left blank for the site check. Above the table: N items · N purchased · N to buy · N delivered. */
   mlLayout(d) {
     const M = 14, W = 210, H = 297, R = W - M, BOTTOM = H - M - 6, LH = 4.4, SIG_H = 30;
     const wrap = d.wrap || ((t, w, s) => {
@@ -332,8 +349,8 @@ const ACC = {
     newPage(true);
     block('Customer', [['Name', cu.name], ['Phone', cu.phone], ['Address', cu.address], ['Consumer no.', cu.consumer_no], ['Section', cu.section], ['Landmark', cu.landmark], ['Map', cu.map]]);
     block('Project', [['Capacity (kW)', pr.kw], ['Phase', pr.phase], ['System', pr.system], ['Panels', pr.panels], ['Inverter', pr.inverter], ['Structure', pr.structure], ['Quote no.', pr.quote_no], ['Engineer', pr.engineer], ['Install on', pr.install_on]]);
-    const all = d.lines || [], nb = all.filter(l => l.bought).length;
-    if (all.length) { text(M, y, 9, `${all.length} ${all.length === 1 ? 'item' : 'items'}  ·  ${nb} purchased  ·  ${all.length - nb} to buy`, { b: 1 }); y += 7; }
+    const all = d.lines || [], nb = all.filter(l => l.bought).length, nd = all.filter(l => l.delivered).length;
+    if (all.length) { text(M, y, 9, `${all.length} ${all.length === 1 ? 'item' : 'items'}  ·  ${nb} purchased  ·  ${all.length - nb} to buy  ·  ${nd} delivered`, { b: 1 }); y += 7; }
     y += 2; tableHead();
     const next = () => { newPage(false); tableHead(false); };
     let grp = null, sr = 0;
@@ -341,7 +358,8 @@ const ACC = {
       /* under the item name, small and grey: how it was purchased (l.got), or where to buy it (l.sup: supplier, brand) */
       const sub = l.bought ? l.got || '' : l.sup ? 'Buy from: ' + l.sup : '';
       const names = wrap(l.name || '', X.qr - X.name - 10, 9), sups = sub ? wrap(sub, X.qr - X.name - 10, 8) : [];
-      const h = Math.max(1, names.length) * LH + sups.length * 3.6 + 2.6;
+      let h = Math.max(1, names.length) * LH + sups.length * 3.6 + 2.6;
+      if (l.delivered && l.dlv_on) h = Math.max(h, 10.2); /* room for the delivery date under the box */
       const g = l.grp || '';
       const needG = g && g !== grp;
       if (y + h + (needG ? 7 : 0) > BOTTOM) { next(); grp = null; }
@@ -360,7 +378,11 @@ const ACC = {
         text(X.st + 3.4, y, 8, 'Purchased', { b: 1 });
       } else text(X.st, y, 8, 'To buy', { c: '#555555' });
       ops.push({ t: 'box', x: X.dl + 5, y: y - 3, w: 3.6, h: 3.6 });
-      line(X.rq, y + 0.4, X.rq + 17, y + 0.4, 0.2);
+      if (l.delivered) { /* the box ticked, the day under it, the quantity as received */
+        line(X.dl + 5.6, y - 1.3, X.dl + 6.5, y - 0.2, 0.4); line(X.dl + 6.5, y - 0.2, X.dl + 8.1, y - 2.6, 0.4);
+        if (l.dlv_on) text(X.dl, y + 3.4, 7, l.dlv_on, { c: '#555555' });
+        text(X.rq, y, 9, [l.qty, l.unit].filter(v => v !== undefined && v !== null && String(v) !== '').join(' '));
+      } else line(X.rq, y + 0.4, X.rq + 17, y + 0.4, 0.2);
       y += h - 2.6 + 1; line(M, y - 3.2, R, y - 3.2, 0.1); y += 2.2;
     });
     if (y + SIG_H > BOTTOM) newPage(false);

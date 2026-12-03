@@ -375,7 +375,7 @@ test('material list: purchased items marked Purchased with how they were bought,
   const g = t.find(o => o.txt === 'Purchased on 12 Nov 2026 from Beta · Bill no. 7');
   assert.ok(g && g.y > at('Item A') && g.y < at('Item B') && g.c === '#555555', 'how it was bought sits under its item');
   assert.ok(t.some(o => o.txt === 'Buy from: Gamma (Gx)') && !t.some(o => /ignored/.test(o.txt)), 'Buy from only for items still to buy');
-  assert.ok(t.some(o => o.txt === '3 items  ·  2 purchased  ·  1 to buy'));
+  assert.ok(t.some(o => o.txt === '3 items  ·  2 purchased  ·  1 to buy  ·  0 delivered'));
   /* a Delivered box on every row, none pre-filled */
   ['Item A', 'Item B', 'Item C'].forEach(n => assert.ok(ops.some(o => o.t === 'box' && Math.abs(o.y - (at(n) - 3)) < 0.01), 'delivered box for ' + n));
   /* the tick is drawn with lines in the Purchase column, two per purchased row */
@@ -391,6 +391,41 @@ test('copy and template loads give To buy lines, nothing of the source status', 
   const t = ACC.tplToLines({ items: [{ material_id: 1, grp: 'Solar panels', name: 'P', qty: 2, bought: 1 }] }, [{ id: 1, grp: 'Solar panels', name: 'P', rate: 10, gst: 5 }], [], 'add', 15).lines[0];
   assert.ok(!t.bought && !t.bought_on);
   assert.deepEqual(ACC.tplFromLines(src), [{ material_id: 1, grp: 'Solar panels', name: 'P', unit: '', qty: 2 }]);
+});
+test('delivered: materials only, mark the chosen ones, undo, date check', () => {
+  const lines = [{ grp: 'Solar panels', name: 'A' }, { grp: ACC.SVC, name: 'S' }, { grp: 'Solar panels', name: 'B', delivered: 1, delivered_on: '2026-12-01' }];
+  assert.equal(ACC.canDeliver(lines[0]), true); assert.equal(ACC.canDeliver(lines[1]), false); assert.equal(ACC.canDeliver(null), false);
+  assert.equal(ACC.isDelivered(lines[0]), false); assert.equal(ACC.isDelivered(lines[2]), true);
+  assert.equal(ACC.isDelivered({ grp: ACC.SVC, delivered: 1 }), false, 'a service is never delivered');
+  const m = ACC.markDelivered(lines, [0, 1], '2026-12-03');
+  assert.deepEqual([m[0].delivered, m[0].delivered_on], [1, '2026-12-03']);
+  assert.ok(!m[1].delivered, 'the service is left alone');
+  assert.equal(m[2], lines[2], 'lines not chosen are the same objects');
+  assert.ok(!lines[0].delivered, 'the input is not changed');
+  const u = ACC.undoDelivered(m[0]); assert.deepEqual([u.delivered, u.delivered_on, u.name], [0, '', 'A']);
+  assert.equal(ACC.deliveredCheck([0], '2026-12-03'), '');
+  assert.equal(ACC.deliveredCheck([], '2026-12-03'), 'Choose at least one item');
+  ['', '2026-02-30', '03-12-2026', 'x'].forEach(d => assert.equal(ACC.deliveredCheck([0], d), 'Enter the delivery date', d));
+});
+test('material list: a delivered item has its box ticked, the day under it and the quantity as received', () => {
+  const L = ACC.mlLayout({ company: { name: 'Test Co' }, no: 'N', date: 'd', lines: [
+    { grp: 'Solar panels', name: 'Item A', qty: 10, unit: 'Nos', bought: 1, got: 'Purchased on 28 Nov 2026', delivered: 1, dlv_on: '02 Dec 2026' },
+    { grp: 'Solar panels', name: 'Item B', qty: 25, unit: 'm', delivered: 1, dlv_on: '' },
+    { grp: 'Cables', name: 'Item C', qty: 3, unit: 'Set' }] });
+  const ops = L.pages[0].ops, t = ops.filter(o => o.t === 'text'), at = n => t.find(o => o.txt === n).y;
+  const a = at('Item A'), b = at('Item B'), c = at('Item C'), dl = t.find(o => o.txt === 'Delivered');
+  const d = t.find(o => o.txt === '02 Dec 2026');
+  assert.ok(d && d.y > a && d.y < b && d.s === 7 && d.x === dl.x, 'the day sits under the Delivered box of its row');
+  assert.ok(t.some(o => o.y === a && o.txt === '10 Nos') && t.some(o => o.y === b && o.txt === '25 m'), 'quantity as received on delivered rows');
+  assert.ok(!t.some(o => o.y === c && o.txt === '3 Set'), 'nothing received on a row not delivered');
+  /* ticks: Purchased on A, Delivered on A and B (two lines each); the blank received line only on C */
+  assert.equal(ops.filter(o => o.t === 'line' && o.w === 0.4).length, 6);
+  const rq = t.find(o => o.txt === 'Qty received');
+  assert.equal(ops.filter(o => o.t === 'line' && o.w === 0.2 && o.x1 === rq.x && o.x2 === rq.x + 17).length, 1);
+  assert.ok(t.some(o => o.txt === '3 items  ·  1 purchased  ·  2 to buy  ·  2 delivered'));
+  /* the separator under row A stays below the day */
+  const sepA = ops.filter(o => o.t === 'line' && o.x1 === 14 && o.x2 === 196 && o.y1 > a && o.y1 < b).map(o => o.y1);
+  assert.ok(sepA.length && Math.min(...sepA) > d.y + 0.8, 'row rule below the delivery day');
 });
 test('material list title block: always the whole list, no "(items still to buy)"', () => {
   const L = ACC.mlLayout({ company: { name: 'Test Co' }, no: 'N', date: 'd', partial: true, lines: [{ grp: 'Solar panels', name: 'Item', qty: 1, unit: 'Nos' }] });
