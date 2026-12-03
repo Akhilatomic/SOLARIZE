@@ -1937,3 +1937,47 @@ button.sdk-blr{cursor:pointer}button.sdk-blr:hover{background:var(--blue-tint);b
 @media(max-width:560px){.rfr-grid{grid-template-columns:minmax(0,1fr)}.rfr-rate small{flex-basis:100%}.rfr-li{flex-wrap:wrap}.rfr-act .btn{flex:1 1 auto;justify-content:center}.rfr-wf .btn{flex:1 1 auto;justify-content:center}}
 #ltb .nm .rfr-by{max-width:96px;flex:0 1 auto}
 .tabs.rfr-sts{max-width:100%;min-width:0} /* phone: the status filter wraps inside the page instead of widening it */
+
+/* ---------- Audit log (assets/app67.js): day chips, people chips, person cell, change lines ---------- */
+.i-history{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.8'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D'M3.5%2012a8.5%208.5%200%201%200%202.6-6.1'%2F%3E%3Cpath%20d%3D'M3.5%204.5v4h4'%2F%3E%3Cpath%20d%3D'M12%207.5V12l3%202'%2F%3E%3C%2Fsvg%3E")}
+.t-auditlog{--tc:var(--text-2)}
+.adt-days{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.adt-days button{display:inline-flex;align-items:baseline;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:980px;background:var(--white);color:var(--text-2);font:inherit;font-size:13px;cursor:pointer}
+.adt-days button b{font-weight:600}
+.adt-days button small{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.adt-days button:hover:not(:disabled){border-color:var(--line-strong)}
+.adt-days button.on{background:var(--text);border-color:var(--text);color:var(--white)}
+.adt-days button.on small{color:rgba(255,255,255,.7)}
+.adt-days button:disabled{opacity:.45;cursor:default}
+.adt-ppl{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.adt-ppl button{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 3px;border:1px solid var(--line);border-radius:980px;background:var(--white);color:var(--text-2);font:inherit;font-size:12.5px;cursor:pointer}
+.adt-ppl button small{color:var(--faint);font-variant-numeric:tabular-nums}
+.adt-ppl button:hover{border-color:var(--line-strong)}
+.adt-ppl button.on{border-color:var(--blue);background:var(--blue-tint);color:var(--blue-text)}
+.adt-av{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--text-2);color:var(--white);font-size:11px;font-weight:700;overflow:hidden}
+.adt-av.sm{width:22px;height:22px;font-size:9px}
+.adt-av.adt-sys{background:var(--fill-2);color:var(--muted)}
+.adt-av.adt-sys .i{width:14px;height:14px}
+.adt-who{display:flex;align-items:center;gap:9px;min-width:0}
+.adt-who>span:last-child{min-width:0}
+.adt-who b{display:block;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adt-who small{display:block;font-size:11px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adt-t{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.adt-a{color:var(--text-2)}
+.adt-what{line-height:1.45}
+.adt-what a{color:inherit;text-decoration:none}
+.adt-what a:hover b{color:var(--blue-text);text-decoration:underline}
+.adt-what b{font-weight:600}
+.adt-d{color:var(--muted)}
+.pill.adt-n{margin-left:4px;font-size:10.5px;padding:1px 7px;vertical-align:1px}
+.adt-chg{margin-top:2px;font-size:12px;color:var(--muted)}
+.adt-chg b{color:var(--text-2);font-weight:550}
+.adt-was{color:var(--faint)}
+.adt-more{color:var(--blue-text)}
+tr.adt-open>td{border-bottom-color:transparent}
+tr.adt-x>td{background:var(--fill-2)!important;padding-top:8px;padding-bottom:12px}
+.adt-all{margin:0 0 6px;padding-left:18px;font-size:12.5px;line-height:1.6;color:var(--text-2)}
+.adt-all b{font-weight:600}
+.adt-tech{font-size:11.5px}
+.adt-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px 14px;max-height:46vh;overflow:auto;margin:0 0 8px}
+.adt-byrole{font-size:12.5px}

@@ -148,6 +148,10 @@ function housekeeping($force = false) {
   $last = (int)(row("SELECT v FROM settings WHERE k='hk_last'")['v'] ?? 0);
   if (!$force && time() - $last < 3600) return;
   kv_set('hk_last', time()); /* a number, so the (int) read above works — a string was stored JSON-quoted, read back as 0, and this "hourly" job ran on every request */
+  $GLOBALS['ALOG_SYS'] = 1; /* what these jobs do is the System's in the Audit log, not the person whose request ran them */
+  try { hk_jobs(); } finally { unset($GLOBALS['ALOG_SYS']); }
+}
+function hk_jobs() {
   $n = 0;
   /* each document has its own keeping time: files.life days (NULL = DOC_LIFE_DAYS, 0 = kept until deleted) */
   foreach (rows("SELECT * FROM files WHERE COALESCE(kind,'') <> 'warranty' AND COALESCE(life, " . rule('doc_days') . ") > 0 AND created < datetime('now', '-' || COALESCE(life, " . rule('doc_days') . ") || ' days') LIMIT 200") as $f) {
@@ -168,6 +172,7 @@ function housekeeping($force = false) {
   try { lead_quotes_expire(); } catch (Throwable $e) { error_log('lead quotations: ' . $e->getMessage()); }
   try { mail_own_cleanup(); } catch (Throwable $e) { error_log('own email cleanup: ' . $e->getMessage()); } /* the company's own email off customers and leads (api/mail.php) */
   foreach (rows("SELECT id,data FROM trash WHERE deleted_at < datetime('now', ?)", ['-' . rule('trash_hours') . ' hours']) as $t) trash_purge_row($t);
+  try { alog_purge(); } catch (Throwable $e) { error_log('audit log purge: ' . $e->getMessage()); } /* Audit log: 7 days (api/auditlog.php) */
   try { db()->exec('PRAGMA optimize'); } catch (Throwable $e) { } // keeps the query planner's statistics current (cheap, usually a no-op)
 }
 

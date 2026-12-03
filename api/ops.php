@@ -52,7 +52,7 @@ function handle_dashboard() {
     'sources' => rows("SELECT COALESCE(NULLIF(source,''),'Unknown') s, COUNT(*) n FROM leads WHERE 1=1$L GROUP BY s ORDER BY n DESC"),
     'appts' => rows("SELECT id,name,appt d,status FROM leads WHERE appt<>'' AND appt BETWEEN date('now','-62 day') AND date('now','+180 day')$L"),
     'recent' => rows("SELECT a.user, COALESCE(u.name, a.user) name, a.action, a.entity, a.detail, a.created FROM audit_log a LEFT JOIN users u ON u.username=a.user
-      WHERE a.entity IN (" . RECENT_ENTITIES . (can('service') && !$ba ? RECENT_SVC : '') . ") AND a.action NOT IN ('kseb_login_view','download','download_all','kyc_pdf','doc_autosave')" . ($ba ? ' AND a.user=?' : '') . " ORDER BY a.id DESC LIMIT 8", $ba ? [$_SESSION['username'] ?? ''] : []), // a BA sees only what they did
+      WHERE a.entity IN (" . RECENT_ENTITIES . (can('service') && !$ba ? RECENT_SVC : '') . ") AND a.action NOT IN ('kseb_login_view','download','download_all','kyc_pdf','doc_autosave') AND COALESCE(a.auto,0)=0" . ($ba ? ' AND a.user=?' : '') . " ORDER BY a.id DESC LIMIT 8", $ba ? [$_SESSION['username'] ?? ''] : []), // a BA sees only what they did
     'lead_year' => $cnt("SELECT COUNT(*) v FROM leads WHERE substr($loc,1,4)=?$L", [date('Y')]),
     'lead_target' => (int)settings()['lead_target'], 'customer_target' => (int)settings()['customer_target'],
     'cust_year' => $cnt("SELECT COUNT(*) v FROM customers WHERE substr($loc,1,4)=?" . $SC['customers'], [date('Y')]),
@@ -232,7 +232,7 @@ function handle_admin($a) {
       q('UPDATE users SET active=?' . ($on ? '' : ', sess_ver=sess_ver+1') . ' WHERE id=?', [$on, $id]); /* switched off: signed out everywhere at once */
       if ($on) q('DELETE FROM login_guard WHERE k=?', ['u:' . strtolower($u['username'])]);
       audit('user_save', 'users', $id, $u['username'] . ($on ? ' (enabled)' : ' (disabled)')); out(['ok' => true]);
-    case 'audit': out(rows("SELECT * FROM audit_log WHERE created >= datetime('now', '-72 hours') ORDER BY id DESC LIMIT 3000"));
+    case 'audit': out(rows("SELECT * FROM audit_log WHERE created >= datetime('now', '-" . ALOG_DAYS . " days') ORDER BY id DESC LIMIT 3000")); /* the page uses alog/list (api/auditlog.php) */
     case 'stats':
       $s = []; foreach (['users', 'leads', 'customers', 'projects', 'quotes', 'files', 'campaigns', 'messages', 'audit_log'] as $t) $s[$t] = (int)row("SELECT COUNT(*) c FROM $t")['c'];
       $s['db_kb'] = round(filesize(dirname(__DIR__) . '/data/crm.sqlite') / 1024); out($s);

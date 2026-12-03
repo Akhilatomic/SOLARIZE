@@ -45,9 +45,11 @@ require __DIR__ . '/api/import.php';
 require __DIR__ . '/api/onboard.php';
 require __DIR__ . '/api/backup.php';
 require __DIR__ . '/api/app.php';
+require __DIR__ . '/api/auditlog.php';
 
 try {
   $m = $_GET['m'] ?? ''; $a = $_GET['a'] ?? '';
+  alog_ctx($m, $a); /* Audit log: which call each audit() line came from (api/auditlog.php) */
   if ($m === 'meta' && $a === 'cron') handle_meta_cron();
   if ($m === 'share') handle_share();                    // public datasheet link (token-protected)
   if ($m === 'wa' && $a === 'hook') handle_wa_hook();   // WhatsApp webhook (public, signature-checked)
@@ -63,7 +65,8 @@ try {
   try { housekeeping(); } catch (Throwable $e) { } // hourly: expire 200-day documents, purge the 72-hour recycle bin
   ba_gate($m, $a); // Business Associate: only their own customers, projects and leads
   // CSRF-light: state-changing calls must be POST
-  if ($a !== '' && !in_array($a, ['list', 'get', 'report', 'recent', 'users', 'audit', 'stats', 'backup', 'overview', 'feed', 'config', 'upcoming', 'board', 'services', 'backups', 'backup_get', 'chats', 'thread', 'templates', 'media', 'unread', 'status', 'me', 'today', 'month', 'range', 'pending', 'summary', 'notifs', 'timeline', 'serial', 'zip', 'candidates', 'member', 'feas_left', 'feas_alerts', 'go', 'remarks', 'poll', 'kl_get', 'avatar', 'leaves', 'balances', 'days', 'folders', 'att', 'admin_list', 'boot', 'img', 'owners', 'next', 'presence', 'presence_time', 'office', 'offices', 'milestone', 'review', 'ac_cost', 'ac_materials', 'ac_pending', 'ac_received', 'ac_profit', 'ac_expenses', 'ac_overview', 'ac_tpl', 'ac_receipt', 'ac_margin', 'ac_tpls', 'ac_tpl_get', 'for_customer', 'cost_get', 'backup_info', 'backup_zip', 'ac_track', 'sign_info', 'signed', 'cust_find', 'customer_summary', 'job_get', 'jobs_list', 'plan_list', 'amc_list', 'amc_get', 'bill_list', 'bill_get', 'bill_prefill', 'pay_list', 'ticket_bills', 'claim_list', 'claim_get', 'plant_serials', 'spare_list', 'spare_moves', 'gen_list', 'gen_history', 'feedback_list', 'wa_status', 'wa_queue_list', 'wa_fallback', 'referrer_get', 'find', 'rewards']) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  if ($a !== '' && !in_array($a, ['list', 'get', 'report', 'recent', 'users', 'audit', 'stats', 'backup', 'overview', 'feed', 'config', 'upcoming', 'board', 'services', 'backups', 'backup_get', 'chats', 'thread', 'templates', 'media', 'unread', 'status', 'me', 'today', 'month', 'range', 'pending', 'summary', 'notifs', 'timeline', 'serial', 'zip', 'candidates', 'member', 'feas_left', 'feas_alerts', 'go', 'remarks', 'poll', 'kl_get', 'avatar', 'leaves', 'balances', 'days', 'folders', 'att', 'admin_list', 'boot', 'img', 'owners', 'next', 'presence', 'presence_time', 'office', 'offices', 'milestone', 'review', 'ac_cost', 'ac_materials', 'ac_pending', 'ac_received', 'ac_profit', 'ac_expenses', 'ac_overview', 'ac_tpl', 'ac_receipt', 'ac_margin', 'ac_tpls', 'ac_tpl_get', 'for_customer', 'cost_get', 'backup_info', 'backup_zip', 'ac_track', 'sign_info', 'signed', 'cust_find', 'customer_summary', 'job_get', 'jobs_list', 'plan_list', 'amc_list', 'amc_get', 'bill_list', 'bill_get', 'bill_prefill', 'pay_list', 'ticket_bills', 'claim_list', 'claim_get', 'plant_serials', 'spare_list', 'spare_moves', 'gen_list', 'gen_history', 'feedback_list', 'wa_status', 'wa_queue_list', 'wa_fallback', 'referrer_get', 'find', 'rewards', 'people']) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  alog_begin($m, $a); /* Audit log: every POST that changes something gets a line (api/auditlog.php) */
   if (isset($E[$m])) handle_crud($m, $a);
   switch ($m) {
     case 'dashboard': handle_dashboard();
@@ -103,6 +106,7 @@ try {
     case 'find': handle_find($a);
     case 'acc': handle_acc($a);
     case 'import': handle_import($a);
+    case 'alog': handle_alog($a);
   }
   fail('Unknown module', 404);
 } catch (Throwable $e) {

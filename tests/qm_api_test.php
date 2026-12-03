@@ -655,13 +655,13 @@ call($admin, 'customers', 'reassign', ['id' => $oc, 'user_id' => $bu['id']]);
 chk((call($ba, 'customers', 'get', null, "&id=$oc")['_code'] ?? 0) === 200 && (call($ba, 'projects', 'get', null, "&id=$op")['_code'] ?? 0) === 200, 'BA: a customer assigned to them (and its project) becomes visible');
 @unlink($ba['jar']);
 
-/* ---- Admin → Audit log: only the last 72 hours are listed; older entries stay for the timelines ---- */
+/* ---- Audit log: the last 7 days are listed; older customer history stays for the timelines ---- */
 if ($dbPath !== '' && is_file($dbPath)) {
   $apdo = new PDO('sqlite:' . $dbPath); $apdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); $apdo->exec('PRAGMA busy_timeout=5000');
-  $apdo->exec("INSERT INTO audit_log(user,action,entity,entity_id,detail,created) VALUES('boss','reassign','customers',$bc,'four days ago',datetime('now','-4 days'))");
+  $apdo->exec("INSERT INTO audit_log(user,action,entity,entity_id,detail,created) VALUES('boss','reassign','customers',$bc,'four days ago',datetime('now','-8 days'))");
   $apdo->exec("INSERT INTO audit_log(user,action,entity,entity_id,detail,created) VALUES('boss','update','customers',$bc,'two days ago',datetime('now','-2 days'))");
   $al = call($admin, 'admin', 'audit'); $det = array_column(array_filter($al, 'is_array'), 'detail');
-  chk(in_array('two days ago', $det) && !in_array('four days ago', $det), 'audit log: lists the last 72 hours only');
+  chk(in_array('two days ago', $det) && !in_array('four days ago', $det), 'audit log: lists the last 7 days only');
   chk((int)$apdo->query("SELECT COUNT(*) FROM audit_log WHERE detail='four days ago'")->fetchColumn() === 1, 'audit log: older entries are kept (customer timelines still use them)');
   $tl = call($admin, 'profile', 'timeline', null, "&customer_id=$bc");
   chk(($tl['_code'] ?? 0) === 200 && count(array_filter($tl['events'] ?? [], fn($e) => str_contains((string)($e['detail'] ?? '') . (string)($e['title'] ?? ''), 'four days ago'))) === 1, 'audit log: the customer timeline still shows the older entry');
@@ -669,7 +669,7 @@ if ($dbPath !== '' && is_file($dbPath)) {
   $tax = fn($who) => array_values(array_filter(call($who, 'profile', 'timeline', null, "&customer_id=$bc")['events'] ?? [], fn($e) => ($e['title'] ?? '') === 'Tax bill saved'))[0]['detail'] ?? 'missing';
   chk($tax($admin) === '59 · ₹225000' && $tax($sales) === '59', 'timeline: amounts show only to people with finance access (' . $tax($sales) . ')');
   $apdo = null;
-} else chk(true, 'audit log: 72-hour check skipped (no database path)');
+} else chk(true, 'audit log: 7-day check skipped (no database path)');
 
 /* ---- KSEB office: section, sub division, division and circle from the consumer number (11 + section code) or the section ---- */
 $kc = fn($id) => call($admin, 'customers', 'get', null, "&id=$id");

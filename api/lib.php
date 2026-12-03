@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 90; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 91; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -18,7 +18,8 @@ $E = [
 
 // role => [read modules, write modules]; '*' = everything
 // Permission modules. 'finance' = every money figure (project values, payments, balances, ad spend, dashboard money cards).
-const MODULES = ['dashboard','calendar','attendance','leaves','leads','customers','projects','checklist','loans','files','folder','whatsapp','quotes','payments','ads','finance','settings','recycle','fees','email','incentive','accounts','survey','service','tasks'];
+const MODULES = ['dashboard','calendar','attendance','leaves','leads','customers','projects','checklist','loans','files','folder','whatsapp','quotes','payments','ads','finance','settings','recycle','fees','email','incentive','accounts','survey','service','tasks','auditlog'];
+// 'auditlog': Audit log — who did what in the CRM, the last 7 days (api/auditlog.php). View only. The admin can also tick single people on the page.
 // 'tasks': Staff tasks — a to-do list (api/tasks.php). View = see the tasks given to you or by you (managers: everyone's); Edit = add, edit, mark done. A BA's tasks are personal (only for themself, only their own leads / customers).
 // 'service': Service desk - complaints / tickets, technician jobs, AMC, warranty claims, spares, generation (api/service*.php). View = see every ticket; Edit = log, assign, update. Money parts also need 'finance'.
 // 'survey': Site survey — the first stage of a project (api/survey.php). View = see the surveys given to you; Edit = add to survey, fill it in, upload photos
@@ -27,7 +28,7 @@ const ROLE_NAMES = ['admin' => 'Admin', 'assistant_manager' => 'Assistant manage
 // role => [read modules, write modules]; '*' = everything. Admin can change these in Settings → User access.
 const ROLE_DEFAULTS = [
   'admin' => ['*', '*'],
-  'assistant_manager' => [['attendance','leaves','dashboard','calendar','leads','customers','projects','checklist','loans','files','folder','whatsapp','settings','recycle','fees','email','incentive','survey','service','tasks'], ['attendance','leaves','calendar','leads','customers','projects','checklist','loans','files','folder','whatsapp','recycle','fees','email','survey','service','tasks']],
+  'assistant_manager' => [['attendance','leaves','dashboard','calendar','leads','customers','projects','checklist','loans','files','folder','whatsapp','settings','recycle','fees','email','incentive','survey','service','tasks','auditlog'], ['attendance','leaves','calendar','leads','customers','projects','checklist','loans','files','folder','whatsapp','recycle','fees','email','survey','service','tasks']],
   'sales' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','whatsapp','ads','settings','email','incentive','survey','service','tasks'], ['leads','customers','quotes','loans','whatsapp','files','folder','calendar','projects','email','survey','service','tasks']],
   'engineer' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','settings','fees','email','incentive','survey','service','tasks'], ['projects','checklist','files','customers','folder','calendar','email','survey','service','tasks']],
   'accounts' => [['attendance','leaves','calendar','folder','dashboard','leads','customers','projects','quotes','checklist','loans','files','payments','ads','whatsapp','settings','finance','fees','email','incentive','accounts','survey','service','tasks'], ['quotes','payments','loans','ads','calendar','fees','email','accounts','tasks']],
@@ -55,7 +56,7 @@ function lead_type_save($t, $in, $id) {
 function cust_from_lead($cid) { return (int)$cid > 0 && (bool)row('SELECT 1 FROM leads WHERE customer_id=? LIMIT 1', [(int)$cid]); }
 // Areas a role never gets, whatever is ticked in Settings → User access or granted by "Can see & claim leads".
 // Business Associates are outside partners: no WhatsApp (inbox, business number, message history), and commission instead of incentive.
-const ROLE_NEVER = ['ba' => ['whatsapp', 'incentive', 'accounts', 'survey', 'service']];
+const ROLE_NEVER = ['ba' => ['whatsapp', 'incentive', 'accounts', 'survey', 'service', 'auditlog']];
 function claim_grants($role) { return array_values(array_diff(CLAIM_GRANTS, ROLE_NEVER[$role] ?? [])); }
 function roles() {
   static $r = null; if ($r !== null) return $r;
@@ -63,7 +64,7 @@ function roles() {
   try { $o = row("SELECT v FROM settings WHERE k='role_perms'"); } catch (Throwable $e) { $o = null; }
   $saved = $o ? (json_decode($o['v'], true) ?: []) : [];
   // areas added after the admin saved custom access start from their defaults
-  $seen = $saved['_modules'] ?? array_values(array_diff(MODULES, ['attendance', 'leaves', 'incentive', 'accounts', 'survey', 'service', 'tasks']));
+  $seen = $saved['_modules'] ?? array_values(array_diff(MODULES, ['attendance', 'leaves', 'incentive', 'accounts', 'survey', 'service', 'tasks', 'auditlog']));
   $fresh = array_values(array_diff(MODULES, $seen));
   foreach ($saved as $role => $p) {
     if ($role === '_modules' || $role === 'admin' || !isset(ROLE_DEFAULTS[$role]) || !is_array($p)) continue;
@@ -88,6 +89,7 @@ function can($module, $write = false) {
   $r = roles()[$_SESSION['role'] ?? ''] ?? null; if (!$r) return false;
   $list = $r[$write ? 1 : 0];
   if ($list === '*' || in_array($module, $list)) return true;
+  if ($module === 'auditlog' && !$write && function_exists('alog_picked') && alog_picked()) return true; /* a person the admin ticked on the Audit log page (api/auditlog.php) */
   // 'Can see & claim leads' (Admin → Users) lets any role work the leads they claim; ownership is enforced in claims.php
   return in_array($module, claim_grants($_SESSION['role'] ?? '')) && function_exists('can_claim') && can_claim();
 }
@@ -561,6 +563,10 @@ function migrate($db) {
   $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS rrw_cust ON referral_rewards(customer_id)'); /* one reward per referred customer */
   foreach (['refr_phone ON referrers(phone_key)', 'refr_cust ON referrers(customer_id)', 'refr_by ON referrers(created_by)', 'rrw_ref ON referral_rewards(referrer_id)', 'rrw_status ON referral_rewards(status)',
     'lead_referrer ON leads(referrer_id)', 'cust_referrer ON customers(referrer_id)', 'notif_ref ON notifs(ref_id)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
+  /* v91: Audit log (api/auditlog.php) — who (user id, role), where (m / a = the API call), from which address, the field changes (chg JSON
+     [[field, old, new], …]), auto = 1 for a line written by the request recorder (not by an audit() call), n = how many repeats it folds */
+  $addCols('audit_log', ['uid' => 'INTEGER', 'role' => "TEXT DEFAULT ''", 'm' => "TEXT DEFAULT ''", 'a' => "TEXT DEFAULT ''", 'ip' => "TEXT DEFAULT ''", 'chg' => 'TEXT', 'auto' => 'INTEGER DEFAULT 0', 'n' => 'INTEGER DEFAULT 1']);
+  foreach (['audit_created ON audit_log(created)', 'audit_ent ON audit_log(entity, entity_id)', 'audit_uid ON audit_log(uid, id)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 
@@ -725,8 +731,13 @@ function settings($fresh = false) { // read once per request; only the keys we u
   return $s;
 }
 
+/* One line of the Audit log. Also who (user id, role), the API call and the address; housekeeping's own lines are the System's.
+   alog_mark() tells the request recorder (api/auditlog.php) that this request wrote its own line, so it adds no second one. */
 function audit($action, $entity, $id = null, $detail = '') {
-  q('INSERT INTO audit_log(user,action,entity,entity_id,detail) VALUES(?,?,?,?,?)', [$_SESSION['username'] ?? '-', $action, $entity, $id, $detail]);
+  $sys = !empty($GLOBALS['ALOG_SYS']); $c = $GLOBALS['ALOG'] ?? [];
+  q('INSERT INTO audit_log(user,action,entity,entity_id,detail,uid,role,m,a,ip) VALUES(?,?,?,?,?,?,?,?,?,?)', [$sys ? 'System' : ($_SESSION['username'] ?? '-'), $action, $entity, $id, $detail,
+    $sys ? null : ((int)($_SESSION['uid'] ?? 0) ?: null), $sys ? '' : (string)($_SESSION['role'] ?? ''), $sys ? '' : (string)($c['m'] ?? ''), $sys ? '' : (string)($c['a'] ?? ''), $sys || !function_exists('client_ip') ? '' : client_ip()]);
+  if (!$sys && function_exists('alog_mark')) alog_mark((int)db()->lastInsertId(), (string)$entity, $id);
 }
 function pick($in, $cols) {
   $r = [];

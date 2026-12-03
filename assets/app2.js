@@ -423,12 +423,12 @@ async function systemPanel(box, withAudit) {
       <div class="card danger"><h3>Total reset</h3><p class="u-m0_0_8">Start fresh: deletes all customers, projects, quotations, payments, receipts & files, KSEB/subsidy checklists, AMC & service records, calendar events, notes and WhatsApp history.</p>
        <p class="mut" style="font-size:13px;margin:0 0 12px"><b>Always kept:</b> all leads, Meta Ads connection & sync, campaigns & ad spend, and your admin login. A full backup is saved first.</p>
        <button class="btn bad" id="rst"><i class="i i-alert"></i> Total reset…</button></div>
-      ${withAudit ? '<div class="card"><h3>Audit log</h3><p class="mut">Who did what in the last 72 hours. Older entries stay on the customer and lead timelines.</p><button class="btn sec" type="button" id="sysaud">Open the audit log</button></div>' : ''}</div>`;
+      ${withAudit ? '<div class="card"><h3>Audit log</h3><p class="mut">Every change by every user, with what changed, kept for 7 days.</p><button class="btn sec" type="button" id="sysaud">Open the audit log</button></div>' : ''}</div>`;
   $('#rst', box).onclick = resetModal;
   $('#bkres', box).onclick = () => bkRestore('', () => systemPanel(box, withAudit));
   $$('[data-bkr]', box).forEach(b => b.onclick = () => bkRestore(b.dataset.bkr, () => systemPanel(box, withAudit)));
   api('reset', 'backup_info').then(i => { const el = $('#bkinf', box); if (el) el.textContent = ` — ${i.files.toLocaleString('en-IN')} file${i.files === 1 ? '' : 's'}, ${bkSize(i.bytes + i.db_bytes)} in all`; box._bkLimit = i.upload_limit; }).catch(() => { });
-  if ($('#sysaud', box)) $('#sysaud', box).onclick = () => { TAB.adm = 'audit'; location.hash = '#/admin'; };
+  if ($('#sysaud', box)) $('#sysaud', box).onclick = () => { location.hash = '#/auditlog'; };
 }
 
 /* ---------- Restore from a backup (api/backup.php): look at the backup first, then bring back what is missing or put everything back ---------- */
@@ -496,10 +496,7 @@ async function pgAdmin() {
     ab.innerHTML = `<div id="adusers"><p class="mut">Loading…</p></div><div class="card u-mt12"><h3>Role permissions</h3><p class="mut u-m0">Choose what each role can view and edit in <a href="#/settings/access">Settings → User access</a>. Admin always has full access.</p></div>`;
     await usersPanel($('#adusers'));
   }
-  if (t === 'audit') {
-    const log = await api('admin', 'audit');
-    ab.innerHTML = `<p class="mut u-m0_0_10">Last 72 hours · ${log.length} entr${log.length === 1 ? 'y' : 'ies'}. Older entries are kept for the customer and lead timelines.</p>` + table([['When', l => l.created], ['User', l => esc(l.user)], ['Action', l => esc(l.action)], ['Entity', l => esc(l.entity) + (l.entity_id ? ' #' + l.entity_id : '')], ['Detail', l => esc(l.detail)]], log, () => { });
-  }
+  if (t === 'audit') { await alogView(ab); return; } /* the same page as System › Audit log (assets/app67.js) */
   if (t === 'system') await systemPanel(ab, false); /* the same panel as Settings › Data & backup */
 }
 function resetModal() {
@@ -570,18 +567,18 @@ async function userDelete(u, done) {
 }
 
 // ---------- Settings → User access (role × module matrix) ----------
-const MOD_LABELS = { tasks: 'Tasks — View = tasks given to you or by you (admin and assistant manager: everyone’s) · Edit = add, change and finish tasks', service: 'Service desk — View = every service ticket · Edit = log, assign and update tickets (bills and charges also need Finance; View with Finance and Accounts edit can write service bills and payments)', survey: 'Site survey — View = surveys given to you · Edit = add to survey, fill it in, upload site photos and the site plan', accounts: 'Accounts — payments, receipts, project cost & profit, expenses', incentive: 'Incentive — View = own incentive received · Edit = manage every staff member’s incentive', email: 'Email — each person’s own mailboxes (Edit = send, move, delete)', fees: 'Finance — feasibility, registration, stamp paper', recycle: 'Recycle bin (Edit = restore)', dashboard: 'Dashboard', calendar: 'Calendar', attendance: 'Attendance (Edit = manage team)', leaves: 'Leaves (Edit = approve team)', leads: 'Leads', customers: 'Customers', projects: 'Project pipeline', checklist: 'Subsidy & KSEB checklists', loans: 'Bank documentation (loan papers: feasibility report, agreement)', files: 'Files & documents', folder: 'Folder (datasheets)', whatsapp: 'WhatsApp', quotes: 'Quotations', payments: 'Payments', ads: 'Meta Ads & ad spend', finance: 'Finance figures (values, balances, costs)', settings: 'Settings (view)' };
+const MOD_LABELS = { auditlog: 'Audit log — who did what in the CRM, the last 7 days (view only; the admin can also pick single people on the page)', tasks: 'Tasks — View = tasks given to you or by you (admin and assistant manager: everyone’s) · Edit = add, change and finish tasks', service: 'Service desk — View = every service ticket · Edit = log, assign and update tickets (bills and charges also need Finance; View with Finance and Accounts edit can write service bills and payments)', survey: 'Site survey — View = surveys given to you · Edit = add to survey, fill it in, upload site photos and the site plan', accounts: 'Accounts — payments, receipts, project cost & profit, expenses', incentive: 'Incentive — View = own incentive received · Edit = manage every staff member’s incentive', email: 'Email — each person’s own mailboxes (Edit = send, move, delete)', fees: 'Finance — feasibility, registration, stamp paper', recycle: 'Recycle bin (Edit = restore)', dashboard: 'Dashboard', calendar: 'Calendar', attendance: 'Attendance (Edit = manage team)', leaves: 'Leaves (Edit = approve team)', leads: 'Leads', customers: 'Customers', projects: 'Project pipeline', checklist: 'Subsidy & KSEB checklists', loans: 'Bank documentation (loan papers: feasibility report, agreement)', files: 'Files & documents', folder: 'Folder (datasheets)', whatsapp: 'WhatsApp', quotes: 'Quotations', payments: 'Payments', ads: 'Meta Ads & ad spend', finance: 'Finance figures (values, balances, costs)', settings: 'Settings (view)' };
 const FIN_MODS = ['quotes', 'payments', 'loans', 'ads', 'finance', 'accounts'];
 /* areas in the order people think of them; an area the list misses falls under "Other" */
 const UAC_GROUPS = [['Everyday', ['dashboard', 'calendar', 'tasks', 'attendance', 'leaves']], ['Sales', ['leads', 'whatsapp', 'quotes', 'service', 'ads']], ['Customers and projects', ['customers', 'projects', 'checklist', 'loans', 'files', 'folder']],
-  ['Money', ['payments', 'finance', 'fees', 'accounts', 'incentive']], ['System', ['email', 'recycle', 'settings']]];
+  ['Money', ['payments', 'finance', 'fees', 'accounts', 'incentive']], ['System', ['email', 'recycle', 'settings', 'auditlog']]];
 let UAF = { q: '', user: '' };
 async function drawAccess() {
   const box = $('#uacc'); if (!box) return;
   const roles = Object.keys(S.role_names).filter(r => r !== 'admin'), was = S.roles_now; let now = JSON.parse(JSON.stringify(was));
   let us = []; try { us = await api('admin', 'users'); } catch (e) { }
   if (!box.isConnected) return;
-  const cnt = r => us.filter(u => u.role === r && +u.active).length, never = (r, m) => ((S.role_never && S.role_never[r]) || []).includes(m), noEdit = m => m === 'finance' || m === 'dashboard' || m === 'settings';
+  const cnt = r => us.filter(u => u.role === r && +u.active).length, never = (r, m) => ((S.role_never && S.role_never[r]) || []).includes(m), noEdit = m => m === 'finance' || m === 'dashboard' || m === 'settings' || m === 'auditlog';
   const used = new Set(UAC_GROUPS.flatMap(g => g[1])), rest = S.modules.filter(m => !used.has(m));
   const groups = UAC_GROUPS.map(([t, ms]) => [t, ms.filter(m => S.modules.includes(m))]).concat(rest.length ? [['Other', rest]] : []).filter(g => g[1].length);
   const changed = () => roles.reduce((n, r) => n + ['read', 'write'].reduce((k, x) => k + S.modules.filter(m => now[r][x].includes(m) !== was[r][x].includes(m)).length, 0), 0);
