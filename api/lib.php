@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 89; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 90; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -506,6 +506,7 @@ function migrate($db) {
   }
   require_once __DIR__ . '/qm_seed.php';
   qm_seed($db); // only fills an empty catalogue
+  qm_loan_no_sbi($db); /* v90: quotation loan page says "bank", not SBI, in the saved settings too (owner, 2026-12-03), once */
   /* v85: Service desk (api/service*.php, docs/superpowers/specs/2026-11-29-service-desk-design.md). Every table of the module is made
      here at once; later steps of the build only add to this block. Times: created / updated / *_at are UTC (CURRENT_TIMESTAMP, as in
      every other table); tickets.due_by is the local (Asia/Kolkata) deadline 'YYYY-MM-DD HH:MM'; visit / bill dates are 'YYYY-MM-DD'. */

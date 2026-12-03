@@ -1,0 +1,84 @@
+{
+    "texts": {
+        "title": "Easy **finance** with the SBI Surya Ghar loan",
+        "sub": "Start with a margin payment. Let your solar savings help pay the rest.",
+        "margin_label": "YOU PAY FIRST (MARGIN)",
+        "margin_note": "Keeps the loan within ₹2 lakh for the {rate}% rate. The {margin_pct}% minimum is {min_margin} (see note below for the larger-loan option)",
+        "loan_label": "SBI LOAN",
+        "loan_note": "The highest loan for the {rate}% rate. Paid by the bank directly to Jasper Solar",
+        "subsidy_label": "SUBSIDY INTO YOUR LOAN",
+        "subsidy_note": "Credited to your loan account, so your loan balance falls to about {after}",
+        "emi_title": "What your monthly EMI could look like",
+        "col_period": "REPAYMENT PERIOD",
+        "col_before": "EMI **BEFORE** SUBSIDY IS CREDITED",
+        "col_before_sub": "on a loan of {loan}",
+        "col_after": "EMI **AFTER** SUBSIDY IS CREDITED",
+        "col_after_sub": "on about {after}",
+        "col_saving": "YOUR MONTHLY SOLAR SAVING",
+        "per_month": "a month",
+        "saving_calc": "{kwp} kWp × {units} units a year × ₹{tariff} per unit",
+        "max_tag": "(maximum)",
+        "illustration": "Illustration at {rate}% a year (floating). “After” assumes the loan is re-worked on about {after} once the {subsidy} subsidy is credited (about 30 working days after commissioning); SBI confirms the exact figures. Savings are approximate. You can borrow up to 90% ({max90}) at 8.15% a year (floating) with a margin of only {margin90}, but SBI then needs a CIBIL score of 650+, PAN, income proof (₹3 lakh+ a year) and insurance of the plant.",
+        "terms_title": "SBI loan terms",
+        "terms": [
+            "**Interest:** {rate}% a year (floating) for loans up to ₹2 lakh, as shown by SBI on 15 Oct 2026",
+            "**Repayment:** up to 10 years, including a 6-month moratorium",
+            "**No processing fee** and **no penalty** for paying the loan early",
+            "**Security:** the solar plant itself. Insurance of the plant may be asked for loans above ₹2 lakh",
+            "No minimum income or CIBIL score for loans up to ₹2 lakh. A default or write-off in CIBIL is not accepted"
+        ],
+        "who_title": "Who can apply, and what to keep ready",
+        "who": [
+            "Indian resident with rooftop rights, enough roof area and a valid {phase} electricity connection",
+            "Age up to 65 (up to 75 with a co-borrower)",
+            "An SBI savings account (you can open one)",
+            "KYC documents and a copy of your electricity bill",
+            "No earlier solar subsidy taken",
+            "From Jasper: quotation or invoice, site feasibility report and agreement"
+        ],
+        "how_title": "How to apply",
+        "steps": [
+            {
+                "t": "Register",
+                "d": "On pmsuryaghar.gov.in. We help you."
+            },
+            {
+                "t": "Apply",
+                "d": "For the loan on jansamarth.in or SBI’s Surya Ghar loan page."
+            },
+            {
+                "t": "Bank pays us",
+                "d": "SBI pays Jasper directly (loan + your margin) after the site feasibility report."
+            },
+            {
+                "t": "Subsidy",
+                "d": "Comes into your loan account. Give your loan account number on the portal."
+            }
+        ],
+        "helpline": "SBI helpline: **1800 1234** · **1800 2100** · **1800 11 2211**",
+        "footnote": "Loan terms are SBI’s and may change; approval is at SBI’s discretion. Source: sbi.bank.in, SBI Surya Ghar loan page (updated 19 Oct 2026)."
+    },
+    "texts_small": {
+        "sub": "Start with a small margin. Let your solar savings help pay the rest.",
+        "margin_label": "YOU PAY FIRST ({margin_pct}% MARGIN)",
+        "margin_note": "{margin_pct}% of the project cost of {gross}",
+        "loan_label": "SBI LOAN ({loan_pct}%)",
+        "loan_note": "Paid by the bank directly to Jasper Solar",
+        "illustration": "Illustration at {rate}% a year (floating). “After” assumes the loan is re-worked on about {after} once the {subsidy} subsidy is credited (usually within about 30 working days after commissioning). SBI confirms whether the EMI or the repayment period is adjusted. Savings are approximate and depend on your site, shade, weather and KSEB tariff.",
+        "terms": [
+            "**Interest:** {rate}% a year (floating) for loans up to ₹2 lakh, as shown by SBI on 15 Oct 2026",
+            "**Repayment:** up to 10 years, including a 6-month moratorium",
+            "**No processing fee** and **no penalty** for paying the loan early",
+            "**Security:** the solar plant itself. Insurance is optional for 1 to 3 kW",
+            "No minimum income or CIBIL score for loans up to ₹2 lakh. A default or write-off in CIBIL is not accepted"
+        ],
+        "who": [
+            "Indian resident with rooftop rights, enough roof area and a valid electricity connection",
+            "Age up to 65 (up to 75 with a co-borrower)",
+            "An SBI savings account (you can open one)",
+            "KYC documents and a copy of your electricity bill",
+            "No earlier solar subsidy taken",
+            "From Jasper: quotation or invoice, site feasibility report and agreement"
+        ]
+    }
+}

@@ -43,11 +43,11 @@ const QM_DEFAULTS = [
   'loan' => [
     'margin_pct' => 10, 'rate' => 6.0, 'months' => [60, 84, 120], 'units_per_kwp' => 1300, 'tariff' => 7, 'cap' => 200000,
     'texts' => [
-      'title' => 'Easy **finance** with the SBI Surya Ghar loan',
+      'title' => 'Easy **finance** with a Surya Ghar bank loan',
       'sub' => 'Start with a margin payment. Let your solar savings help pay the rest.',
       'margin_label' => 'YOU PAY FIRST (MARGIN)',
       'margin_note' => 'Keeps the loan within ₹2 lakh for the {rate}% rate. The {margin_pct}% minimum is {min_margin} (see note below for the larger-loan option)',
-      'loan_label' => 'SBI LOAN',
+      'loan_label' => 'BANK LOAN',
       'loan_note' => 'The highest loan for the {rate}% rate. Paid by the bank directly to Jasper Solar',
       'subsidy_label' => 'SUBSIDY INTO YOUR LOAN',
       'subsidy_note' => 'Credited to your loan account, so your loan balance falls to about {after}',
@@ -61,10 +61,10 @@ const QM_DEFAULTS = [
       'per_month' => 'a month',
       'saving_calc' => '{kwp} kWp × {units} units a year × ₹{tariff} per unit',
       'max_tag' => '(maximum)',
-      'illustration' => 'Illustration at {rate}% a year (floating). “After” assumes the loan is re-worked on about {after} once the {subsidy} subsidy is credited (about 30 working days after commissioning); SBI confirms the exact figures. Savings are approximate. You can borrow up to 90% ({max90}) at 8.15% a year (floating) with a margin of only {margin90}, but SBI then needs a CIBIL score of 650+, PAN, income proof (₹3 lakh+ a year) and insurance of the plant.',
-      'terms_title' => 'SBI loan terms',
+      'illustration' => 'Illustration at {rate}% a year (floating). “After” assumes the loan is re-worked on about {after} once the {subsidy} subsidy is credited (about 30 working days after commissioning); the bank confirms the exact figures. Savings are approximate. You can borrow up to 90% ({max90}) at 8.15% a year (floating) with a margin of only {margin90}, but the bank then needs a CIBIL score of 650+, PAN, income proof (₹3 lakh+ a year) and insurance of the plant.',
+      'terms_title' => 'Bank loan terms',
       'terms' => [
-        '**Interest:** {rate}% a year (floating) for loans up to ₹2 lakh, as shown by SBI on 15 Oct 2026',
+        '**Interest:** {rate}% a year (floating) for loans up to ₹2 lakh, as shown by the bank on 15 Oct 2026',
         '**Repayment:** up to 10 years, including a 6-month moratorium',
         '**No processing fee** and **no penalty** for paying the loan early',
         '**Security:** the solar plant itself. Insurance of the plant may be asked for loans above ₹2 lakh',
@@ -74,7 +74,7 @@ const QM_DEFAULTS = [
       'who' => [
         'Indian resident with rooftop rights, enough roof area and a valid {phase} electricity connection',
         'Age up to 65 (up to 75 with a co-borrower)',
-        'An SBI savings account (you can open one)',
+        'A savings account with the bank (you can open one)',
         'KYC documents and a copy of your electricity bill',
         'No earlier solar subsidy taken',
         'From Jasper: quotation or invoice, site feasibility report and agreement',
@@ -82,23 +82,24 @@ const QM_DEFAULTS = [
       'how_title' => 'How to apply',
       'steps' => [
         ['t' => 'Register', 'd' => 'On pmsuryaghar.gov.in. We help you.'],
-        ['t' => 'Apply', 'd' => 'For the loan on jansamarth.in or SBI’s Surya Ghar loan page.'],
-        ['t' => 'Bank pays us', 'd' => 'SBI pays Jasper directly (loan + your margin) after the site feasibility report.'],
+        ['t' => 'Apply', 'd' => 'For the loan on jansamarth.in or the bank’s Surya Ghar loan page.'],
+        ['t' => 'Bank pays us', 'd' => 'The bank pays Jasper directly (loan + your margin) after the site feasibility report.'],
         ['t' => 'Subsidy', 'd' => 'Comes into your loan account. Give your loan account number on the portal.'],
       ],
-      'helpline' => 'SBI helpline: **1800 1234** · **1800 2100** · **1800 11 2211**',
-      'footnote' => 'Loan terms are SBI’s and may change; approval is at SBI’s discretion. Source: sbi.bank.in, SBI Surya Ghar loan page (updated 19 Oct 2026).',
+      /* printed in the dark bar near the foot of the page (owner, 2026-12-03); it replaced the SBI helpline */
+      'confirm' => 'Please **confirm this with the bank** before signing any documents. This is a **representation only**.',
+      'footnote' => 'Loan terms are the bank’s and may change; approval is at the bank’s discretion.',
     ],
     /* used instead of the matching 'texts' when the loan stays under the cap (the full {loan_pct}% loan, e.g. 2 kW at ₹1,70,000) */
     'texts_small' => [
       'sub' => 'Start with a small margin. Let your solar savings help pay the rest.',
       'margin_label' => 'YOU PAY FIRST ({margin_pct}% MARGIN)',
       'margin_note' => '{margin_pct}% of the project cost of {gross}',
-      'loan_label' => 'SBI LOAN ({loan_pct}%)',
+      'loan_label' => 'BANK LOAN ({loan_pct}%)',
       'loan_note' => 'Paid by the bank directly to Jasper Solar',
-      'illustration' => 'Illustration at {rate}% a year (floating). “After” assumes the loan is re-worked on about {after} once the {subsidy} subsidy is credited (usually within about 30 working days after commissioning). SBI confirms whether the EMI or the repayment period is adjusted. Savings are approximate and depend on your site, shade, weather and KSEB tariff.',
+      'illustration' => 'Illustration at {rate}% a year (floating). “After” assumes the loan is re-worked on about {after} once the {subsidy} subsidy is credited (usually within about 30 working days after commissioning). The bank confirms whether the EMI or the repayment period is adjusted. Savings are approximate and depend on your site, shade, weather and KSEB tariff.',
       'terms' => [
-        '**Interest:** {rate}% a year (floating) for loans up to ₹2 lakh, as shown by SBI on 15 Oct 2026',
+        '**Interest:** {rate}% a year (floating) for loans up to ₹2 lakh, as shown by the bank on 15 Oct 2026',
         '**Repayment:** up to 10 years, including a 6-month moratorium',
         '**No processing fee** and **no penalty** for paying the loan early',
         '**Security:** the solar plant itself. Insurance is optional for 1 to 3 kW',
@@ -107,7 +108,7 @@ const QM_DEFAULTS = [
       'who' => [
         'Indian resident with rooftop rights, enough roof area and a valid electricity connection',
         'Age up to 65 (up to 75 with a co-borrower)',
-        'An SBI savings account (you can open one)',
+        'A savings account with the bank (you can open one)',
         'KYC documents and a copy of your electricity bill',
         'No earlier solar subsidy taken',
         'From Jasper: quotation or invoice, site feasibility report and agreement',
@@ -440,6 +441,42 @@ function qm_add_new(PDO $db): void {
     $db->prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v')->execute(['qm_added_rev', json_encode(QM_ADDED_REV)]);
     $db->commit();
   } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+}
+
+/* Owner, 2026-12-03: "quotation - loan page - replace SBI with bank, also add: please confirm this with the bank before signing any
+   documents. This is a representation only". qm_no_sbi() rewords one loan text: a text as it was shipped becomes today's default
+   wording, and SBI in a text an admin wrote becomes "the bank" (sentence start "The bank"; "SBI loan" / "your SBI" / "an SBI" ->
+   "bank loan" / "your bank" / "a bank").
+   The SBI source note in the footnote goes. */
+function qm_no_sbi(string $s): string {
+  if (strpos($s, 'SBI') === false) return $s;
+  $s = preg_replace('/\s*Source: sbi\.bank\.in, SBI Surya Ghar loan page \([^)]*\)\.?/u', '', $s);
+  $s = str_replace(['with the SBI Surya Ghar loan', 'An SBI savings account', 'SBI LOAN'], ['with a Surya Ghar bank loan', 'A savings account with the bank', 'BANK LOAN'], $s);
+  $s = preg_replace('/\b([Aa])n SBI\b/u', '$1 bank', $s);
+  $s = preg_replace('/\b(the|The|your|Your|our|Our|their|Their|my|My)\s+SBI\b/u', '$1 bank', $s);
+  $s = preg_replace('/(^|[.!?]\s+)SBI loan/u', '$1Bank loan', $s);
+  $s = str_replace('SBI loan', 'bank loan', $s);
+  $s = preg_replace('/(^|[.!?]\s+)SBI\b/u', '$1The bank', $s);
+  return preg_replace('/\bSBI\b/u', 'the bank', $s);
+}
+/* Once per database (flag qm_no_sbi_v1), from migrate(): the loan texts saved in the quotation settings are reworded with qm_no_sbi and
+   the saved SBI helpline is dropped, so the dark bar prints the new "confirm" note (a default, merged in by qm_settings). Read as
+   objects so the rest of the saved settings keep their shape. Saved quotations keep printing what they were saved with. */
+function qm_loan_no_sbi(PDO $db): void {
+  if ($db->query("SELECT 1 FROM settings WHERE k='qm_no_sbi_v1'")->fetch()) return;
+  $r = $db->query("SELECT v FROM settings WHERE k='qm_settings'")->fetchColumn();
+  $s = $r === false ? null : json_decode((string)$r);
+  if (is_object($s) && isset($s->loan) && is_object($s->loan)) {
+    $walk = function ($v) use (&$walk) {
+      if (is_string($v)) return qm_no_sbi($v);
+      if (is_array($v)) return array_map($walk, $v);
+      if (is_object($v)) foreach (get_object_vars($v) as $k => $x) $v->$k = $walk($x);
+      return $v;
+    };
+    foreach (['texts', 'texts_small'] as $t) if (isset($s->loan->$t) && is_object($s->loan->$t)) { unset($s->loan->$t->helpline); $s->loan->$t = $walk($s->loan->$t); }
+    $db->prepare("UPDATE settings SET v=? WHERE k='qm_settings'")->execute([json_encode($s, JSON_UNESCAPED_UNICODE)]);
+  }
+  $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('qm_no_sbi_v1','1')");
 }
 
 /* Changes to products that are ALREADY in a catalogue (qm_added() only inserts new ones). Runs from qm boot; each rev runs once per

@@ -437,7 +437,7 @@ function qmkEdPrice() {
     ${qmkScopeHint(lines, calc)}${QMK.boot.finance ? `<p class="qm-guide" id="qmguide">${qmkGuide(lines)}</p>` : ''}
     <label for="qmsub">Subsidy</label><div class="qm-rs"><span>₹</span><input id="qmsub" inputmode="numeric" autocomplete="off" value="${has(d.subsidy) ? esc(QM.inr(d.subsidy)) : ''}" placeholder="Automatic: ${QM.inr(calc.subsidyAuto)}"></div>
     <p class="qm-hint" id="qmsubh">Leave it empty for the automatic PM Surya Ghar amount on ${esc(calc.dcKwp)} kWp.</p></section>
-   <section class="qm-sec" data-pv=".qp-loan"><h3>Loan page</h3><label class="qm-sw"><input type="checkbox" id="qmloan" ${d.loan ? 'checked' : ''}><span>Add the SBI Surya Ghar loan page (margin, loan, EMI table)</span></label></section>
+   <section class="qm-sec" data-pv=".qp-loan"><h3>Loan page</h3><label class="qm-sw"><input type="checkbox" id="qmloan" ${d.loan ? 'checked' : ''}><span>Add the bank loan page (margin, loan, EMI table)</span></label></section>
    ${['kseb', 'pay', 'delivery', 'terms'].map(k => qmkList(k, calc)).join('')}
    <p class="qm-hint">The quotation heading (title, tag, project) is edited on the <button type="button" class="btn sec sm" data-a="go" data-k="customer">Customer</button> tab.</p>`;
 }
@@ -597,7 +597,7 @@ function qmWaText(d, calc, st, lines) {
   if (calc.kseb.refund > 0) out.push(`• Refundable by KSEB later: ${rs(calc.kseb.refund)} (${calc.kseb.refundPct}% of the registration fee)`);
   if (calc.subsidy > 0) out.push(`• PM Surya Ghar subsidy: ${rs(calc.subsidy)} (credited to your bank account after commissioning)`, `• Cost after subsidy: ${rs(calc.net)}`);
   if (L && L.emis && L.emis.length) { const e = L.emis[L.emis.length - 1];
-    out.push(`• SBI Surya Ghar loan: pay ${rs(L.margin)} first, EMI about ${rs(e.before)} a month for ${Math.round(e.months / 12)} years (about ${rs(e.after)} once the subsidy is credited)`); }
+    out.push(`• Surya Ghar bank loan: pay ${rs(L.margin)} first, EMI about ${rs(e.before)} a month for ${Math.round(e.months / 12)} years (about ${rs(e.after)} once the subsidy is credited)`); }
   out.push('', `We will share the detailed quotation (PDF) here.${co.phone ? ` For any questions, call ${co.phone}.` : ''}`, '', 'Regards,', '{company}');
   return out.join('\n');
 }

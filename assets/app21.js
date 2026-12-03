@@ -192,6 +192,8 @@ function qpLoan(calc, st, ctx, fill) {
     return `<tr${mx ? ' class="qp-max"' : ''}><td>${esc(per(+e.months))}${mx ? `<span>${f('max_tag')}</span>` : ''}</td><td class="qp-red">${qpRs(e.before)}</td><td class="qp-grn">${qpRs(e.after)}</td>`
       + (i ? '' : `<td class="qp-sav" rowspan="${emis.length}">About<b>${qpRs(L.saving)}</b>${f('per_month')}<small>${f('saving_calc')}</small></td>`) + '</tr>';
   }).join('');
+  /* the dark bar: the "confirm with the bank" note (owner, 2026-12-03); quotations saved before it reprint their SBI helpline */
+  const bar = 'confirm' in T ? f('confirm') : f('helpline');
   const steps = (Array.isArray(T.steps) ? T.steps : []).map((s, i) => `<div><span class="qp-num">${i + 1}</span><b>${qpRich(fill(s.t || ''))}</b><span>${qpRich(fill(s.d || ''))}</span></div>`).join('');
   return qpPage('qp-loan', ctx, qpHead(ctx) + qpH1(f('title'), fill(T.sub || ''))
     + '<div class="qp-lb">'
@@ -203,7 +205,7 @@ function qpLoan(calc, st, ctx, fill) {
     + `<p class="qp-note">${f('illustration')}</p>`
     + `<div class="qp-two qp-ltw">${qpCard(fill(T.terms_title || ''), `<ul class="qp-dots">${list('terms')}</ul>`)}${qpCard(fill(T.who_title || ''), `<ul class="qp-dots">${list('who')}</ul>`)}</div>`
     + qpSec(fill(T.how_title || ''), 'qp-sec-tight') + `<div class="qp-steps" ${qpCols((T.steps || []).length || 4)}>${steps}</div>`
-    + `<div class="qp-help">${f('helpline')}</div><p class="qp-foot2">${f('footnote')}</p>`);
+    + (bar ? `<div class="qp-help">${bar}</div>` : '') + `<p class="qp-foot2">${f('footnote')}</p>`);
 }
 
 function qpTerms(doc, calc, st, ctx, fill) {
