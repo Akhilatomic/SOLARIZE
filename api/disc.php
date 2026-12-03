@@ -4,6 +4,18 @@
 // Customers: anyone with 'customers' read. Leads: whoever can work the lead (owner / admin), plus anyone tagged in its discussions.
 // A lead's discussions follow it when it is converted to a customer (and back when reverted).
 
+/* Discussion types (owner's request, 2026-12-03): what a discussion is about, picked when it starts. Each has its own colour on the
+   discussion, its History card, bell lines, toasts and alert titles (assets/app9.js DISC_TYPES and app.css .dt-*, the same keys in the
+   same order: tests/disc_type.test.js checks). '' = General: discussions started before types existed. */
+const DISC_TYPES = ['follow' => 'Follow up', 'subsidy' => 'Subsidy process', 'material' => 'Material status', 'docs' => 'Documentation', 'kseb' => 'KSEB / net meter', 'install' => 'Installation', 'payment' => 'Payment', 'service' => 'Service / complaint', 'general' => 'General'];
+function disc_type_label($k) { return DISC_TYPES[(string)$k] ?? 'General'; }
+function disc_type_in($v) { // a type sent by the browser: none = General, an unknown one is refused
+  $v = strtolower(trim((string)$v)); if ($v === '') return 'general';
+  if (!isset(DISC_TYPES[$v])) fail('Choose the type of discussion');
+  return $v;
+}
+function disc_can_end($d, $t) { return (int)$d['created_by'] === uid() || is_admin() || can($t['kind'] === 'lead' ? 'leads' : 'customers', true); }
+
 function disc_role_can($role, $module) {
   $r = roles()[$role] ?? null; if (!$r) return false;
   return $r[0] === '*' || in_array($module, $r[0]);
@@ -77,7 +89,7 @@ function handle_disc($a) {
   $in = body(); $uid = uid();
   switch ($a) {
     case 'summary': // open discussions for the customers and leads lists
-      $sel = "SELECT d.customer_id, d.lead_id, d.id, d.topic, d.created_by, d.created, (SELECT name FROM users WHERE id=d.created_by) created_name, COUNT(m.id) msgs, MAX(m.created) last_at,
+      $sel = "SELECT d.customer_id, d.lead_id, d.id, d.topic, d.type, d.created_by, d.created, (SELECT name FROM users WHERE id=d.created_by) created_name, COUNT(m.id) msgs, MAX(m.created) last_at,
           SUM(CASE WHEN m.id > COALESCE((SELECT last_id FROM disc_reads r WHERE r.user_id=? AND r.discussion_id=d.id), 0) AND m.user_id<>? THEN 1 ELSE 0 END) unread";
       $cust = can('customers') ? rows("$sel, (SELECT name FROM customers WHERE id=d.customer_id) subject FROM discussions d LEFT JOIN disc_msgs m ON m.discussion_id=d.id WHERE d.status='Open' AND d.customer_id IS NOT NULL" . (is_ba() ? ' AND d.customer_id IN (SELECT id FROM customers c WHERE ' . cust_scope('c') . ')' : '') . " GROUP BY d.id", [$uid, $uid]) : [];
       $leads = [];
@@ -94,7 +106,7 @@ function handle_disc($a) {
         unset($m);
         $last = $d['msgs'] ? end($d['msgs'])['id'] : 0;
         if ($last) q('INSERT INTO disc_reads(user_id,discussion_id,last_id) VALUES(?,?,?) ON CONFLICT(user_id,discussion_id) DO UPDATE SET last_id=excluded.last_id', [$uid, $d['id'], $last]);
-        $d['can_end'] = $d['status'] === 'Open' && ((int)$d['created_by'] === $uid || is_admin() || can($t['kind'] === 'lead' ? 'leads' : 'customers', true)) ? 1 : 0;
+        $d['can_end'] = $d['status'] === 'Open' && disc_can_end($d, $t) ? 1 : 0;
       }
       unset($d);
       q("UPDATE notifs SET seen=1 WHERE user_id=? AND {$t['col']}=? AND seen=0", [$uid, $t['id']]);
@@ -106,9 +118,9 @@ function handle_disc($a) {
       $ok = array_column(disc_users($t['kind']), 'name', 'id');
       $mentions = array_values(array_unique(array_filter(array_map('intval', (array)($in['mentions'] ?? [])), fn($x) => isset($ok[$x]))));
       $d = row("SELECT * FROM discussions WHERE {$t['col']}=? AND status='Open' ORDER BY id DESC LIMIT 1", [$t['id']]);
-      if (!$d) { $topic = mb_substr(trim((string)($in['topic'] ?? '')), 0, 120);
-        q("INSERT INTO discussions({$t['col']},topic,created_by) VALUES(?,?,?)", [$t['id'], $topic, $uid]); $d = row('SELECT * FROM discussions WHERE id=?', [(int)db()->lastInsertId()]);
-        audit('disc_start', $t['kind'] === 'lead' ? 'leads' : 'customers', $t['id'], $topic); }
+      if (!$d) { $topic = mb_substr(trim((string)($in['topic'] ?? '')), 0, 120); $type = disc_type_in($in['type'] ?? ''); /* a reply never changes it: see 'retype' */
+        q("INSERT INTO discussions({$t['col']},topic,type,created_by) VALUES(?,?,?,?)", [$t['id'], $topic, $type, $uid]); $d = row('SELECT * FROM discussions WHERE id=?', [(int)db()->lastInsertId()]);
+        audit('disc_start', $t['kind'] === 'lead' ? 'leads' : 'customers', $t['id'], disc_type_label($type) . ($topic !== '' ? ' · ' . $topic : '')); }
       q('INSERT INTO disc_msgs(discussion_id,user_id,body,mentions) VALUES(?,?,?,?)', [$d['id'], $uid, $text, json_encode($mentions)]);
       $mid = (int)db()->lastInsertId(); q('UPDATE discussions SET updated=CURRENT_TIMESTAMP WHERE id=?', [$d['id']]);
       q('INSERT INTO disc_reads(user_id,discussion_id,last_id) VALUES(?,?,?) ON CONFLICT(user_id,discussion_id) DO UPDATE SET last_id=excluded.last_id', [$uid, $d['id'], $mid]);
@@ -121,7 +133,7 @@ function handle_disc($a) {
       $d = row('SELECT * FROM discussions WHERE id=?', [(int)($in['id'] ?? 0)]); if (!$d) fail('Not found', 404);
       $t = disc_target(['customer_id' => $d['customer_id'], 'lead_id' => $d['lead_id']]);
       if ($d['status'] !== 'Open') fail('This discussion has already ended');
-      if (!((int)$d['created_by'] === $uid || is_admin() || can($t['kind'] === 'lead' ? 'leads' : 'customers', true))) fail('Only the person who started it or an admin can end this discussion', 403);
+      if (!disc_can_end($d, $t)) fail('Only the person who started it or an admin can end this discussion', 403);
       $note = mb_substr(trim((string)($in['note'] ?? '')), 0, 500);
       q("UPDATE discussions SET status='Closed', closed_by=?, closed_at=CURRENT_TIMESTAMP, outcome=?, updated=CURRENT_TIMESTAMP WHERE id=?", [$uid, $note, $d['id']]);
       q("INSERT INTO disc_msgs(discussion_id,user_id,body,kind) VALUES(?,?,?, 'end')", [$d['id'], $uid, $note]);
@@ -129,12 +141,21 @@ function handle_disc($a) {
       disc_notify(disc_participants($d['id']), 'end', $d['id'], $t, "$who ended the discussion on " . ($t['kind'] === 'lead' ? 'lead ' : '') . $t['name'] . ($note ? ": $note" : ''));
       audit('disc_end', $t['kind'] === 'lead' ? 'leads' : 'customers', $t['id'], $note); out(['ok' => true]);
 
+    case 'retype': // change what an open discussion is about: whoever may end it (the starter, an admin, anyone who can edit customers / leads)
+      $d = row('SELECT * FROM discussions WHERE id=?', [(int)($in['id'] ?? 0)]); if (!$d) fail('Not found', 404);
+      $t = disc_target(['customer_id' => $d['customer_id'], 'lead_id' => $d['lead_id']]);
+      if ($d['status'] !== 'Open') fail('This discussion has already ended');
+      if (!disc_can_end($d, $t)) fail('Only the person who started it or an admin can change its type', 403);
+      $type = disc_type_in($in['type'] ?? '');
+      q('UPDATE discussions SET type=?, updated=CURRENT_TIMESTAMP WHERE id=?', [$type, $d['id']]);
+      audit('disc_type', $t['kind'] === 'lead' ? 'leads' : 'customers', $t['id'], disc_type_label($d['type']) . ' → ' . disc_type_label($type)); out(['ok' => true, 'type' => $type]);
+
     case 'notifs': // my unseen notifications (bell)
       try { callback_alerts(); } catch (Throwable $e) { }
       try { svc_alerts(); } catch (Throwable $e) { error_log('service alerts: ' . $e->getMessage()); } /* overdue tickets every poll; the AMC part at most every 10 minutes */
       try { tasks_alerts(); } catch (Throwable $e) { error_log('task alerts: ' . $e->getMessage()); } /* staff tasks due now (api/tasks.php), once each */
       try { disc_reminders(); } catch (Throwable $e) { error_log('discussion reminders: ' . $e->getMessage()); } /* hourly reminders about unread discussions while office is open */
-      $r = rows('SELECT n.*, COALESCE(c.name, l.name) customer_name, u.name from_name, u.avatar from_av, qq.number quote_no, tk.no ticket_no, tsk.title task_title FROM notifs n LEFT JOIN customers c ON c.id=n.customer_id LEFT JOIN leads l ON l.id=n.lead_id LEFT JOIN quotes qq ON qq.id=n.quote_id LEFT JOIN tickets tk ON tk.id=n.service_id LEFT JOIN tasks tsk ON tsk.id=n.task_id LEFT JOIN users u ON u.id=n.from_id WHERE n.user_id=? AND n.seen=0 ORDER BY n.id DESC LIMIT 30', [$uid]);
+      $r = rows('SELECT n.*, COALESCE(c.name, l.name) customer_name, u.name from_name, u.avatar from_av, qq.number quote_no, tk.no ticket_no, tsk.title task_title, dd.type disc_type FROM notifs n LEFT JOIN customers c ON c.id=n.customer_id LEFT JOIN leads l ON l.id=n.lead_id LEFT JOIN quotes qq ON qq.id=n.quote_id LEFT JOIN tickets tk ON tk.id=n.service_id LEFT JOIN tasks tsk ON tsk.id=n.task_id LEFT JOIN discussions dd ON dd.id=n.discussion_id LEFT JOIN users u ON u.id=n.from_id WHERE n.user_id=? AND n.seen=0 ORDER BY n.id DESC LIMIT 30', [$uid]);
       out(['rows' => $r, 'count' => (int)row('SELECT COUNT(*) c FROM notifs WHERE user_id=? AND seen=0', [$uid])['c']]);
 
     case 'seen':

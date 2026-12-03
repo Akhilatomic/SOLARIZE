@@ -50,8 +50,9 @@ function handle_app($a) {
     if ($ld >= 0) $leads = array_map(fn($x) => ['id' => (int)$x['id'], 'name' => (string)$x['name'], 'phone' => (string)($x['phone'] ?? ''), 'city' => (string)($x['city'] ?? ''), 'source' => (string)($x['source'] ?? '')],
       array_map('lead_mask', rows("SELECT l.* FROM leads l WHERE l.notify=1 AND l.id>? AND $sc ORDER BY l.id DESC LIMIT 20", [$ld])));
     /* lead alerts (call back, assigned) and every team-discussion alert (tagged, reply, ended) - on a lead or a customer */
-    if ($nf >= 0) $alerts = array_map(fn($x) => ['id' => (int)$x['id'], 'kind' => (string)$x['kind'], 'title' => APP_ALERT_TITLES[$x['kind']] ?? 'Jasper', 'text' => (string)$x['text'], 'lead_id' => (int)$x['lead_id'], 'customer_id' => (int)$x['customer_id']],
-      rows("SELECT id,kind,text,lead_id,customer_id FROM notifs WHERE user_id=? AND id>? AND ((lead_id IS NOT NULL AND kind IN ('callback','assign')) OR kind IN ('mention','reply','end','remind')) ORDER BY id DESC LIMIT 20", [uid(), $nf]));
+    /* a discussion alert's title starts with the type of the discussion (api/disc.php DISC_TYPES), e.g. "Subsidy process · Team discussion" */
+    if ($nf >= 0) $alerts = array_map(fn($x) => ['id' => (int)$x['id'], 'kind' => (string)$x['kind'], 'title' => ($x['dtype'] !== null ? disc_type_label($x['dtype']) . ' · ' : '') . (APP_ALERT_TITLES[$x['kind']] ?? 'Jasper'), 'text' => (string)$x['text'], 'lead_id' => (int)$x['lead_id'], 'customer_id' => (int)$x['customer_id']],
+      rows("SELECT n.id,n.kind,n.text,n.lead_id,n.customer_id,d.type dtype FROM notifs n LEFT JOIN discussions d ON d.id=n.discussion_id AND n.kind IN ('mention','reply','end','remind') WHERE n.user_id=? AND n.id>? AND ((n.lead_id IS NOT NULL AND n.kind IN ('callback','assign')) OR n.kind IN ('mention','reply','end','remind')) ORDER BY n.id DESC LIMIT 20", [uid(), $nf]));
     out(['lead' => $maxL, 'notif' => $maxN, 'leads' => $leads, 'alerts' => $alerts,
       'waiting' => (int)row("SELECT COUNT(*) c FROM leads l WHERE l.notify=1 AND $sc")['c'], 'name' => (string)($_SESSION['name'] ?? '')]);
   }

@@ -127,7 +127,7 @@ function handle_profile($a) {
   foreach (rows("SELECT * FROM notes WHERE entity='customers' AND entity_id=? ORDER BY id", [$cid]) as $n) $add($n['created'], 'note', 'Note', $n['text'], $n['user']);
   if (!is_ba()) foreach (rows('SELECT * FROM messages WHERE customer_id=? ORDER BY id', [$cid]) as $m) $add($m['created'], 'wa', 'WhatsApp sent', $m['text'], $m['user']);
   foreach (rows('SELECT d.*, a.name an, b.name bn FROM discussions d LEFT JOIN users a ON a.id=d.created_by LEFT JOIN users b ON b.id=d.closed_by WHERE d.customer_id=?', [$cid]) as $d) {
-    $add($d['created'], 'disc', 'Discussion started', $d['topic'], $d['an']);
+    $add($d['created'], 'disc', 'Discussion started · ' . disc_type_label($d['type'] ?? ''), $d['topic'], $d['an']);
     if ($d['status'] === 'Closed') $add($d['closed_at'], 'disc', 'Discussion ended', $d['outcome'], $d['bn']);
   }
   foreach (rows('SELECT e.*, u.name un FROM events e LEFT JOIN users u ON u.id=e.user_id WHERE e.customer_id=? OR e.project_id IN (SELECT id FROM projects WHERE customer_id=?)', [$cid, $cid]) as $e)

@@ -547,6 +547,42 @@ button.ac:not([disabled]){cursor:pointer}button.ac:not([disabled]):hover{outline
 .xdom{font-size:12px;margin-top:3px}.xdold .xdout{background:var(--fill-2);border-radius:8px;padding:6px 10px;margin-top:6px}
 .xdold .xdlist{margin-top:12px;padding-top:12px;border-top:1px dashed var(--bd)}
 
+/* ===== discussion types (app9.js DISC_TYPES, api/disc.php): --dtc solid, --dtt tint, --dtx text on light ===== */
+.i-box{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.8'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D'M21%208l-9-5-9%205v8l9%205%209-5z'%2F%3E%3Cpath%20d%3D'M3%208l9%205%209-5M12%2013v8'%2F%3E%3C%2Fsvg%3E")}
+.i-bolt{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.8'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D'M13%202L4%2014h7l-1%208%209-12h-7z'%2F%3E%3C%2Fsvg%3E")}
+.dt-follow{--dtc:var(--blue);--dtt:var(--blue-tint);--dtx:var(--blue-text)}.dt-subsidy{--dtc:var(--green);--dtt:var(--green-tint);--dtx:var(--green-text)}
+.dt-material{--dtc:var(--orange);--dtt:var(--orange-tint);--dtx:var(--orange-text)}.dt-docs{--dtc:var(--purple);--dtt:var(--purple-tint);--dtx:var(--purple-text)}
+.dt-kseb{--dtc:#e9b000;--dtt:#fff6d1;--dtx:#7d5c00}.dt-install{--dtc:var(--teal);--dtt:var(--teal-tint);--dtx:var(--teal-text)}
+.dt-payment{--dtc:#5e5ce6;--dtt:#ededfc;--dtx:#3d3bb0}.dt-service{--dtc:var(--red);--dtt:var(--red-tint);--dtx:var(--red-text)}
+.dt-general{--dtc:#8e8e93;--dtt:var(--fill-2);--dtx:var(--text-2)}
+.xdtp{display:inline-flex;align-items:center;gap:4px;background:var(--dtt);color:var(--dtx);border-radius:999px;padding:1px 9px 1px 7px;font-size:12px;font-weight:600;line-height:19px;white-space:nowrap;vertical-align:1px;flex:none}
+.xdtp .i{width:13px;height:13px;background:var(--dtc);vertical-align:0}
+/* the start screen: what is it about? (one must be picked) */
+.xdtyl{font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;margin:14px 0 2px}
+.xdtypes{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;max-width:540px}
+.xdty{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--white);color:var(--text-2);border-radius:999px;padding:6px 13px 6px 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s,transform .15s}
+.xdty .i{width:15px;height:15px;background:var(--dtc)}
+.xdty:hover{border-color:var(--dtc);background:var(--dtt);transform:translateY(-1px)}
+.xdty.on{border:2px solid var(--dtc);padding:5px 12px 5px 9px;background:var(--dtt);color:var(--dtx);box-shadow:0 0 0 4px color-mix(in srgb,var(--dtc) 20%,transparent),0 4px 12px rgba(0,0,0,.08)}
+.xdty.on::after{content:'';width:5px;height:9px;border:solid var(--dtx);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px);margin-left:3px}
+.xdty:focus-visible{outline:2px solid var(--dtc);outline-offset:2px}
+@keyframes xdshake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+.xdtypes.need{animation:xdshake .45s}.xdtypes.need .xdty:not(.on){border-color:var(--red)}
+/* an open discussion takes the colour of its type */
+.xdh.dty{background:linear-gradient(180deg,var(--dtt),var(--fill-2))}.xdh.dty .lvi{background:var(--white);box-shadow:inset 0 0 0 2px var(--dtt)}.xdh.dty .lvi .i{background:var(--dtc)}
+.xdht small.xdsub{display:flex;align-items:center;gap:6px;white-space:nowrap}.xdsub>span:last-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dtsel{position:relative;cursor:pointer;padding-right:22px}.dtsel::after{content:'';position:absolute;right:8px;top:50%;width:5px;height:5px;border:solid var(--dtx);border-width:0 1.5px 1.5px 0;transform:translateY(-70%) rotate(45deg)}
+.dtsel select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;font-size:14px}.dtsel:hover{filter:brightness(.97)}.dtsel:focus-within{outline:2px solid var(--dtc);outline-offset:1px}
+/* History: a coloured edge per type */
+.xdold.dty{border-left:4px solid var(--dtc)}
+.xdnew>.i{transition:background .2s}.xdnew.dty>.i{background:var(--dtc)}
+/* bell: a discussion alert in the colour of its type */
+.xdnot.dty{background:linear-gradient(90deg,var(--dtt),transparent 70%);box-shadow:inset 3px 0 0 var(--dtc)}.xdnot.dty:hover{background:var(--dtt)}
+.xdnot.dty .xdav{box-shadow:0 0 0 2px var(--white),0 0 0 4px var(--dtc)}.xdnot .xdtp{margin-left:2px}
+/* toasts (light glass, app2.css): a coloured edge, tint, icon and label */
+.toast.dty{background:linear-gradient(90deg,var(--dtt),rgba(250,250,252,.92) 60%);box-shadow:inset 4px 0 0 var(--dtc),0 0 0 .5px rgba(0,0,0,.12),0 12px 32px rgba(0,0,0,.18);cursor:pointer}.toast.dty>.i{background:var(--dtc)}
+.toast .dtl{display:block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--dtx);margin-bottom:1px}
+
 .i-trash{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.8'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D'M4%207h16M10%2011v6M14%2011v6M5%207l1%2012a2%202%200%200%200%202%202h8a2%202%200%200%200%202-2l1-12M9%207V4h6v3'%2F%3E%3C%2Fsvg%3E")}
 .i-undo{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.8'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D'M9%2014%204%209l5-5'%2F%3E%3Cpath%20d%3D'M4%209h10.5a5.5%205.5%200%200%201%200%2011H11'%2F%3E%3C%2Fsvg%3E")}
 .dexp{color:var(--red-text);font-weight:600}
