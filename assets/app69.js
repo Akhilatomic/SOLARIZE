@@ -5,14 +5,18 @@
    ripples the fins; the fragment shader gives it overlapping metallic scales (each its own tilt and glint), a darker back and cream
    belly, a gill cover, a wet sheen with the water reflected in it, the tank's moving caustics on its back, translucent fins with rays,
    and glossy eyes that look at the pointer. It really turns in 3D (nose towards you as it comes round) and rests in a three-quarter view.
+   Its fins fold back when it is fast and fan out when it brakes, trail behind as it turns, the side fins scull while it hovers,
+   and its gill covers open and close as it breathes.
    K.create(tile) returns null without WebGL (the tank then keeps its flat fish). Pure parts are tested in tests/fish3d.test.js. */
 var FISH3D = (function () {
   'use strict';
-  var K = {}, PI = Math.PI, STRIDE = 16; /* a vertex: position 3, normal 3, uv 2, spine 1, fin (weight, phase, speed, -) 4, flex 3 */
+  var K = {}, PI = Math.PI, STRIDE = 16; /* a vertex: position 3, normal 3, uv 2, spine 1, fin (weight, phase, speed, type) 4, flex 3 */
+  /* fin types (how each folds and paddles in the vertex shader): 0 body and eyes, 1 dorsal, 2 tail, 3 pectoral, 4 pelvic, 5 anal */
+  K.DORSAL = 1; K.TAIL = 2; K.PECTORAL = 3; K.PELVIC = 4; K.ANAL = 5;
   var sub = function (a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; };
   var cross = function (a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; };
   var norm = function (a) { var l = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-  var put = function (v, p, n, uv, s, fin, fx) { v.push(p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1], s, fin[0], fin[1], fin[2], 0, fx[0], fx[1], fx[2]); };
+  var put = function (v, p, n, uv, s, fin, fx) { v.push(p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1], s, fin[0], fin[1], fin[2], fin[3] || 0, fx[0], fx[1], fx[2]); };
   var grid = function (idx, base, na, nb) { for (var i = 0; i < na; i++) for (var j = 0; j < nb; j++) { var a = base + i * (nb + 1) + j, b = a + nb + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); } };
 
   /* the body at u (0 = nose, 1 = root of the tail), in body lengths: height above and below the spine, half its width */
@@ -55,43 +59,43 @@ var FISH3D = (function () {
   };
 
   /* a fin: fn(a, f) gives the point at a (0..1 along its base) and f (0 at the body, 1 at the edge) */
-  function sheet(v, idx, na, nf, fn) {
+  function sheet(v, idx, na, nf, ty, fn) {
     var base = v.length / STRIDE, e = 1e-3;
     for (var i = 0; i <= na; i++) for (var j = 0; j <= nf; j++) {
       var a = i / na, f = j / nf, q = fn(a, f);
       var pa = sub(fn(Math.min(1, a + e), f).p, fn(Math.max(0, a - e), f).p), pf = sub(fn(a, Math.min(1, f + e)).p, fn(a, Math.max(0, f - e)).p);
-      put(v, q.p, norm(cross(pa, pf)), [q.r, f], q.s, [q.w, q.ph, q.fq], q.d);
+      put(v, q.p, norm(cross(pa, pf)), [q.r, f], q.s, [q.w, q.ph, q.fq, ty], q.d);
     }
     grid(idx, base, na, nf);
   }
   K.fins = function () {
     var v = [], idx = [], P = K.prof;
     /* dorsal: tall at the front, raked back, rippling slowly */
-    sheet(v, idx, 18, 10, function (a, f) {
+    sheet(v, idx, 18, 10, K.DORSAL, function (a, f) {
       var u = 0.3 + 0.4 * a, h = 0.34 * (1 - 0.6 * a) * (0.72 + 0.28 * Math.min(1, a * 8)), dx = -0.55 + 0.1 * a, dl = Math.sqrt(dx * dx + 1);
       var x = 0.5 - u + f * h * dx / dl - 0.05 * f * f * h;
       return { p: [x, P(u)[0] - 0.025 + f * h / dl, 0], s: 0.5 - x, d: [0, 0, 1], w: Math.pow(f, 1.3) * 0.6, ph: a * 4, fq: 3.4, r: a * 9 };
     });
     [1, -1].forEach(function (side) {
       /* the double tail: two forked fans, opening in a V behind the fish */
-      sheet(v, idx, 26, 12, function (a, f) {
+      sheet(v, idx, 26, 12, K.TAIL, function (a, f) {
         var ang = 0.62 - 1.24 * a, m = Math.min(a, 1 - a), R = 0.98 * (0.52 + 0.5 * Math.exp(-Math.pow((m - 0.1) / 0.16, 2)));
         var x = -0.485 - f * R * Math.cos(ang);
         return { p: [x, 0.056 - 0.106 * a + f * R * Math.sin(ang) - 0.09 * f * f * R, side * (0.006 + 0.2 * f * R * Math.cos(ang))], s: 0.5 - x, d: [0, 0, 1], w: Math.pow(f, 1.4) * 0.55, ph: a * 2.5 + (side > 0 ? 0 : 0.6), fq: 4.2, r: a * 12 };
       });
-      /* pectoral: low on the side behind the gill cover, paddling */
-      sheet(v, idx, 10, 8, function (a, f) {
+      /* pectoral: low on the side behind the gill cover, held out sideways, sculling when it hovers */
+      sheet(v, idx, 10, 8, K.PECTORAL, function (a, f) {
         var u = 0.27 + 0.05 * a, p = P(u), by = -0.12 + 0.04 * a, bz = side * p[2] * Math.sqrt(Math.max(0, 1 - Math.pow(by / p[1], 2))) * 0.96;
-        var h = 0.29 * (1 - 0.35 * a), d = norm([-0.8, -0.55, side * 0.45]);
+        var h = 0.29 * (1 - 0.35 * a), d = norm([-0.75, -0.4, side * 0.65]);
         return { p: [0.5 - u + f * h * d[0], by + f * h * d[1], bz + f * h * d[2]], s: u, d: norm([0, 0.6, side]), w: Math.pow(f, 1.2), ph: a * 1.5 + (side > 0 ? 0 : PI), fq: 6.5, r: a * 10 };
       });
-      /* pelvic: under the belly, angled out */
-      sheet(v, idx, 8, 8, function (a, f) {
-        var u = 0.45 + 0.08 * a, p = P(u), h = 0.27 * (1 - 0.4 * a), d = norm([-0.5, -1, side * 0.55]);
+      /* pelvic: under the belly, raked back and angled out */
+      sheet(v, idx, 8, 8, K.PELVIC, function (a, f) {
+        var u = 0.45 + 0.08 * a, p = P(u), h = 0.25 * (1 - 0.4 * a), d = norm([-0.8, -0.75, side * 0.5]);
         return { p: [0.5 - u + f * h * d[0], -p[1] * 0.93 + f * h * d[1], side * p[2] * 0.36 + f * h * d[2]], s: u, d: norm([0.2, 0, side]), w: Math.pow(f, 1.2) * 0.7, ph: a * 2 + (side > 0 ? 0.5 : 2), fq: 5.2, r: a * 7 };
       });
       /* anal: paired, under the end of the body */
-      sheet(v, idx, 10, 8, function (a, f) {
+      sheet(v, idx, 10, 8, K.ANAL, function (a, f) {
         var u = 0.74 + 0.16 * a, p = P(u), h = 0.21 * (1 - 0.45 * a), d = norm([-0.65, -1, side * 0.35]), x = 0.5 - u + f * h * d[0];
         return { p: [x, -p[1] * 0.92 + f * h * d[1], side * p[2] * 0.38 + f * h * d[2]], s: 0.5 - x, d: [0, 0, 1], w: Math.pow(f, 1.3) * 0.5, ph: a * 3, fq: 4.4, r: a * 6 };
       });
@@ -108,17 +112,34 @@ var FISH3D = (function () {
     return [cy * cp, sp, -sy * cp, -cy * sp, cp, sy * sp, sy, 0, cy];
   };
 
+  /* how far the fins and tail trail when it turns (yaw rate) or tilts (pitch rate), in radians a second: [sideways, up] */
+  K.lag = function (wy, wp) { var c = function (x) { return Math.max(-0.07, Math.min(0.07, (+x || 0) * 0.012)); }; return [c(wy), c(wp)]; };
+
   var VS = [
     'precision highp float;',
     'attribute vec3 aPos, aNrm, aFlex; attribute vec2 aUV; attribute float aSpine; attribute vec4 aFin;',
-    'uniform mat3 uM; uniform float uL, uD, uF, uPh, uBend, uT, uFinAmp;',
+    'uniform mat3 uM; uniform float uL, uD, uF, uPh, uBend, uT, uFinAmp, uFold, uScull, uBreath; uniform vec2 uLag;',
     'varying vec3 vW, vN, vT, vE, vL; varying vec2 vUV;',
     'void main() {',
     '  float u = aSpine, s = sin(uPh - 3.1 * u), c = cos(uPh - 3.1 * u);',
     '  float slope = -uBend * (2.0 * u * s - 3.1 * u * u * c);', /* how far the body bends sideways here, and its slope */
-    '  vec3 p = aPos; p.z += uBend * u * u * s;',
-    '  p += aFlex * (aFin.x * uFinAmp * sin(uT * aFin.z + aFin.y - 4.0 * aUV.y));', /* fins ripple from the body out */
-    '  vec3 n = normalize(vec3(aNrm.x - slope * aNrm.z, aNrm.y, aNrm.z));',
+    '  vec3 p = aPos; float ty = aFin.w, f = aUV.y, fin = step(0.5, ty);',
+    /* fins fold back when it is fast and fan out when it brakes (uFold -0.45..1) */
+    '  if (ty > 0.5 && ty < 1.5) { p.x -= uFold * 0.1 * f; p.y -= uFold * 0.08 * f * f; }',
+    '  else if (ty < 2.5 && ty > 1.5) { p.y *= 1.0 - uFold * 0.2 * f; p.z *= 1.0 - uFold * 0.4; }',
+    '  else if (ty > 2.5 && ty < 4.5) { p.x -= uFold * 0.09 * f; p.z -= sign(p.z) * uFold * 0.07 * f; }',
+    '  else if (ty > 4.5) { p.x -= uFold * 0.05 * f; }',
+    /* the side fins scull to and fro while it hovers */
+    '  float sc = ty > 2.5 && ty < 4.5 ? uScull * (ty < 3.5 ? 1.0 : 0.45) : 0.0;',
+    '  p.x += sc * 0.06 * f * sin(uT * aFin.z + aFin.y);',
+    '  p += aFlex * (aFin.x * uFinAmp * (1.0 + 1.6 * sc) * sin(uT * aFin.z + aFin.y - 4.0 * aUV.y));', /* fins ripple from the body out */
+    /* gill covers open and close as it breathes */
+    '  float gil = (1.0 - fin) * smoothstep(0.16, 0.2, u) * (1.0 - smoothstep(0.235, 0.262, u)) * (1.0 - smoothstep(0.5, 0.85, abs(cos(aUV.y * 6.2831853))));',
+    '  p += aNrm * gil * uBreath * 0.009 * (0.5 - 0.5 * sin(uT * 2.4));',
+    '  p.z += uBend * u * u * s;',
+    /* turning or climbing, everything behind the middle trails a little (the long tail most) */
+    '  float d = max(0.0, u - 0.5); p.z -= uLag.x * d * d; p.y += uLag.y * d * d; slope += 2.0 * uLag.x * d;',
+    '  vec3 n = normalize(vec3(aNrm.x - slope * aNrm.z + 2.0 * uLag.y * d * aNrm.y, aNrm.y, aNrm.z));',
     '  vec3 w = uM * (p * uL);',
     '  vW = w; vN = uM * n; vT = uM * aFlex; vE = aFlex; vL = aPos; vUV = aUV;',
     '  float zc = uD - w.z, nr = uD - 2.6 * uL;',
@@ -232,7 +253,7 @@ var FISH3D = (function () {
     gl.useProgram(pg);
     var A = {}, U = {};
     ['aPos', 'aNrm', 'aUV', 'aSpine', 'aFin', 'aFlex'].forEach(function (n) { A[n] = gl.getAttribLocation(pg, n); });
-    ['uM', 'uL', 'uD', 'uF', 'uPh', 'uBend', 'uT', 'uFinAmp', 'uMat', 'uMouth', 'uFishPos', 'uLook', 'uSc', 'uCaus'].forEach(function (n) { U[n] = gl.getUniformLocation(pg, n); });
+    ['uM', 'uL', 'uD', 'uF', 'uPh', 'uBend', 'uT', 'uFinAmp', 'uFold', 'uScull', 'uBreath', 'uLag', 'uMat', 'uMouth', 'uFishPos', 'uLook', 'uSc', 'uCaus'].forEach(function (n) { U[n] = gl.getUniformLocation(pg, n); });
     var mesh = function (m) {
       var vb = gl.createBuffer(), ib = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.v), gl.STATIC_DRAW);
@@ -251,24 +272,32 @@ var FISH3D = (function () {
       at('aPos', 3, 0); at('aNrm', 3, 3); at('aUV', 2, 6); at('aSpine', 1, 8); at('aFin', 4, 9); at('aFlex', 3, 13);
       gl.uniform1f(U.uMat, mat); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
     };
-    var R = { canvas: cv, lost: false };
+    var R = { canvas: cv, lost: false, t: null, yw: 0, pa: 0, wy: 0, wp: 0 };
     cv.addEventListener('webglcontextlost', function (e) { R.lost = true; e.preventDefault(); }, false);
     /* draw the fish into the tank's 2D context c (in CSS pixels) at F; len = body length; look = where it looks (x along its
        heading, y down), nib = 0..1 how open its mouth is, s = the tank canvas's scale. false = could not (draw the flat fish). */
     R.draw = function (c, F, len, t, look, nib, s) {
       if (R.lost || gl.isContextLost()) return false;
-      var px = Math.min(1100, Math.round(3.4 * len * s * 1.4)), sp = Math.sqrt(F.vx * F.vx + F.vy * F.vy), sn = Math.max(16, Math.min(32, len / 4.5));
+      var px = Math.min(1100, Math.round(3.6 * len * s * 1.4)), sp = Math.sqrt(F.vx * F.vx + F.vy * F.vy), sn = Math.max(16, Math.min(32, len / 4.5));
       if (cv.width !== px) { cv.width = px; cv.height = px; }
       gl.viewport(0, 0, px, px); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); /* depth writes on, or the clear skips the depth */
-      gl.uniformMatrix3fv(U.uM, false, new Float32Array(K.mat(K.yaw(F.face, 1 - sp / (len * 1.5)), -F.pitch)));
-      gl.uniform1f(U.uL, len); gl.uniform1f(U.uD, len * 6); gl.uniform1f(U.uF, 6 / 1.7); gl.uniform1f(U.uPh, F.phase); gl.uniform1f(U.uBend, 0.085 * F.amp);
-      gl.uniform1f(U.uT, t); gl.uniform1f(U.uFinAmp, 0.05); gl.uniform1f(U.uMouth, nib);
+      var yw = K.yaw(F.face, 1 - sp / (len * 1.5)), pa = -F.pitch, dt = R.t === null ? 0 : t - R.t, lag = K.lag(0, 0);
+      /* how fast it is turning and tilting (smoothed): the fins trail behind */
+      if (dt > 0 && dt < 0.2) { var k = Math.min(1, dt * 10); R.wy += ((yw - R.yw) / dt - R.wy) * k; R.wp += ((pa - R.pa) / dt - R.wp) * k; }
+      else if (dt) { R.wy = 0; R.wp = 0; }
+      R.t = t; R.yw = yw; R.pa = pa; lag = K.lag(R.wy, R.wp);
+      gl.uniformMatrix3fv(U.uM, false, new Float32Array(K.mat(yw, pa)));
+      gl.uniform1f(U.uL, len); gl.uniform1f(U.uD, len * 6); gl.uniform1f(U.uF, 6 / 1.8); gl.uniform1f(U.uPh, F.phase); gl.uniform1f(U.uBend, 0.085 * F.amp);
+      var fold = Math.max(-0.45, Math.min(1, F.fold || 0));
+      gl.uniform1f(U.uT, t); gl.uniform1f(U.uFinAmp, 0.05 * (1 - 0.4 * Math.max(0, fold))); gl.uniform1f(U.uMouth, nib);
+      gl.uniform1f(U.uFold, fold); gl.uniform1f(U.uScull, Math.max(0, Math.min(1, 1 - sp / (len * 0.8)))); gl.uniform1f(U.uBreath, 1);
+      gl.uniform2f(U.uLag, lag[0], lag[1]);
       gl.uniform2f(U.uFishPos, F.x, F.y); gl.uniform2f(U.uLook, look.x, -look.y); gl.uniform2f(U.uSc, sn, 2 * Math.round(sn * 0.7));
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
       draw(body, 0); draw(eyes, 2);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       draw(fins, 1);
-      c.drawImage(cv, F.x - 1.7 * len, F.y - 1.7 * len, 3.4 * len, 3.4 * len); /* a square 1.7 body lengths each way */
+      c.drawImage(cv, F.x - 1.8 * len, F.y - 1.8 * len, 3.6 * len, 3.6 * len); /* a square 1.8 body lengths each way (the tail at full stretch fits) */
       return true;
     };
     /* give the graphics memory back once signed in */

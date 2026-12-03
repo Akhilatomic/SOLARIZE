@@ -102,3 +102,93 @@ test('the same tank every time (seeded)', () => {
   for (let i = 0; i < 5; i++) assert.equal(a(), b());
   const r = LGT.rng(7)(); assert.ok(r >= 0 && r < 1);
 });
+
+test('on a long run it swims in bursts and glides, tail still and fins folded while it coasts; not when it is close', () => {
+  const f = LGT.fish(BOX.x0, 300), aim = { x: BOX.x1 + L * 0.48, y: 300 };
+  let glides = 0, bursts = 0, was = 0, ampG = 1, foldTop = -1;
+  for (let i = 0; i < 240; i++) {
+    LGT.step(f, aim, 1 / 60, L, BOX);
+    if (f.glide && !was) glides++; if (!f.glide && was) bursts++; was = f.glide;
+    if (f.glide && f.bt > 0.3) ampG = Math.min(ampG, f.amp);
+    foldTop = Math.max(foldTop, f.fold);
+  }
+  assert.ok(glides >= 2 && bursts >= 1, `${glides} glides, ${bursts} bursts`);
+  assert.ok(ampG < 0.3, `tail nearly still in a glide (swing ${ampG.toFixed(2)})`);
+  assert.ok(foldTop > 0.6, `fins folded back at speed (${foldTop.toFixed(2)})`);
+  const g = LGT.fish(600, 400); swim(g, { x: 600 + L * 1.2, y: 400 }, 2);
+  assert.equal(g.glide, 0, 'a short hop: no glide');
+});
+
+test('it fans its fins out as it brakes', () => {
+  const f = LGT.fish(300, 400); f.vx = L * 2.4;
+  let low = 1; for (let i = 0; i < 60; i++) { LGT.step(f, { x: 300 + L * 1.2, y: 400 }, 1 / 60, L, BOX); low = Math.min(low, f.fold); }
+  assert.ok(low < -0.2 && low >= -0.45, `spread ${low.toFixed(2)}`);
+});
+
+test('startled (boost) it turns at once and darts off faster than it ever swims after the pointer', () => {
+  const f = LGT.fish(700, 400); f.dir = f.face = 1;
+  let top = 0, turned = -1;
+  for (let i = 0; i < 40; i++) { LGT.step(f, { x: 300, y: 300 }, 1 / 60, L, BOX, 2.4); top = Math.max(top, Math.hypot(f.vx, f.vy)); if (turned < 0 && f.dir === -1) turned = i; }
+  assert.ok(turned >= 0 && turned <= 4, `turned after ${turned} frames`);
+  assert.ok(top > L * 3.5 && top <= L * 2.4 * 2.5 + 1e-6, `dart ${(top / L).toFixed(2)} L/s`);
+  const g = LGT.fish(700, 400); LGT.step(g, { x: 1000, y: 400 }, 1 / 60, L, BOX, 99);
+  assert.ok(Number.isFinite(g.vx) && Math.hypot(g.vx, g.vy) <= L * 2.4 * 2.5, 'boost is capped');
+});
+
+test('a flick of the pointer counts as near the fish only if its path comes close', () => {
+  const F = { x: 500, y: 400 };
+  assert.ok(LGT.near(F, { x: 300, y: 300 }, { x: 700, y: 500 }, L), 'straight across it');
+  assert.ok(!LGT.near(F, { x: 300, y: 100 }, { x: 700, y: 100 }, L), 'far above it');
+  assert.ok(!LGT.near(F, { x: 100, y: 400 }, { x: 300, y: 400 }, L), 'stops short of it');
+  assert.ok(LGT.near(F, { x: 520, y: 410 }, { x: 520, y: 410 }, L), 'no movement, close by');
+});
+
+test('startled, it flees away from the pointer and stays in the water, even in a corner', () => {
+  const F = { x: 600, y: 400 }, p = LGT.flee(F, { x: 500, y: 400 }, BOX, L);
+  assert.ok(p.x > 600 + L * 2, `away to the right (${p.x | 0})`);
+  for (const [fx, fy, px, py] of [[BOX.x0, BOX.y0, BOX.x0 - 50, BOX.y0 - 50], [BOX.x1, BOX.y1, BOX.x1 + 40, BOX.y1 + 10], [640, 400, 640, 400]]) {
+    const q = LGT.flee({ x: fx, y: fy }, { x: px, y: py }, BOX, L);
+    assert.ok(q.x >= BOX.x0 && q.x <= BOX.x1 && q.y >= BOX.y0 && q.y <= BOX.y1, 'inside the box');
+    assert.ok(Math.hypot(q.x - fx, q.y - fy) > L, `it really moves (${Math.hypot(q.x - fx, q.y - fy) | 0})`);
+  }
+});
+
+test('a pinch of food: four flakes where the water was clicked, which sink, settle on the sand and fade', () => {
+  const rnd = LGT.rng(9), food = LGT.pinch(400, 300, L, rnd), sand = () => 650;
+  assert.equal(food.length, 4);
+  for (const p of food) {
+    assert.ok(Math.abs(p.x - 400) < L * 0.4 && Math.abs(p.y - 300) < L * 0.25, 'near the click');
+    assert.ok(p.r >= L * 0.04 && p.r <= L * 0.075 && p.pts.length >= 5, 'a small ragged flake');
+  }
+  const p = food[0], v = 28; let t = 0, alive = true, landed = -1;
+  while (alive && t < 60) { alive = LGT.sink(p, 1 / 30, t, sand, v); t += 1 / 30; if (landed < 0 && p.rest > 0) landed = t; }
+  const fall = 650 - p.r * 0.4 - 300;
+  assert.ok(landed > fall / v * 0.9 && landed < fall / v + 2, `slowly: on the sand after ${landed.toFixed(1)} s`);
+  assert.ok(Math.abs(p.y - (650 - p.r * 0.4)) < 1e-6, 'it lies on the sand, not in it');
+  assert.ok(!alive && t > landed + 6 && t < landed + 8, `gone ${(t - landed).toFixed(1)} s after landing`);
+  const q = LGT.pinch(400, 300, L, rnd)[0]; LGT.sink(q, NaN, 0, sand, v); assert.ok(Number.isFinite(q.y), 'no NaN');
+});
+
+test('the fish goes for the nearest flake, and can reach one lying on the sand by tipping its nose down', () => {
+  const food = [{ x: 900, y: 300, life: 1 }, { x: 420, y: 330, life: 1 }, { x: 410, y: 300, life: 0.2 }];
+  assert.equal(LGT.nearest(food, 400, 300), food[1], 'the nearest one that is not fading away');
+  assert.equal(LGT.nearest([], 0, 0), null);
+  const sandY = LGT.geo(W, H).floor + 10, flake = { x: 500, y: sandY - 2 };
+  const box = { x0: L * 0.75, x1: W - L * 0.75, y0: BOX.y0, y1: Math.max(BOX.y1, sandY - L * 0.3) };
+  const f = LGT.fish(300, 300); let best = 1e9;
+  for (let i = 0; i < 400; i++) {
+    LGT.step(f, flake, 1 / 60, L, box, 1.25);
+    const th = f.pitch * f.dir, mx = f.x + Math.cos(th) * 0.5 * L * f.face, my = f.y + Math.sin(th) * 0.5 * L * f.face;
+    best = Math.min(best, Math.hypot(mx - flake.x, my - flake.y));
+  }
+  assert.ok(best < L * 0.2, `mouth within ${(best / L).toFixed(2)} L of the flake`);
+  assert.ok(f.pitch > 0.3, `nose down (${f.pitch.toFixed(2)})`);
+});
+
+test('after feeding outside its usual box it swims back in, without a jump', () => {
+  const f = LGT.fish(BOX.x0 - L * 0.5, BOX.y1 + L * 0.3), x = f.x, y = f.y;
+  LGT.step(f, { x: 640, y: 400 }, 1 / 60, L, BOX);
+  assert.ok(Math.abs(f.x - x) < L * 0.1 && Math.abs(f.y - y) < L * 0.1, 'no snap to the box edge');
+  swim(f, { x: 640, y: 400 }, 4);
+  assert.ok(f.x >= BOX.x0 && f.y <= BOX.y1, 'back inside');
+});

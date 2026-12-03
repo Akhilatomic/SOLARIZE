@@ -5,8 +5,12 @@
    driftwood and rocks are drawn once into a layer; light shafts, moving caustics, swaying plants, bubbles, specks, the water
    surface and the fish are drawn every frame. The fish keeps its mouth
    on the pointer, slows down as it arrives, turns round only when the pointer stays behind it, nibbles at it, and wanders the tank
-   when the pointer is still or gone, keeping out from behind the sign-in card. Pure parts (K.step, K.box, K.spot, K.len, K.scale,
-   K.rng) are tested in tests/tank.test.js.
+   when the pointer is still or gone, keeping out from behind the sign-in card.
+   Then (owner said yes to "movement improvements and click-to-feed"): it swims in bursts and glides, folds its fins when fast and
+   fans them when it brakes, breathes (mouth and gill covers) and looks about; a click or tap on the water drops food flakes that
+   sink and settle on the sand, and the fish hurries over and eats them; a fast flick of the pointer close by startles it.
+   Pure parts (K.step, K.box, K.spot, K.len, K.scale, K.rng, K.near, K.flee, K.pinch, K.sink, K.nearest) are tested in
+   tests/tank.test.js.
    It stops once the canvas leaves the page (signed in) and shows one still picture when the device asks for less motion. */
 var LGT = (function () {
   'use strict';
@@ -34,30 +38,89 @@ var LGT = (function () {
     }
     return p;
   };
-  K.fish = function (x, y) { return { x: x, y: y, vx: 0, vy: 0, dir: 1, face: 1, flip: 0, pitch: 0, phase: 0, amp: 0.35 }; };
+  K.fish = function (x, y) { return { x: x, y: y, vx: 0, vy: 0, dir: 1, face: 1, flip: 0, pitch: 0, phase: 0, amp: 0.35, glide: 0, bt: 0, fold: 0 }; };
 
-  /* one step of swimming. f = the fish (moved in place); aim = where its mouth wants to be; dt in seconds; L = body length.
-     Steers with limited acceleration to a top speed of 2.4 body lengths a second, slowing inside about two lengths (arrives
-     without overshooting); backs up only slowly; turns round when the aim has stayed more than 0.3 L behind it for 0.16 s
-     (no flicker), the turn itself (face -1..1) taking about half a second; tilts its nose up or down with the climb. */
-  K.step = function (f, aim, dt, L, box) {
-    dt = clamp(+dt || 0, 0, 0.05);
+  /* one step of swimming. f = the fish (moved in place); aim = where its mouth wants to be; dt in seconds; L = body length;
+     boost = how much faster than usual (1 = normal, 1.25 after food, 2.4 startled; at most 2.5), with a quicker start.
+     Steers with limited acceleration to a top speed of 2.4 body lengths a second (times boost), slowing inside about two lengths
+     (arrives without overshooting); backs up only slowly; turns round when the aim has stayed more than 0.3 L behind it for
+     0.16 s (no flicker), the turn itself (face -1..1) taking about half a second; tilts its nose up or down with the climb.
+     On a long run it swims like a real fish, in bursts and glides: about 0.75 s of strong tail beats, then about half a second
+     coasting with its tail still and its fins folded. Its fins fold back when it is fast and fan out when it brakes (fold
+     -0.45..1, for the 3D fish). */
+  K.step = function (f, aim, dt, L, box, boost) {
+    dt = clamp(+dt || 0, 0, 0.05); boost = boost > 1 ? Math.min(2.5, boost) : 1;
     var tx = clamp(aim.x - f.dir * 0.48 * L, box.x0, box.x1), ty = clamp(aim.y, box.y0, box.y1);
-    var dx = tx - f.x, dy = ty - f.y, d = Math.sqrt(dx * dx + dy * dy), top = L * 2.4;
-    var want = d > 0.5 ? top * Math.min(1, d / (L * 1.8)) : 0;
+    var dx = tx - f.x, dy = ty - f.y, d = Math.sqrt(dx * dx + dy * dy), top = L * 2.4 * boost, sp0 = Math.sqrt(f.vx * f.vx + f.vy * f.vy);
+    f.bt += dt;
+    if (!(d > L * 2 && sp0 > L * 0.9 && boost === 1)) { f.glide = 0; f.bt = 0; } /* bursts and glides only on a long, steady run */
+    else if (f.glide ? f.bt > 0.5 : f.bt > 0.75) { f.glide = 1 - f.glide; f.bt = 0; }
+    var want = d > 0.5 ? (f.glide ? sp0 * 0.55 : top * Math.min(1, d / (L * 1.8))) : 0;
     var wx = d > 0.5 ? dx / d * want : 0, wy = d > 0.5 ? dy / d * want * 0.85 : 0;
     if (wx * f.dir < -0.6 * L) wx = -0.6 * L * f.dir; /* tail first only slowly */
-    var ax = wx - f.vx, ay = wy - f.vy, a = Math.sqrt(ax * ax + ay * ay), lim = L * 3.6 * dt;
+    var ax = wx - f.vx, ay = wy - f.vy, a = Math.sqrt(ax * ax + ay * ay), lim = (f.glide ? L * 1.2 : L * 3.6 * boost * boost) * dt;
     if (a > lim) { ax *= lim / a; ay *= lim / a; }
     f.vx += ax; f.vy += ay;
-    f.x = clamp(f.x + f.vx * dt, box.x0 - L * 0.2, box.x1 + L * 0.2); f.y = clamp(f.y + f.vy * dt, box.y0 - L * 0.2, box.y1 + L * 0.2);
-    if ((aim.x - f.x) * f.dir < -0.3 * L) { f.flip += dt; if (f.flip > 0.16) { f.dir = -f.dir; f.flip = 0; } } else f.flip = 0;
-    f.face += clamp(f.dir - f.face, -dt * 4.4, dt * 4.4);
-    var sp = Math.sqrt(f.vx * f.vx + f.vy * f.vy);
-    f.pitch += (clamp(Math.atan2(f.vy, Math.abs(f.vx) + L * 0.6), -0.55, 0.55) - f.pitch) * Math.min(1, dt * 5);
-    f.amp += (Math.min(0.95, 0.35 + sp / L * 0.26) - f.amp) * Math.min(1, dt * 3); /* how far the tail swings */
-    f.phase += dt * (5 + sp / L * 4); /* tail beats: slow while hovering, faster when it hurries */
+    /* keep to the box; one already outside it (it fed by the glass or on the sand) is not snapped back, it swims back in */
+    f.x = clamp(f.x + f.vx * dt, Math.min(f.x, box.x0 - L * 0.2), Math.max(f.x, box.x1 + L * 0.2));
+    f.y = clamp(f.y + f.vy * dt, Math.min(f.y, box.y0 - L * 0.2), Math.max(f.y, box.y1 + L * 0.2));
+    if ((aim.x - f.x) * f.dir < -0.3 * L) { f.flip += dt; if (f.flip > (boost > 1.5 ? 0.03 : 0.16)) { f.dir = -f.dir; f.flip = 0; } } else f.flip = 0;
+    f.face += clamp(f.dir - f.face, -dt * 4.4 * boost, dt * 4.4 * boost);
+    var sp = Math.sqrt(f.vx * f.vx + f.vy * f.vy), brake = dt > 0 ? (sp0 - sp) / dt / L : 0;
+    var dip = Math.abs(aim.x - f.x) < L * 1.2 ? clamp((aim.y - box.y1) / L * 1.6, 0, 0.6) : 0; /* food on the sand below: nose down to it */
+    f.pitch += (clamp(Math.atan2(f.vy, Math.abs(f.vx) + L * 0.6) + dip, -0.55, 0.7) - f.pitch) * Math.min(1, dt * 5);
+    var amp = f.glide ? 0.1 : Math.min(0.95, 0.35 + sp / L * 0.26 + (boost - 1) * 0.3); /* how far the tail swings */
+    f.amp += (amp - f.amp) * Math.min(1, dt * (f.glide ? 5 : 3));
+    f.phase += dt * (f.glide ? 1.5 : 5 + sp / L * 4); /* tail beats: slow while hovering, faster when it hurries, still in a glide */
+    var bk = f.glide ? 0 : clamp(brake / 2, 0, 1), fold = clamp((sp / L - 0.5) / 1.6, 0, 1) * (f.glide ? 1 : 0.85) * (1 - bk) - 0.45 * bk; /* braking: spread */
+    f.fold += (fold - f.fold) * Math.min(1, dt * 4);
     return f;
+  };
+
+  /* is the fish's centre within R of the pointer's path from a to b? (a fast flick past it startles it) */
+  K.near = function (F, a, b, R) {
+    var vx = b.x - a.x, vy = b.y - a.y, l = vx * vx + vy * vy, k = l ? clamp(((F.x - a.x) * vx + (F.y - a.y) * vy) / l, 0, 1) : 0;
+    var x = a.x + vx * k - F.x, y = a.y + vy * k - F.y;
+    return x * x + y * y < R * R;
+  };
+  /* where to dash when startled by the pointer at p: about three body lengths away from it, inside the box; when a wall is in
+     the way, the direction (straight away, or up to 100 degrees off it) that leaves the most room */
+  K.flee = function (F, p, box, L) {
+    var dx = F.x - p.x, dy = F.y - p.y, d = Math.sqrt(dx * dx + dy * dy), best = null, bd = -1;
+    if (d < 1) { dx = 1; dy = 0; d = 1; }
+    var a0 = Math.atan2(dy, dx);
+    [0, 0.6, -0.6, 1.2, -1.2, 1.75, -1.75].forEach(function (o) {
+      var x = clamp(F.x + Math.cos(a0 + o) * L * 3, box.x0, box.x1), y = clamp(F.y + Math.sin(a0 + o) * L * 3 * 0.7, box.y0, box.y1);
+      var r = Math.sqrt((x - F.x) * (x - F.x) + (y - F.y) * (y - F.y)) * (1 - Math.abs(o) * 0.08); /* rather straight away */
+      if (r > bd) { bd = r; best = { x: x, y: y }; }
+    });
+    return best;
+  };
+
+  /* food: a pinch of four flakes where the water was clicked or tapped */
+  K.pinch = function (x, y, L, rnd) {
+    var out = [], i, j;
+    for (i = 0; i < 4; i++) {
+      var pts = [], n = 5 + Math.floor(rnd() * 2);
+      for (j = 0; j < n; j++) { var a = j / n * TAU + rnd() * 0.5, r = 0.6 + rnd() * 0.45; pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
+      out.push({ x: x + (rnd() - 0.5) * L * 0.6, y: y + (rnd() - 0.5) * L * 0.35, vy: 0, r: L * (0.045 + rnd() * 0.025), rot: rnd() * TAU, spin: (rnd() - 0.5) * 4, tilt: 0, ph: rnd() * TAU, col: i % 3, pts: pts, rest: 0, life: 1, age: 0 });
+    }
+    return out;
+  };
+  /* a flake sinks slowly (v px a second), rocking and turning over; on the sand it lies 6 s, then fades. false = gone. */
+  K.sink = function (p, dt, t, sandY, v) {
+    dt = clamp(+dt || 0, 0, 0.1); var floor = sandY(p.x) - p.r * 0.4; p.age += dt;
+    if (p.y < floor) {
+      p.vy += (v - p.vy) * Math.min(1, dt * 1.5); p.y = Math.min(floor, p.y + p.vy * dt);
+      p.x += Math.sin(t * 1.7 + p.ph) * p.r * 2.2 * dt; p.rot += p.spin * dt; p.tilt = Math.sin(t * 1.3 + p.ph) * 0.5;
+    } else { p.rest += dt; p.tilt += (0.75 - p.tilt) * Math.min(1, dt * 4); if (p.rest > 6) p.life -= dt / 1.5; }
+    return p.life > 0;
+  };
+  /* the flake nearest the fish's mouth (mx, my), or null */
+  K.nearest = function (food, mx, my) {
+    var best = null, bd = Infinity;
+    food.forEach(function (p) { var d = (p.x - mx) * (p.x - mx) + (p.y - my) * (p.y - my); if (p.life > 0.3 && d < bd) { bd = d; best = p; } });
+    return best;
   };
 
   var mk = function (w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
@@ -389,8 +452,21 @@ var LGT = (function () {
     if (nib > 0.05) { c.fillStyle = '#4a1405'; c.beginPath(); c.ellipse(0.497 * L, 0.03 * L + dy(0.02), L * 0.012, mo * 0.75, 0, 0, TAU); c.fill(); }
   }
 
+  /* a food flake: a thin, ragged chip (red, tan or green), rocking as it sinks; seen edge-on when it lies on the sand */
+  var FLK = [['#e0603a', '#a8401f'], ['#dcb46c', '#9c7840'], ['#86a64e', '#57742f']];
+  function flake(c, p) {
+    var k = FLK[p.col], a = Math.min(1, p.age * 5) * clamp(p.life, 0, 1), i;
+    if (a <= 0) return;
+    c.save(); c.globalAlpha = a; c.translate(p.x, p.y); c.rotate(p.rot); c.scale(p.r, p.r * (0.3 + 0.7 * Math.abs(Math.cos(p.tilt * 2))));
+    c.beginPath(); for (i = 0; i < p.pts.length; i++) { if (i) c.lineTo(p.pts[i][0], p.pts[i][1]); else c.moveTo(p.pts[i][0], p.pts[i][1]); } c.closePath();
+    c.fillStyle = k[0]; c.fill(); c.lineWidth = 0.2; c.strokeStyle = k[1]; c.stroke();
+    c.fillStyle = 'rgba(255,245,225,.35)'; c.beginPath(); c.ellipse(-0.18, -0.2, 0.36, 0.16, 0.4, 0, TAU); c.fill();
+    c.restore();
+  }
+
   /* ---------- one frame ---------- */
-  function frame(S, t, dt, aim, nib, moving) {
+  /* eye = the eye's own roving (added to where it looks); food = the flakes in the water */
+  function frame(S, t, dt, aim, nib, moving, eye) {
     var c = S.ctx, L = S.L, W = S.w, H = S.h, F = S.F, len = L.len, i;
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     c.drawImage(L.base, 0, 0);
@@ -417,11 +493,12 @@ var LGT = (function () {
       for (i = L.bub.length - 1; i >= 0; i--) { var b = L.bub[i]; b.vy = Math.min(H * 0.42, b.vy + H * 0.35 * dt); b.y -= b.vy * dt; b.r *= 1 + dt * 0.08; b.x += Math.sin(t * 5 + b.ph) * b.wob * dt * 8; if (b.y < L.surf + b.r) L.bub.splice(i, 1); }
     }
     L.bub.forEach(function (b) { c.drawImage(L.bubS, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2); });
+    if (S.food) for (i = 0; i < S.food.length; i++) flake(c, S.food[i]);
     /* the fish's shadow on the sand, then the fish */
     var sand = L.sandY(F.x), hgt = clamp(1 - (sand - F.y) / (H * 0.75), 0.15, 1), rx = len * (0.55 + 0.25 * Math.abs(F.face)) * (1.2 - hgt * 0.3);
     c.globalAlpha = 0.28 * hgt; c.drawImage(L.shadowS, F.x - rx, sand + H * 0.004 - len * 0.07, rx * 2, len * 0.14); c.globalAlpha = 1;
     var th = F.pitch * F.dir, mx = F.x + Math.cos(th) * 0.5 * len * F.face, my = F.y + Math.sin(th) * 0.5 * len * F.face;
-    var lx = (aim.x - mx) * F.dir, ly = aim.y - my, ll = Math.sqrt(lx * lx + ly * ly) || 1, look = { x: lx / ll, y: ly / ll };
+    var lx = (aim.x - mx) * F.dir, ly = aim.y - my, ll = Math.sqrt(lx * lx + ly * ly) || 1, look = { x: lx / ll + (eye ? eye.x : 0), y: ly / ll + (eye ? eye.y : 0) };
     if (!(S.G && S.G.draw(c, F, len, t, look, nib, S.s))) { /* the 3D goldfish (FISH3D, app69.js); this flat one without WebGL */
       c.save(); c.translate(F.x, F.y); c.rotate(th); c.scale(Math.abs(F.face) < 0.02 ? 0.02 * (F.face < 0 ? -1 : 1) : F.face, 1);
       drawFish(c, F, len, t, look, nib); c.restore();
@@ -445,21 +522,25 @@ var LGT = (function () {
   }
 
   /* put the tank in el (fills it); when wandering, the fish keeps out from behind `avoid` (the sign-in card) if given.
-     Returns false when there is no canvas (the caller keeps its fallback). */
+     Click or tap the water to drop a pinch of food: the fish hurries over and eats each flake. A fast flick of the pointer
+     close by startles it: it darts off, waits a moment and comes back. Returns false when there is no canvas. */
+  var UI = '.lgx-card, .lgx-time, a, button, input, label, select, textarea';
   K.mount = function (el, avoid) {
     var cv = document.createElement('canvas'), ctx = cv.getContext && cv.getContext('2d');
     if (!ctx || typeof Path2D === 'undefined') return false;
     cv.className = 'lgx-tank'; cv.setAttribute('aria-hidden', 'true');
     el.appendChild(cv);
     var calm = false; try { calm = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
-    var S = { ctx: ctx }, last = 0, t0 = 0, rsz = 0, ptr = null, ptrAt = -1e9, wand = null, wandTill = 0, breath = 3, nib = 0, aim = { x: 0, y: 0 };
+    var S = { ctx: ctx, food: [] }, last = 0, t0 = 0, rsz = 0, ptr = null, ptrAt = -1e9, prev = null, wand = null, wandTill = 0, breath = 3, nib = 0, aim = { x: 0, y: 0 };
+    var dash = null, calmAt = -1e9, gulp = 0, eye = { x: 0, y: 0 }, eyeTo = { x: 0, y: 0 }, eyeAt = 0;
     var hide = function () { /* where the card is, in canvas units */
       if (!avoid || !avoid.isConnected) return null;
       var a = avoid.getBoundingClientRect(), r = cv.getBoundingClientRect();
       return a.width ? { x0: a.left - r.left, y0: a.top - r.top, x1: a.right - r.left, y1: a.bottom - r.top } : null;
     };
     var size = function () {
-      var w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight;
+      var w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight, kx = S.w ? w / S.w : 1, ky = S.h ? h / S.h : 1;
+      S.food.forEach(function (p) { p.x *= kx; p.y *= ky; }); /* food keeps its place in the water (a phone's keyboard, a turned screen) */
       S.w = w; S.h = h; S.s = K.scale(w, h, window.devicePixelRatio);
       cv.width = Math.round(w * S.s); cv.height = Math.round(h * S.s);
       S.L = build(S);
@@ -469,36 +550,82 @@ var LGT = (function () {
       else { S.F.x = clamp(S.F.x, B.x0, B.x1); S.F.y = clamp(S.F.y, B.y0, B.y1); }
     };
     size();
-    var still = function () { frame(S, 26, 0.016, aim, 0, false); };
+    var still = function () { frame(S, 26, 0.016, aim, 0, false, null); };
+    /* one step of the tank at time now (ms): choose where the fish goes, swim, eat, breathe, look about, draw */
+    var advance = function (now) {
+      if (!t0) t0 = now;
+      var dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016, t = (now - t0) / 1000, F = S.F, len = S.L.len, B = S.L.box, box = B, boost = 1, food = null; last = now;
+      var th0 = F.pitch * F.dir, mx0 = F.x + Math.cos(th0) * 0.5 * len * F.face, my0 = F.y + Math.sin(th0) * 0.5 * len * F.face;
+      for (var i = S.food.length - 1; i >= 0; i--) if (!K.sink(S.food[i], dt, t, S.L.sandY, S.h * 0.035)) S.food.splice(i, 1);
+      if (dash && now > dash.till) dash = null;
+      if (dash) { aim = dash.to; boost = now < dash.run ? 2.4 : 1; wand = null; } /* startled: dart off, then wait a moment */
+      else if ((food = K.nearest(S.food, mx0, my0))) { /* food in the water: hurry to the nearest flake, down to the sand if need be */
+        aim = { x: food.x, y: food.y }; boost = 1.25; wand = null;
+        box = { x0: len * 0.75, x1: S.w - len * 0.75, y0: B.y0, y1: Math.max(B.y1, S.L.sandY(food.x) - len * 0.3) };
+      }
+      else if (ptr && now - ptrAt < 7000) { aim = { x: ptr.x, y: ptr.y + Math.sin(t * 1.5) * len * 0.04 }; wand = null; }
+      else { /* nobody moving the pointer: wander, resting a moment at each spot */
+        if (!wand || t > wandTill) { wand = K.spot(B, len, hide(), Math.random); wandTill = t + 4 + Math.random() * 5; }
+        else if (Math.abs(wand.x - mx0) + Math.abs(wand.y - my0) < len * 0.3) wandTill = Math.min(wandTill, t + 1.5);
+        aim = wand;
+      }
+      K.step(F, aim, dt, len, box, boost);
+      var th = F.pitch * F.dir, mx = F.x + Math.cos(th) * 0.5 * len * F.face, my = F.y + Math.sin(th) * 0.5 * len * F.face;
+      var sp = Math.sqrt(F.vx * F.vx + F.vy * F.vy), near = Math.abs(aim.x - mx) + Math.abs(aim.y - my) < len * 0.45;
+      /* eat: a flake at the mouth is gulped down, with a little puff of bubbles */
+      var close = false;
+      for (i = S.food.length - 1; i >= 0; i--) {
+        var p = S.food[i], d = Math.sqrt((p.x - mx) * (p.x - mx) + (p.y - my) * (p.y - my));
+        if (d < len * 0.2 && p.life > 0.3 && Math.abs(F.face) > 0.6) {
+          S.food.splice(i, 1); gulp = 0.6;
+          S.L.bub.push({ x: mx, y: my - len * 0.03, r: len * (0.012 + Math.random() * 0.008), vy: S.h * 0.05, ph: Math.random() * TAU, wob: 2 });
+        } else if (d < len * 0.7) close = true;
+      }
+      /* the mouth: chews after a gulp, opens wide close to food, nibbles at the pointer, otherwise breathes slowly
+         (open as the gill covers close, in step with the 3D fish's gills) */
+      var m;
+      if (gulp > 0) { gulp -= dt; m = 0.55 + 0.45 * Math.cos((0.6 - gulp) * 16); }
+      else if (close) m = 0.85;
+      else if (ptr && near && !dash) m = 0.5 + 0.5 * Math.sin(t * 10);
+      else m = 0.15 + 0.15 * Math.sin(t * 2.4);
+      nib += (m - nib) * Math.min(1, dt * 12);
+      /* the eyes rove on their own, in quick little jumps; less when it is watching the pointer or food */
+      if (t > eyeAt) { var wide = !(food || dash || (ptr && now - ptrAt < 7000)); eyeAt = t + 0.8 + Math.random() * 1.8;
+        eyeTo = { x: (Math.random() * 2 - 1) * (wide ? 0.7 : 0.25), y: (Math.random() * 2 - 1) * (wide ? 0.5 : 0.2) }; }
+      eye.x += (eyeTo.x - eye.x) * Math.min(1, dt * 14); eye.y += (eyeTo.y - eye.y) * Math.min(1, dt * 14);
+      if (t > breath && sp < len * 0.5 && !gulp) { breath = t + 3 + Math.random() * 4; for (var k = 0; k < 2; k++) S.L.bub.push({ x: mx, y: my - k * len * 0.05, r: len * (0.018 + Math.random() * 0.012), vy: S.h * 0.04, ph: Math.random() * TAU, wob: 2 }); }
+      frame(S, t, dt, aim, nib, true, eye);
+    };
     var tick = function (now) {
       if (!cv.isConnected) { off(); return; } /* signed in: the page moved on */
       requestAnimationFrame(tick);
-      if (!t0) t0 = now;
       if (last && now - last < 15) return; /* at most about 60 frames a second, also on fast screens */
-      var dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016, t = (now - t0) / 1000, F = S.F, len = S.L.len, B = S.L.box; last = now;
-      if (ptr && now - ptrAt < 7000) { aim = { x: ptr.x, y: ptr.y + Math.sin(t * 1.5) * len * 0.04 }; wand = null; }
-      else { /* nobody moving the pointer: wander, resting a moment at each spot */
-        var mx0 = F.x + F.dir * 0.48 * len;
-        if (!wand || t > wandTill) { wand = K.spot(B, len, hide(), Math.random); wandTill = t + 4 + Math.random() * 5; }
-        else if (Math.abs(wand.x - mx0) + Math.abs(wand.y - F.y) < len * 0.3) wandTill = Math.min(wandTill, t + 1.5);
-        aim = wand;
-      }
-      K.step(F, aim, dt, len, B);
-      var th = F.pitch * F.dir, mx = F.x + Math.cos(th) * 0.5 * len * F.face, my = F.y + Math.sin(th) * 0.5 * len * F.face, near = Math.abs(aim.x - mx) + Math.abs(aim.y - my) < len * 0.45;
-      nib += ((ptr && near ? 0.5 + 0.5 * Math.sin(t * 10) : 0) - nib) * Math.min(1, dt * 12);
-      var sp = Math.sqrt(F.vx * F.vx + F.vy * F.vy);
-      if (t > breath && sp < len * 0.5) { breath = t + 3 + Math.random() * 4; for (var k = 0; k < 2; k++) S.L.bub.push({ x: mx, y: my - k * len * 0.05, r: len * (0.018 + Math.random() * 0.012), vy: S.h * 0.04, ph: Math.random() * TAU, wob: 2 }); }
-      frame(S, t, dt, aim, nib, true);
+      advance(now);
     };
     var onResize = function () { clearTimeout(rsz); rsz = setTimeout(function () {
       if (!cv.isConnected) { off(); return; } /* signed in (the still picture has no tick to notice it) */
       size(); if (calm) still(); }, 150); };
-    var onMove = function (e) { var r = cv.getBoundingClientRect(); ptr = { x: e.clientX - r.left, y: e.clientY - r.top }; ptrAt = performance.now(); };
-    var onOut = function (e) { if (!e.relatedTarget && e.pointerType === 'mouse') ptr = null; }; /* the mouse left the window (a finger's last spot is kept) */
-    var off = function () { if (S.G) { S.G.dispose(); S.G = null; } removeEventListener('resize', onResize); removeEventListener('pointermove', onMove); removeEventListener('pointerdown', onMove); document.removeEventListener('pointerout', onOut); };
+    var at = function (e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    var onMove = function (e) {
+      var q = at(e), now = performance.now();
+      /* a fast flick close to the fish startles it (not more than once every 4 s) */
+      if (prev && S.F && now - calmAt > 4000) {
+        var v = Math.sqrt((q.x - prev.x) * (q.x - prev.x) + (q.y - prev.y) * (q.y - prev.y)) / Math.max(8, now - prev.at);
+        if (v > 2.2 && K.near(S.F, prev, q, S.L.len * 1.6)) { calmAt = now; dash = { to: K.flee(S.F, q, S.L.box, S.L.len), run: now + 600, till: now + 1500 }; }
+      }
+      prev = { x: q.x, y: q.y, at: now }; ptr = q; ptrAt = now;
+    };
+    var onDown = function (e) {
+      var q = at(e), L = S.L; prev = null; ptr = q; ptrAt = performance.now(); /* a tap is not a flick */
+      if (e.button || (e.target && e.target.closest && e.target.closest(UI))) return; /* the card, the clock, a button: just follow */
+      if (q.x < 0 || q.x > S.w || q.y > L.sandY(q.x) - L.len * 0.1 || S.food.length > 16) return; /* only into the water */
+      S.food = S.food.concat(K.pinch(clamp(q.x, L.len * 0.3, S.w - L.len * 0.3), Math.max(q.y, L.surf + 4), L.len, Math.random));
+    };
+    var onOut = function (e) { if (!e.relatedTarget && e.pointerType === 'mouse') { ptr = null; prev = null; } }; /* the mouse left the window (a finger's last spot is kept) */
+    var off = function () { if (S.G) { S.G.dispose(); S.G = null; } removeEventListener('resize', onResize); removeEventListener('pointermove', onMove); removeEventListener('pointerdown', onDown); document.removeEventListener('pointerout', onOut); };
     addEventListener('resize', onResize);
     if (calm) { still(); return true; }
-    addEventListener('pointermove', onMove, { passive: true }); addEventListener('pointerdown', onMove, { passive: true }); document.addEventListener('pointerout', onOut);
+    addEventListener('pointermove', onMove, { passive: true }); addEventListener('pointerdown', onDown, { passive: true }); document.addEventListener('pointerout', onOut);
     requestAnimationFrame(tick);
     return true;
   };
