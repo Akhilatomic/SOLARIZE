@@ -30,6 +30,12 @@
 .lgx-dim{position:absolute;inset:0;background:#232B36;pointer-events:none}
 .lgx-scene{position:absolute;inset:0;width:100%;height:100%;display:block}
 .lgx-ray{stroke:#fff;stroke-opacity:.28;stroke-width:1}
+/* the forest (assets/app68.js): fades in from the dark and settles as if walking in; the glass is milkier over it so text stays crisp */
+.lgx-forest{position:absolute;inset:0;width:100%;height:100%;display:block;background:#0b1d15;animation:lgxWoods 2.4s cubic-bezier(.2,.7,.2,1) both}
+@keyframes lgxWoods{from{opacity:0;transform:scale(1.06);filter:blur(6px) brightness(.5)}to{opacity:1;transform:none;filter:none}}
+.lgx.forest{background:#0b1d15}
+.lgx.forest .lgx-glass{background:rgba(248,251,246,.78);border-color:rgba(255,255,255,.55);box-shadow:0 24px 70px rgba(0,12,6,.45),inset 0 1px 0 rgba(255,255,255,.9)}
+.lgx.forest .lgx-time{background:rgba(248,251,246,.72)}
 .lgx-ray.on{stroke-opacity:.9;stroke-width:1.8}
 
 /* ---- glass: frost, a milky fill, a rim catching the light along the top, a faint shadow ---- */
@@ -117,7 +123,7 @@ body.lgx-arrive #shell .content{animation:lgxRise .42s cubic-bezier(.2,.8,.2,1) 
 
 @media (prefers-reduced-motion:reduce){
   .bootl{animation:none;opacity:1}.bootl-r,.bootl-bar::after{animation:none}
-  .lgx-card,.lgx-card.out,body.lgx-arrive #shell .content{animation:none}
+  .lgx-card,.lgx-card.out,body.lgx-arrive #shell .content,.lgx-forest{animation:none}
   .lgx-go,.lgx-gl,.lgx-dial,.lgx-card.out,.lgx-dimmable{transition:none}
   .lgx-card.busy .lgx-dial line{animation:none}
 }
