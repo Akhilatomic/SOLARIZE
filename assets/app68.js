@@ -38,19 +38,21 @@ var LGT = (function () {
     }
     return p;
   };
-  K.fish = function (x, y) { return { x: x, y: y, vx: 0, vy: 0, dir: 1, face: 1, flip: 0, pitch: 0, phase: 0, amp: 0.35, glide: 0, bt: 0, fold: 0 }; };
+  K.fish = function (x, y) { return { x: x, y: y, vx: 0, vy: 0, dir: 1, face: 1, flip: 0, pitch: 0, phase: 0, amp: 0.35, glide: 0, bt: 0, fold: 0, depth: 0, gulp: 0 }; };
 
   /* one step of swimming. f = the fish (moved in place); aim = where its mouth wants to be; dt in seconds; L = body length;
-     boost = how much faster than usual (1 = normal, 1.25 after food, 2.4 startled; at most 2.5), with a quicker start.
+     boost = how much faster than usual (1 = normal, 1.25 after food, 2.4 startled, at most 2.5; down to 0.4 when it potters about),
+     with a quicker (or gentler) start. face0 = turn its nose towards you (at the glass): it then steers its centre, not its mouth.
      Steers with limited acceleration to a top speed of 2.4 body lengths a second (times boost), slowing inside about two lengths
      (arrives without overshooting); backs up only slowly; turns round when the aim has stayed more than 0.3 L behind it for
      0.16 s (no flicker), the turn itself (face -1..1) taking about half a second; tilts its nose up or down with the climb.
      On a long run it swims like a real fish, in bursts and glides: about 0.75 s of strong tail beats, then about half a second
      coasting with its tail still and its fins folded. Its fins fold back when it is fast and fan out when it brakes (fold
-     -0.45..1, for the 3D fish). */
-  K.step = function (f, aim, dt, L, box, boost) {
-    dt = clamp(+dt || 0, 0, 0.05); boost = boost > 1 ? Math.min(2.5, boost) : 1;
-    var tx = clamp(aim.x - f.dir * 0.48 * L, box.x0, box.x1), ty = clamp(aim.y, box.y0, box.y1);
+     -0.45..1, for the 3D fish). When the aim is below or above where it may go (food on the sand, a flake on the surface), it
+     tips its nose down or up to reach it. */
+  K.step = function (f, aim, dt, L, box, boost, face0) {
+    dt = clamp(+dt || 0, 0, 0.05); boost = boost > 0 ? clamp(boost, 0.4, 2.5) : 1;
+    var tx = clamp(face0 ? aim.x : aim.x - f.dir * 0.48 * L, box.x0, box.x1), ty = clamp(aim.y, box.y0, box.y1);
     var dx = tx - f.x, dy = ty - f.y, d = Math.sqrt(dx * dx + dy * dy), top = L * 2.4 * boost, sp0 = Math.sqrt(f.vx * f.vx + f.vy * f.vy);
     f.bt += dt;
     if (!(d > L * 2 && sp0 > L * 0.9 && boost === 1)) { f.glide = 0; f.bt = 0; } /* bursts and glides only on a long, steady run */
@@ -65,10 +67,10 @@ var LGT = (function () {
     f.x = clamp(f.x + f.vx * dt, Math.min(f.x, box.x0 - L * 0.2), Math.max(f.x, box.x1 + L * 0.2));
     f.y = clamp(f.y + f.vy * dt, Math.min(f.y, box.y0 - L * 0.2), Math.max(f.y, box.y1 + L * 0.2));
     if ((aim.x - f.x) * f.dir < -0.3 * L) { f.flip += dt; if (f.flip > (boost > 1.5 ? 0.03 : 0.16)) { f.dir = -f.dir; f.flip = 0; } } else f.flip = 0;
-    f.face += clamp(f.dir - f.face, -dt * 4.4 * boost, dt * 4.4 * boost);
+    f.face += clamp((face0 ? 0 : f.dir) - f.face, -dt * 4.4 * Math.max(1, boost), dt * 4.4 * Math.max(1, boost));
     var sp = Math.sqrt(f.vx * f.vx + f.vy * f.vy), brake = dt > 0 ? (sp0 - sp) / dt / L : 0;
-    var dip = Math.abs(aim.x - f.x) < L * 1.2 ? clamp((aim.y - box.y1) / L * 1.6, 0, 0.6) : 0; /* food on the sand below: nose down to it */
-    f.pitch += (clamp(Math.atan2(f.vy, Math.abs(f.vx) + L * 0.6) + dip, -0.55, 0.7) - f.pitch) * Math.min(1, dt * 5);
+    var dip = Math.abs(aim.x - f.x) < L * 1.2 ? clamp((aim.y - box.y1) / L * 1.6, 0, 0.6) - clamp((box.y0 - aim.y) / L * 1.6, 0, 0.65) : 0; /* nose down to the sand, up to the surface */
+    f.pitch += (clamp(clamp(Math.atan2(f.vy, Math.abs(f.vx) + L * 0.6), -0.55, 0.55) + dip, -0.7, 0.7) - f.pitch) * Math.min(1, dt * 5);
     var amp = f.glide ? 0.1 : Math.min(0.95, 0.35 + sp / L * 0.26 + (boost - 1) * 0.3); /* how far the tail swings */
     f.amp += (amp - f.amp) * Math.min(1, dt * (f.glide ? 5 : 3));
     f.phase += dt * (f.glide ? 1.5 : 5 + sp / L * 4); /* tail beats: slow while hovering, faster when it hurries, still in a glide */
@@ -97,30 +99,93 @@ var LGT = (function () {
     return best;
   };
 
-  /* food: a pinch of four flakes where the water was clicked or tapped */
-  K.pinch = function (x, y, L, rnd) {
+  /* food: a pinch of four flakes dropped onto the water surface (surf) above where the water was clicked or tapped. They land
+     within a moment of each other, float a while and then sink one by one. */
+  K.pinch = function (x, surf, L, rnd) {
     var out = [], i, j;
     for (i = 0; i < 4; i++) {
       var pts = [], n = 5 + Math.floor(rnd() * 2);
       for (j = 0; j < n; j++) { var a = j / n * TAU + rnd() * 0.5, r = 0.6 + rnd() * 0.45; pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
-      out.push({ x: x + (rnd() - 0.5) * L * 0.6, y: y + (rnd() - 0.5) * L * 0.35, vy: 0, r: L * (0.045 + rnd() * 0.025), rot: rnd() * TAU, spin: (rnd() - 0.5) * 4, tilt: 0, ph: rnd() * TAU, col: i % 3, pts: pts, rest: 0, life: 1, age: 0 });
+      out.push({ x: x + (rnd() - 0.5) * L * 0.7, y: surf, vy: 0, r: L * (0.045 + rnd() * 0.025), rot: rnd() * TAU, spin: (rnd() - 0.5) * 4, tilt: 0.75, ph: rnd() * TAU,
+        col: i % 3, pts: pts, rest: 0, life: 1, age: 0, land: rnd() * 0.18, float: 0.5 + i * 0.55 + rnd() * 0.7, wet: 0, plop: 0, eat: -1 });
     }
     return out;
   };
-  /* a flake sinks slowly (v px a second), rocking and turning over; on the sand it lies 6 s, then fades. false = gone. */
-  K.sink = function (p, dt, t, sandY, v) {
-    dt = clamp(+dt || 0, 0, 0.1); var floor = sandY(p.x) - p.r * 0.4; p.age += dt;
+  /* a flake lying on something (the surface, the ground) settles flat: seen edge-on, lengthways */
+  var flat = function (p, dt) { var k = Math.min(1, dt * 4); p.tilt += (0.75 - p.tilt) * k; p.rot += (Math.round(p.rot / Math.PI) * Math.PI - p.rot) * k; };
+  /* a flake: lands on the surface (plop = 1 for one step: a ripple), floats there bobbing, then sinks slowly (v px a second),
+     rocking and turning over; on the ground (ground(x): the sand or the top of a rock) it lies 6 s, then fades. false = gone. */
+  K.sink = function (p, dt, t, ground, v, surf) {
+    dt = clamp(+dt || 0, 0, 0.1); p.age += dt; p.plop = 0;
+    if (p.age < p.land) return true;
+    if (!p.wet) { p.wet = 1; p.plop = 1; }
+    if (p.float > 0) { /* on the surface, flat, bobbing with the water */
+      p.float -= dt; p.y = surf + K.wave(p.x, t) + p.r * 0.25 + Math.sin(t * 2.2 + p.ph) * p.r * 0.1;
+      p.x += Math.sin(t * 0.6 + p.ph) * p.r * 0.6 * dt; flat(p, dt); return true;
+    }
+    var floor = ground(p.x) - p.r * 0.4;
     if (p.y < floor) {
       p.vy += (v - p.vy) * Math.min(1, dt * 1.5); p.y = Math.min(floor, p.y + p.vy * dt);
       p.x += Math.sin(t * 1.7 + p.ph) * p.r * 2.2 * dt; p.rot += p.spin * dt; p.tilt = Math.sin(t * 1.3 + p.ph) * 0.5;
-    } else { p.rest += dt; p.tilt += (0.75 - p.tilt) * Math.min(1, dt * 4); if (p.rest > 6) p.life -= dt / 1.5; }
+    } else { p.rest += dt; flat(p, dt); if (p.rest > 6) p.life -= dt / 1.5; }
     return p.life > 0;
+  };
+  /* how far the water surface is lifted or lowered at x, time t (px) */
+  K.wave = function (x, t) { return Math.sin(x * 0.018 + t * 1.6) * 1.6 + Math.sin(x * 0.0055 - t * 0.9) * 2.4; };
+  /* the top of a rock (o.poly: its outline's top, left to right) or of the moss ball (o.ball: centre x, y and radius r) at x;
+     null where x is not over it */
+  K.top = function (o, x) {
+    if (o.ball) { var dx = x - o.x; return Math.abs(dx) < o.r ? o.y - Math.sqrt(o.r * o.r - dx * dx) : null; }
+    var P = o.poly, i;
+    if (x <= P[0][0] || x >= P[P.length - 1][0]) return null;
+    for (i = 1; i < P.length; i++) if (x <= P[i][0]) { var a = P[i - 1], b = P[i], k = b[0] > a[0] ? (x - a[0]) / (b[0] - a[0]) : 0; return a[1] + (b[1] - a[1]) * k; }
+    return null;
+  };
+  /* the ground at x: the sand, or the top of a rock or the moss ball where one stands */
+  K.ground = function (sandY, objs) {
+    return function (x) { var y = sandY(x), i, q; for (i = 0; i < objs.length; i++) { q = K.top(objs[i], x); if (q !== null && q < y) y = q; } return y; };
   };
   /* the flake nearest the fish's mouth (mx, my), or null */
   K.nearest = function (food, mx, my) {
     var best = null, bd = Infinity;
-    food.forEach(function (p) { var d = (p.x - mx) * (p.x - mx) + (p.y - my) * (p.y - my); if (p.life > 0.3 && d < bd) { bd = d; best = p; } });
+    food.forEach(function (p) { var d = (p.x - mx) * (p.x - mx) + (p.y - my) * (p.y - my); if (p.life > 0.3 && p.wet !== 0 && !(p.eat >= 0) && d < bd) { bd = d; best = p; } });
     return best;
+  };
+
+  /* a plant the fish swims through gives way: b = a plant ({x, y: its foot, h: its height}, given push, pv, sf as it goes),
+     F = the fish (null: none near), L = body length. It is pushed aside where the fish touches it (sf = that height, 0..1 up
+     the plant), dragged a little along with it, and springs back with a wobble. push is the shift at that height over h. */
+  K.bend = function (b, F, L, dt) {
+    dt = clamp(+dt || 0, 0, 0.05); var tgt = 0;
+    if (b.pv === undefined) { b.push = 0; b.pv = 0; b.sf = 0.5; }
+    if (F && F.y < b.y && F.y > b.y - b.h - L * 0.25) {
+      var s = clamp((b.y - F.y) / b.h, 0, 1), dx = b.x - F.x, reach = L * (0.2 + 0.4 * Math.abs(F.face));
+      if (Math.abs(dx) < reach) { tgt = ((dx < 0 ? -1 : 1) * (reach - Math.abs(dx)) * 0.9 + F.vx * 0.12) / b.h; b.sf += (s - b.sf) * Math.min(1, dt * 6); }
+    }
+    b.pv += ((clamp(tgt, -0.35, 0.35) - b.push) * 40 - b.pv * 6) * dt; b.push = clamp(b.push + b.pv * dt, -0.4, 0.4);
+    return b;
+  };
+
+  /* what the fish does next when nobody is at the computer (never the same thing twice in a row): drift to a spot, poke about
+     in the sand, slip between the plants, come up to the glass and look at you (only the 3D fish), rise for a gulp of air, rest */
+  K.ACTS = { wander: 3, forage: 2, plants: 1.6, glass: 1.2, air: 1, rest: 1.2 };
+  K.pick = function (rnd, last, has3d) {
+    var all = 0, k, r;
+    for (k in K.ACTS) if (k !== last && (has3d || k !== 'glass')) all += K.ACTS[k];
+    r = rnd() * all;
+    for (k in K.ACTS) if (k !== last && (has3d || k !== 'glass')) { r -= K.ACTS[k]; if (r < 0) return k; }
+    return 'wander';
+  };
+
+  /* keeps an eye on the frame rate: g = {n, slow, level, cool}, gap = ms since the last frame, want = the gap aimed for.
+     When most of 90 frames come late, the level goes up one (1: a coarser 3D fish, 2: a coarser tank, 3: the flat fish), then
+     waits 3 s before judging again. A long pause (a hidden tab, a busy moment) is not counted. Returns the level (0..3). */
+  K.gov = function (g, gap, want) {
+    if (!(gap > 0) || gap > 250) return g.level;
+    if (g.cool > 0) { g.cool -= gap; return g.level; }
+    g.n++; if (gap > want * 1.5 + 4) g.slow++;
+    if (g.n >= 90) { if (g.slow > g.n * 0.6 && g.level < 3) { g.level++; g.cool = 3000; } g.n = 0; g.slow = 0; }
+    return g.level;
   };
 
   var mk = function (w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
@@ -181,8 +246,10 @@ var LGT = (function () {
     for (i = 0; i < 12; i++) L.back.push(rib(W * (0.84 + R() * 0.16), H * (0.28 + R() * 0.4), Math.max(4, m * (0.011 + R() * 0.009)), back[(i + 2) % 5]));
     for (i = 0; i < 6; i++) L.back.push(rib(W * (0.48 + R() * 0.3), H * (0.1 + R() * 0.12), Math.max(3, m * (0.009 + R() * 0.006)), '#3d8f58'));
     L.back.sort(function (a, b) { return b.h - a.h; });
+    var touchy = function (b) { b.touch = (b.ph * 7) % 1 < 0.65; }; /* about two plants in three are where the fish swims */
     for (i = 0; i < 5; i++) L.front.push(rib(W * R() * 0.07, H * (0.38 + R() * 0.34), Math.max(5, m * (0.017 + R() * 0.008)), i % 2 ? '#3f9a54' : '#4caf5f'));
     for (i = 0; i < 4; i++) L.front.push(rib(W * (0.94 + R() * 0.06), H * (0.32 + R() * 0.3), Math.max(5, m * (0.016 + R() * 0.008)), i % 2 ? '#43a058' : '#52b263'));
+    L.back.forEach(touchy); L.front.forEach(touchy);
     for (i = 0; i < 80; i++) { x = W * (0.16 + R() * 0.7); L.grass.push({ x: x, y: L.sandY(x) + 2, h: H * (0.02 + R() * 0.045), ph: R() * TAU, lean: (R() - 0.5) * 6, c: i % 2 }); }
     x = W * 0.33; L.sword = { x: x, y: L.sandY(x) + 3, leaves: [] };
     for (i = 0; i < 9; i++) { var ln = H * (0.09 + R() * 0.1) * (1 - Math.abs(i - 4) * 0.08); L.sword.leaves.push({ ang: -1.05 + i * 0.26 + (R() - 0.5) * 0.12, len: ln, wid: ln * (0.15 + R() * 0.05), ph: R() * TAU, col: ['#3f9254', '#4aa05c', '#357f4b'][i % 3] }); }
@@ -208,7 +275,7 @@ var LGT = (function () {
     L.edgeR = c.createLinearGradient(W, 0, W * 0.975, 0); L.edgeR.addColorStop(0, 'rgba(160,235,215,.28)'); L.edgeR.addColorStop(1, 'rgba(160,235,215,0)');
     L.glare = new Path2D(); L.glare.moveTo(W * 0.04, 0); L.glare.lineTo(W * 0.2, 0); L.glare.lineTo(-W * 0.02, H * 0.62); L.glare.lineTo(-W * 0.18, H * 0.62); L.glare.closePath();
     L.glareG = c.createLinearGradient(0, 0, 0, H * 0.62); L.glareG.addColorStop(0, 'rgba(255,255,255,.09)'); L.glareG.addColorStop(1, 'rgba(255,255,255,0)');
-    drawBase(S, L, R);
+    L.objs = []; drawBase(S, L, R); L.ground = K.ground(L.sandY, L.objs);
     return L;
   }
 
@@ -240,10 +307,10 @@ var LGT = (function () {
     c.strokeStyle = 'rgba(255,250,230,.6)'; c.lineWidth = 1.5; c.stroke();
     for (i = 0; i < W * 1.4; i++) { x = R() * W; y = sy(x) + R() * (H - sy(x)); c.fillStyle = R() < 0.5 ? 'rgba(120,92,55,.28)' : 'rgba(255,250,235,.38)'; c.fillRect(x, y, 1.2, 1.2); }
     driftwood(c, W, H, sy);
-    rock(c, W * 0.2, sy(W * 0.2), m * 0.07, m * 0.045, R);
-    rock(c, W * 0.75, sy(W * 0.75), m * 0.085, m * 0.05, R);
-    rock(c, W * 0.47, sy(W * 0.47), m * 0.035, m * 0.022, R);
-    mossBall(c, W * 0.55, sy(W * 0.55), m * 0.028, R);
+    L.objs.push({ poly: rock(c, W * 0.2, sy(W * 0.2), m * 0.07, m * 0.045, R) });
+    L.objs.push({ poly: rock(c, W * 0.75, sy(W * 0.75), m * 0.085, m * 0.05, R) });
+    L.objs.push({ poly: rock(c, W * 0.47, sy(W * 0.47), m * 0.035, m * 0.022, R) });
+    mossBall(c, W * 0.55, sy(W * 0.55), m * 0.028, R); L.objs.push({ ball: 1, x: W * 0.55, y: sy(W * 0.55) - m * 0.028 * 0.7, r: m * 0.028 });
     /* the air stone and its tube */
     var st = L.stone, sr = m * 0.016;
     c.strokeStyle = 'rgba(235,255,255,.28)'; c.lineWidth = Math.max(2, m * 0.004);
@@ -273,6 +340,13 @@ var LGT = (function () {
     g.addColorStop(0, '#a9b8b9'); g.addColorStop(0.45, '#6f8088'); g.addColorStop(1, '#3a4850');
     c.fillStyle = g; c.fill();
     c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 1.2; c.stroke();
+    /* its top, for food that settles on it: the same curves, sampled */
+    var top = [pts[0]], from = pts[0], k;
+    for (i = 1; i < n - 1; i++) { var to = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
+      for (k = 1; k <= 4; k++) { var u = k / 4, v = 1 - u; top.push([v * v * from[0] + 2 * v * u * pts[i][0] + u * u * to[0], v * v * from[1] + 2 * v * u * pts[i][1] + u * u * to[1]]); }
+      from = to; }
+    top.push(pts[n - 1]);
+    return top;
   }
   function driftwood(c, W, H, sy) {
     var m = Math.min(W, H), x0 = W * 0.17, y0 = sy(W * 0.17) + m * 0.006, x1 = W * 0.44, y1 = sy(W * 0.44) - H * 0.17;
@@ -309,7 +383,7 @@ var LGT = (function () {
   function ribbon(c, b, t) {
     var n = 12, P = [], Lp = [], Rp = [], i, s;
     for (i = 0; i <= n; i++) { s = i / n;
-      var sw = b.lean * s + b.sw * s * s * Math.sin(t * b.sp + b.ph - s * 2.2) + b.sw * 0.35 * s * Math.sin(t * b.sp * 1.7 + b.ph * 2);
+      var sw = b.lean * s + b.sw * s * s * Math.sin(t * b.sp + b.ph - s * 2.2) + b.sw * 0.35 * s * Math.sin(t * b.sp * 1.7 + b.ph * 2) + (b.push || 0) * Math.min(1, s / Math.max(0.15, b.sf || 1));
       P.push([b.x + sw * b.h, b.y - s * b.h * (1 - 0.05 * Math.abs(sw))]); }
     for (i = 0; i <= n; i++) { s = i / n;
       var a = P[Math.max(0, i - 1)], z = P[Math.min(n, i + 1)], tx = z[0] - a[0], ty = z[1] - a[1], tl = Math.sqrt(tx * tx + ty * ty) || 1;
@@ -332,7 +406,7 @@ var LGT = (function () {
   function grass(c, G, t) {
     for (var k = 0; k < 2; k++) {
       c.beginPath();
-      G.forEach(function (g) { if (g.c !== k) return; c.moveTo(g.x, g.y); c.quadraticCurveTo(g.x + g.lean * 0.3, g.y - g.h * 0.6, g.x + g.lean + Math.sin(t * 1.1 + g.ph) * g.h * 0.12, g.y - g.h); });
+      G.forEach(function (g) { if (g.c !== k) return; var pu = (g.push || 0) * g.h; c.moveTo(g.x, g.y); c.quadraticCurveTo(g.x + g.lean * 0.3 + pu * 0.4, g.y - g.h * 0.6, g.x + g.lean + pu + Math.sin(t * 1.1 + g.ph) * g.h * 0.12, g.y - g.h); });
       c.strokeStyle = k ? 'rgba(104,172,86,.9)' : 'rgba(72,146,78,.9)'; c.lineWidth = 1.3; c.stroke();
     }
   }
@@ -455,9 +529,9 @@ var LGT = (function () {
   /* a food flake: a thin, ragged chip (red, tan or green), rocking as it sinks; seen edge-on when it lies on the sand */
   var FLK = [['#e0603a', '#a8401f'], ['#dcb46c', '#9c7840'], ['#86a64e', '#57742f']];
   function flake(c, p) {
-    var k = FLK[p.col], a = Math.min(1, p.age * 5) * clamp(p.life, 0, 1), i;
-    if (a <= 0) return;
-    c.save(); c.globalAlpha = a; c.translate(p.x, p.y); c.rotate(p.rot); c.scale(p.r, p.r * (0.3 + 0.7 * Math.abs(Math.cos(p.tilt * 2))));
+    var k = FLK[p.col], a = Math.min(1, (p.age - (p.land || 0)) * 8) * clamp(p.life, 0, 1), z = p.eat >= 0 ? Math.max(0, 1 - p.eat / 0.12) : 1, i;
+    if (a <= 0 || z <= 0) return;
+    c.save(); c.globalAlpha = a; c.translate(p.x, p.y); c.rotate(p.rot); c.scale(p.r * z, p.r * z * (0.3 + 0.7 * Math.abs(Math.cos(p.tilt * 2))));
     c.beginPath(); for (i = 0; i < p.pts.length; i++) { if (i) c.lineTo(p.pts[i][0], p.pts[i][1]); else c.moveTo(p.pts[i][0], p.pts[i][1]); } c.closePath();
     c.fillStyle = k[0]; c.fill(); c.lineWidth = 0.2; c.strokeStyle = k[1]; c.stroke();
     c.fillStyle = 'rgba(255,245,225,.35)'; c.beginPath(); c.ellipse(-0.18, -0.2, 0.36, 0.16, 0.4, 0, TAU); c.fill();
@@ -490,19 +564,26 @@ var LGT = (function () {
     if (moving) {
       L.spawn -= dt;
       if (L.spawn <= 0 && L.bub.length < 140) { L.spawn = 0.05 + Math.random() * 0.12; if (Math.random() < 0.85) L.bub.push({ x: L.stone.x + (Math.random() - 0.5) * 6, y: L.stone.y, r: H * (0.003 + Math.random() * 0.006), vy: H * 0.08, ph: Math.random() * TAU, wob: 1.5 + Math.random() * 3 }); }
-      for (i = L.bub.length - 1; i >= 0; i--) { var b = L.bub[i]; b.vy = Math.min(H * 0.42, b.vy + H * 0.35 * dt); b.y -= b.vy * dt; b.r *= 1 + dt * 0.08; b.x += Math.sin(t * 5 + b.ph) * b.wob * dt * 8; if (b.y < L.surf + b.r) L.bub.splice(i, 1); }
+      for (i = L.bub.length - 1; i >= 0; i--) { var b = L.bub[i]; b.vy = Math.min(H * 0.42, b.vy + H * 0.35 * dt); b.y -= b.vy * dt; b.r *= 1 + dt * 0.08; b.x += Math.sin(t * 5 + b.ph) * b.wob * dt * 8; if (b.vx) { b.x += b.vx * dt; b.vx *= Math.max(0, 1 - dt * 2.5); } if (b.y < L.surf + b.r) L.bub.splice(i, 1); }
     }
     L.bub.forEach(function (b) { c.drawImage(L.bubS, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2); });
     if (S.food) for (i = 0; i < S.food.length; i++) flake(c, S.food[i]);
     /* the fish's shadow on the sand, then the fish */
-    var sand = L.sandY(F.x), hgt = clamp(1 - (sand - F.y) / (H * 0.75), 0.15, 1), rx = len * (0.55 + 0.25 * Math.abs(F.face)) * (1.2 - hgt * 0.3);
-    c.globalAlpha = 0.28 * hgt; c.drawImage(L.shadowS, F.x - rx, sand + H * 0.004 - len * 0.07, rx * 2, len * 0.14); c.globalAlpha = 1;
     var th = F.pitch * F.dir, mx = F.x + Math.cos(th) * 0.5 * len * F.face, my = F.y + Math.sin(th) * 0.5 * len * F.face;
-    var lx = (aim.x - mx) * F.dir, ly = aim.y - my, ll = Math.sqrt(lx * lx + ly * ly) || 1, look = { x: lx / ll + (eye ? eye.x : 0), y: ly / ll + (eye ? eye.y : 0) };
-    if (!(S.G && S.G.draw(c, F, len, t, look, nib, S.s))) { /* the 3D goldfish (FISH3D, app69.js); this flat one without WebGL */
+    var dn = clamp(F.pitch / 0.7, 0, 1), sx = F.x + (mx - F.x) * dn * 0.7, near = F.depth || 0, dl = len * (1 + 0.3 * near);
+    var sand = L.ground(sx), hgt = clamp(1 - (sand - Math.max(F.y, my)) / (H * 0.75), 0.15, 1), rx = dl * (0.55 + 0.25 * Math.abs(F.face)) * (1.2 - hgt * 0.3) * (1 - 0.3 * dn);
+    c.globalAlpha = 0.28 * hgt; c.drawImage(L.shadowS, sx - rx, sand + H * (0.004 + 0.025 * near) - dl * 0.07, rx * 2, dl * 0.14); c.globalAlpha = 1;
+    var lx = (aim.x - mx) * F.dir, ly = aim.y - my, ll = Math.sqrt(lx * lx + ly * ly), look;
+    if (ll < len * 0.1) { lx = 1; ly = 0; ll = 1; } /* nothing in particular: straight ahead */
+    look = { x: lx / ll + (eye ? eye.x : 0), y: ly / ll + (eye ? eye.y : 0) };
+    if (!(S.G && S.G.draw(c, F, dl, t, look, nib, S.s))) { /* the 3D goldfish (FISH3D, app69.js); this flat one without WebGL */
       c.save(); c.translate(F.x, F.y); c.rotate(th); c.scale(Math.abs(F.face) < 0.02 ? 0.02 * (F.face < 0 ? -1 : 1) : F.face, 1);
       drawFish(c, F, len, t, look, nib); c.restore();
     }
+    if (S.puff && S.puff.length) { /* grains kicked up, each in a faint cloud of fine sand */
+      S.puff.forEach(function (q) { var a = clamp(q.life, 0, 1);
+        c.globalAlpha = 0.22 * a; c.fillStyle = 'rgb(214,196,150)'; c.beginPath(); c.arc(q.x, q.y, q.r * 3.2, 0, TAU); c.fill();
+        c.globalAlpha = 0.85 * a; c.fillStyle = 'rgb(176,150,104)'; c.beginPath(); c.arc(q.x, q.y, q.r, 0, TAU); c.fill(); }); c.globalAlpha = 1; }
     /* plants in front of the fish, soft specks close to the glass */
     L.front.forEach(function (b) { ribbon(c, b, t); });
     L.bokeh.forEach(function (p) { if (moving) { p.x += Math.sin(t * 0.1 + p.ph) * 4 * dt; p.y += Math.cos(t * 0.13 + p.ph) * 3 * dt; }
@@ -511,10 +592,14 @@ var LGT = (function () {
     /* the water surface: air above, a moving line, a sheen below */
     var line = new Path2D(), air = new Path2D(), x, y;
     air.moveTo(0, 0);
-    for (x = 0; x <= W + 12; x += 12) { y = L.surf + Math.sin(x * 0.018 + t * 1.6) * 1.6 + Math.sin(x * 0.0055 - t * 0.9) * 2.4; if (x) line.lineTo(x, y); else line.moveTo(x, y); air.lineTo(x, y); }
+    for (x = 0; x <= W + 12; x += 12) { y = L.surf + K.wave(x, t); if (x) line.lineTo(x, y); else line.moveTo(x, y); air.lineTo(x, y); }
     air.lineTo(W + 12, 0); air.closePath();
     c.fillStyle = L.airG; c.fill(air); c.fillStyle = L.sheen; c.fillRect(0, L.surf, W, H * 0.06);
     c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 1.3; c.stroke(line);
+    if (S.rip && S.rip.length) { c.lineWidth = 1.6;
+      S.rip.forEach(function (q) { var k = q.t / 1.1, r = q.r0 + q.t * len * 0.45, y = L.surf + K.wave(q.x, t) + 1.5, j;
+        for (j = 0; j < 2; j++) { var rr = r * (1 - j * 0.45); if (rr <= 0) continue; /* a ring and a smaller one inside it */
+          c.strokeStyle = 'rgba(255,255,255,' + ((0.9 - j * 0.35) * (1 - k)).toFixed(3) + ')'; c.beginPath(); c.ellipse(q.x, y, rr, rr * 0.16, 0, 0, TAU); c.stroke(); } }); }
     /* the front glass: edges, glare, vignette */
     c.fillStyle = L.edgeL; c.fillRect(0, 0, W * 0.025, H); c.fillStyle = L.edgeR; c.fillRect(W * 0.975, 0, W * 0.025, H);
     c.fillStyle = L.glareG; c.fill(L.glare);
@@ -522,8 +607,11 @@ var LGT = (function () {
   }
 
   /* put the tank in el (fills it); when wandering, the fish keeps out from behind `avoid` (the sign-in card) if given.
-     Click or tap the water to drop a pinch of food: the fish hurries over and eats each flake. A fast flick of the pointer
-     close by startles it: it darts off, waits a moment and comes back. Returns false when there is no canvas. */
+     Moving the pointer: the fish follows it. Holding it still: the fish comes over slowly and nudges it now and then. Nobody about:
+     it finds things to do (K.pick). Click or tap the water: food lands on the surface, and the fish hurries over and eats it.
+     A fast flick of the pointer close by startles it: it darts off, waits a moment and comes back.
+     It draws at most 60 frames a second, 30 when little is moving, and turns its detail down on a device that cannot keep up
+     (K.gov). Returns false when there is no canvas. */
   var UI = '.lgx-card, .lgx-time, a, button, input, label, select, textarea';
   K.mount = function (el, avoid) {
     var cv = document.createElement('canvas'), ctx = cv.getContext && cv.getContext('2d');
@@ -531,8 +619,9 @@ var LGT = (function () {
     cv.className = 'lgx-tank'; cv.setAttribute('aria-hidden', 'true');
     el.appendChild(cv);
     var calm = false; try { calm = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
-    var S = { ctx: ctx, food: [] }, last = 0, t0 = 0, rsz = 0, ptr = null, ptrAt = -1e9, prev = null, wand = null, wandTill = 0, breath = 3, nib = 0, aim = { x: 0, y: 0 };
+    var S = { ctx: ctx, food: [], rip: [], puff: [] }, last = 0, t0 = 0, rsz = 0, ptr = null, ptrAt = -1e9, prev = null, breath = 3, nib = 0, aim = { x: 0, y: 0 };
     var dash = null, calmAt = -1e9, gulp = 0, eye = { x: 0, y: 0 }, eyeTo = { x: 0, y: 0 }, eyeAt = 0;
+    var act = null, lastAct = 'wander', cur = null, gov = { n: 0, slow: 0, level: 0, cool: 0 }, want = 15;
     var hide = function () { /* where the card is, in canvas units */
       if (!avoid || !avoid.isConnected) return null;
       var a = avoid.getBoundingClientRect(), r = cv.getBoundingClientRect();
@@ -541,7 +630,7 @@ var LGT = (function () {
     var size = function () {
       var w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight, kx = S.w ? w / S.w : 1, ky = S.h ? h / S.h : 1;
       S.food.forEach(function (p) { p.x *= kx; p.y *= ky; }); /* food keeps its place in the water (a phone's keyboard, a turned screen) */
-      S.w = w; S.h = h; S.s = K.scale(w, h, window.devicePixelRatio);
+      S.w = w; S.h = h; S.s = Math.max(0.4, K.scale(w, h, window.devicePixelRatio) * (S.qs || 1));
       cv.width = Math.round(w * S.s); cv.height = Math.round(h * S.s);
       S.L = build(S);
       if (S.G === undefined) S.G = typeof FISH3D !== 'undefined' ? FISH3D.create(S.L.tile) : null;
@@ -551,55 +640,141 @@ var LGT = (function () {
     };
     size();
     var still = function () { frame(S, 26, 0.016, aim, 0, false, null); };
+    var mouthOf = function (F, len) { var th = F.pitch * F.dir; return { x: F.x + Math.cos(th) * 0.5 * len * F.face, y: F.y + Math.sin(th) * 0.5 * len * F.face }; };
+    var ripple = function (x) { if (S.rip.length < 24) S.rip.push({ x: x, t: 0, r0: S.L.len * 0.04 }); };
+    var bubble = function (x, y, r, vy, vx) { S.L.bub.push({ x: x, y: y, r: r, vy: vy, ph: Math.random() * TAU, wob: 2, vx: vx || 0 }); };
+    var inCard = function (q) { var H = hide(); return !!(H && q.x > H.x0 && q.x < H.x1 && q.y > H.y0 && q.y < H.y1); };
+    /* where the fish may go: its usual box, or wider and down to the ground at x, or up to the surface */
+    var wide = function (B, len, down, up) {
+      return { x0: len * 0.75, x1: Math.max(len * 0.75, S.w - len * 0.75), y0: up ? Math.min(B.y0, S.L.surf + len * 0.3) : B.y0, y1: down === undefined ? B.y1 : Math.max(B.y1, S.L.ground(down) - len * 0.3) };
+    };
+    /* something to do while nobody is about: a few points to visit and what to do at each (K.pick chooses which) */
+    var start = function (t, B, len, kind) {
+      kind = kind || K.pick(Math.random, lastAct, !!S.G); lastAct = kind;
+      var a = { kind: kind, i: 0, wait: 0, boost: 1, hold: 1, pts: [], till: t + 14 }, L = S.L, H = hide(), sp = K.spot(B, len, H, Math.random), j, x;
+      if (kind === 'forage') { /* three pecks along the sand */
+        var dx = (Math.random() < 0.5 ? -1 : 1) * len * 0.35;
+        for (j = 0; j < 3; j++) { x = clamp(sp.x + dx * j, len * 0.9, S.w - len * 0.9); a.pts.push({ x: x, y: L.ground(x) - 2 }); }
+        a.hold = 1.4; a.boost = 0.8; a.till = t + 18;
+      } else if (kind === 'plants') { /* in and out of the tall plants at the side (the right side only if the card is not there) */
+        var right = !H || H.x1 < S.w * 0.84, z0 = len * 0.3, z1 = S.w * 0.13;
+        if (right && Math.random() < 0.5) { z0 = S.w * 0.87; z1 = S.w - len * 0.3; }
+        for (j = 0; j < 3; j++) a.pts.push({ x: z0 + Math.random() * Math.max(0, z1 - z0), y: B.y0 + (B.y1 - B.y0) * (0.25 + Math.random() * 0.75) });
+        a.hold = 0.4; a.boost = 0.7;
+      } else if (kind === 'glass') { a.pts.push(sp); a.hold = 3 + Math.random() * 2; a.boost = 0.9; a.till = t + 16; }
+      else if (kind === 'air') { a.pts.push({ x: sp.x, y: L.surf + 2 }, { x: sp.x, y: L.surf + len * 1.6 }); a.hold = 1.8; a.boost = 0.9; }
+      else if (kind === 'rest') { a.pts.push({ x: sp.x, y: B.y1 - Math.random() * (B.y1 - B.y0) * 0.15 }); a.hold = 4 + Math.random() * 3; a.boost = 0.6; }
+      else { a.pts.push(sp); a.hold = 1.5 + Math.random() * 2.5; a.till = t + 12; } /* wander */
+      return a;
+    };
+    /* one step of the activity: where to go and how (o), and what happens once there */
+    var doAct = function (t, dt, F, len, B, m) {
+      if (!act || t > act.till || act.i >= act.pts.length) act = start(t, B, len);
+      var a = act, p = a.pts[a.i], o = { aim: p, boost: a.boost, box: B, face0: false, depth: 0, mouth: null }, k = a.kind;
+      if (k === 'forage') o.box = wide(B, len, p.x);
+      else if (k === 'plants') o.box = wide(B, len);
+      else if (k === 'air' && a.i === 0) o.box = wide(B, len, undefined, true);
+      var at = Math.abs(p.x - m.x) + Math.abs(p.y - m.y) < len * (k === 'forage' || k === 'air' ? 0.45 : 0.3);
+      if (at || a.wait > 0) {
+        a.wait += dt;
+        if (k === 'forage') { /* pecks at the sand, kicking up a little puff each time */
+          o.mouth = 0.25 + 0.6 * Math.max(0, Math.sin(t * 9));
+          var pk = Math.floor(t * 9 / TAU); if (pk !== a.pk) { a.pk = pk; var gy = S.L.ground(m.x); for (var j = 0; j < 5 && S.puff.length < 60; j++) S.puff.push({ x: m.x + (Math.random() - 0.5) * len * 0.12, y: gy - 1, vx: (Math.random() - 0.5) * len * 0.6, vy: -len * (0.3 + Math.random() * 0.45), r: len * (0.007 + Math.random() * 0.01), life: 1 }); }
+        } else if (k === 'glass') { o.face0 = true; o.depth = 1; o.mouth = 0.3 + 0.3 * Math.sin(t * 5); } /* nose to the glass, mouthing at you */
+        else if (k === 'air' && a.i === 0) { /* gulps at the surface, a ripple each time */
+          o.mouth = 0.5 + 0.5 * Math.sin(t * 14); var pg = Math.floor(t * 14 / TAU); if (pg !== a.pk) { a.pk = pg; ripple(m.x); }
+        }
+        if (a.wait > (k === 'air' && a.i === 1 ? 0.2 : a.hold)) {
+          if (k === 'air' && a.i === 0) for (var b = 0; b < 3; b++) bubble(m.x, m.y + b * len * 0.04, len * (0.012 + Math.random() * 0.01), S.h * 0.03);
+          a.i++; a.wait = 0;
+        }
+      }
+      return o;
+    };
     /* one step of the tank at time now (ms): choose where the fish goes, swim, eat, breathe, look about, draw */
     var advance = function (now) {
       if (!t0) t0 = now;
-      var dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016, t = (now - t0) / 1000, F = S.F, len = S.L.len, B = S.L.box, box = B, boost = 1, food = null; last = now;
-      var th0 = F.pitch * F.dir, mx0 = F.x + Math.cos(th0) * 0.5 * len * F.face, my0 = F.y + Math.sin(th0) * 0.5 * len * F.face;
-      for (var i = S.food.length - 1; i >= 0; i--) if (!K.sink(S.food[i], dt, t, S.L.sandY, S.h * 0.035)) S.food.splice(i, 1);
+      var dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016, t = (now - t0) / 1000, F = S.F, len = S.L.len, B = S.L.box, box = B, boost = 1, food = null, face0 = false, depth = 0, say = null, i, p;
+      last = now;
+      var m0 = mouthOf(F, len), moving = ptr && now - ptrAt < 1200, held = ptr && !moving && now - ptrAt < 12000 && !inCard(ptr);
+      for (i = S.food.length - 1; i >= 0; i--) {
+        p = S.food[i];
+        if (p.eat >= 0) { p.eat += dt; p.x += (m0.x - p.x) * Math.min(1, dt * 25); p.y += (m0.y - p.y) * Math.min(1, dt * 25); if (p.eat > 0.12) S.food.splice(i, 1); continue; } /* sucked in */
+        if (!K.sink(p, dt, t, S.L.ground, S.h * 0.035, S.L.surf)) S.food.splice(i, 1); else if (p.plop) ripple(p.x);
+      }
       if (dash && now > dash.till) dash = null;
-      if (dash) { aim = dash.to; boost = now < dash.run ? 2.4 : 1; wand = null; } /* startled: dart off, then wait a moment */
-      else if ((food = K.nearest(S.food, mx0, my0))) { /* food in the water: hurry to the nearest flake, down to the sand if need be */
-        aim = { x: food.x, y: food.y }; boost = 1.25; wand = null;
-        box = { x0: len * 0.75, x1: S.w - len * 0.75, y0: B.y0, y1: Math.max(B.y1, S.L.sandY(food.x) - len * 0.3) };
+      if (dash) { aim = dash.to; boost = now < dash.run ? 2.4 : 1; act = null; cur = null; } /* startled: dart off, then wait a moment */
+      else if ((food = K.nearest(S.food, m0.x, m0.y))) { /* food: hurry to the nearest flake, up to the surface or down to the ground if need be */
+        aim = { x: food.x, y: food.y }; boost = 1.25; act = null; cur = null; box = wide(B, len, food.x, food.y < B.y0);
       }
-      else if (ptr && now - ptrAt < 7000) { aim = { x: ptr.x, y: ptr.y + Math.sin(t * 1.5) * len * 0.04 }; wand = null; }
-      else { /* nobody moving the pointer: wander, resting a moment at each spot */
-        if (!wand || t > wandTill) { wand = K.spot(B, len, hide(), Math.random); wandTill = t + 4 + Math.random() * 5; }
-        else if (Math.abs(wand.x - mx0) + Math.abs(wand.y - my0) < len * 0.3) wandTill = Math.min(wandTill, t + 1.5);
-        aim = wand;
+      else if (moving) { aim = { x: ptr.x, y: ptr.y + Math.sin(t * 1.5) * len * 0.04 }; act = null; cur = null; }
+      else if (held) { /* the pointer is held still: come over slowly, wait beside it, now and then dart in and nudge it */
+        var side = ptr.x >= F.x ? 1 : -1, by = { x: ptr.x - side * len * 0.35, y: ptr.y };
+        if (!cur) cur = { stage: 0, next: 0, till: 0 }; act = null;
+        if (cur.stage === 2) { aim = { x: ptr.x + side * len * 0.12, y: ptr.y }; boost = 1.4; say = 0.75; /* aims just past it, so it really bumps it */ if (t > cur.till) { cur.stage = 1; cur.next = t + 1.4 + Math.random() * 1.4; } }
+        else {
+          aim = by; boost = 0.55;
+          if (!cur.stage && Math.abs(by.x - m0.x) + Math.abs(by.y - m0.y) < len * 0.2) { cur.stage = 1; cur.next = t + 0.8 + Math.random() * 0.8; }
+          if (cur.stage === 1 && t > cur.next) { cur.stage = 2; cur.till = t + 0.45; }
+        }
+        eyeTo = { x: 0, y: 0 };
       }
-      K.step(F, aim, dt, len, box, boost);
-      var th = F.pitch * F.dir, mx = F.x + Math.cos(th) * 0.5 * len * F.face, my = F.y + Math.sin(th) * 0.5 * len * F.face;
-      var sp = Math.sqrt(F.vx * F.vx + F.vy * F.vy), near = Math.abs(aim.x - mx) + Math.abs(aim.y - my) < len * 0.45;
-      /* eat: a flake at the mouth is gulped down, with a little puff of bubbles */
+      else { cur = null; var o = doAct(t, dt, F, len, B, m0); aim = o.aim; boost = o.boost; box = o.box; face0 = o.face0; depth = o.depth; say = o.mouth; }
+      K.step(F, aim, dt, len, box, boost, face0);
+      F.depth += (depth - F.depth) * Math.min(1, dt * 1.5);
+      var m = mouthOf(F, len), sp = Math.sqrt(F.vx * F.vx + F.vy * F.vy), near = Math.abs(aim.x - m.x) + Math.abs(aim.y - m.y) < len * 0.45;
+      /* eat: a flake at the mouth is sucked in and swallowed (gill covers flaring), with a bubble; a ripple at the surface */
       var close = false;
       for (i = S.food.length - 1; i >= 0; i--) {
-        var p = S.food[i], d = Math.sqrt((p.x - mx) * (p.x - mx) + (p.y - my) * (p.y - my));
+        p = S.food[i]; if (p.eat >= 0 || !p.wet) continue;
+        var d = Math.sqrt((p.x - m.x) * (p.x - m.x) + (p.y - m.y) * (p.y - m.y));
         if (d < len * 0.2 && p.life > 0.3 && Math.abs(F.face) > 0.6) {
-          S.food.splice(i, 1); gulp = 0.6;
-          S.L.bub.push({ x: mx, y: my - len * 0.03, r: len * (0.012 + Math.random() * 0.008), vy: S.h * 0.05, ph: Math.random() * TAU, wob: 2 });
+          p.eat = 0; gulp = 0.6; if (p.float > 0 || m.y < S.L.surf + len * 0.3) ripple(p.x);
+          bubble(m.x, m.y - len * 0.03, len * (0.012 + Math.random() * 0.008), S.h * 0.05);
         } else if (d < len * 0.7) close = true;
       }
-      /* the mouth: chews after a gulp, opens wide close to food, nibbles at the pointer, otherwise breathes slowly
-         (open as the gill covers close, in step with the 3D fish's gills) */
-      var m;
-      if (gulp > 0) { gulp -= dt; m = 0.55 + 0.45 * Math.cos((0.6 - gulp) * 16); }
-      else if (close) m = 0.85;
-      else if (ptr && near && !dash) m = 0.5 + 0.5 * Math.sin(t * 10);
-      else m = 0.15 + 0.15 * Math.sin(t * 2.4);
-      nib += (m - nib) * Math.min(1, dt * 12);
-      /* the eyes rove on their own, in quick little jumps; less when it is watching the pointer or food */
-      if (t > eyeAt) { var wide = !(food || dash || (ptr && now - ptrAt < 7000)); eyeAt = t + 0.8 + Math.random() * 1.8;
-        eyeTo = { x: (Math.random() * 2 - 1) * (wide ? 0.7 : 0.25), y: (Math.random() * 2 - 1) * (wide ? 0.5 : 0.2) }; }
+      /* a dart leaves a swirl of little bubbles behind it */
+      if (dash && now < dash.run && Math.random() < 0.8) { var tc = Math.cos(F.pitch * F.dir) * 0.5 * len * F.face;
+        bubble(F.x - tc, F.y - Math.sin(F.pitch * F.dir) * 0.5 * len * F.face + (Math.random() - 0.5) * len * 0.2, len * (0.014 + Math.random() * 0.022), S.h * 0.02, -F.vx * 0.3 + (Math.random() - 0.5) * len * 1.2); }
+      /* the mouth: chews after a gulp; pecks, gulps air or mouths at the glass when busy; opens wide near food; nibbles at the
+         moving pointer; otherwise breathes slowly (open as the gill covers close, in step with the 3D fish's gills) */
+      var mo;
+      if (gulp > 0) { gulp -= dt; mo = 0.55 + 0.45 * Math.cos((0.6 - gulp) * 16); }
+      else if (say !== null) mo = say;
+      else if (close) mo = 0.85;
+      else if (moving && near && !dash) mo = 0.5 + 0.5 * Math.sin(t * 10);
+      else mo = 0.15 + 0.15 * Math.sin(t * 2.4);
+      nib += (mo - nib) * Math.min(1, dt * 12); F.gulp = Math.max(0, gulp);
+      /* the eyes rove on their own, in quick little jumps; less when it is watching something, straight at you at the glass */
+      if (face0) eyeTo = { x: 0.2, y: 0 };
+      else if (t > eyeAt && !held) { var free = !(food || dash || moving); eyeAt = t + 0.8 + Math.random() * 1.8;
+        eyeTo = { x: (Math.random() * 2 - 1) * (free ? 0.7 : 0.25), y: (Math.random() * 2 - 1) * (free ? 0.5 : 0.2) }; }
       eye.x += (eyeTo.x - eye.x) * Math.min(1, dt * 14); eye.y += (eyeTo.y - eye.y) * Math.min(1, dt * 14);
-      if (t > breath && sp < len * 0.5 && !gulp) { breath = t + 3 + Math.random() * 4; for (var k = 0; k < 2; k++) S.L.bub.push({ x: mx, y: my - k * len * 0.05, r: len * (0.018 + Math.random() * 0.012), vy: S.h * 0.04, ph: Math.random() * TAU, wob: 2 }); }
+      if (t > breath && sp < len * 0.5 && !gulp && !say) { breath = t + 3 + Math.random() * 4; for (var k = 0; k < 2; k++) bubble(m.x, m.y - k * len * 0.05, len * (0.018 + Math.random() * 0.012), S.h * 0.04); }
+      /* the plants it swims through give way; ripples spread; sand settles */
+      var L = S.L;
+      for (i = 0; i < L.back.length; i++) K.bend(L.back[i], L.back[i].touch ? F : null, len, dt);
+      for (i = 0; i < L.front.length; i++) K.bend(L.front[i], L.front[i].touch ? F : null, len, dt);
+      var low = F.y > L.box.y1 - len * 0.6;
+      for (i = 0; i < L.grass.length; i++) { var g = L.grass[i]; if (low || g.push) K.bend(g, low ? F : null, len, dt); }
+      for (i = S.rip.length - 1; i >= 0; i--) { S.rip[i].t += dt; if (S.rip[i].t > 1.1) S.rip.splice(i, 1); }
+      for (i = S.puff.length - 1; i >= 0; i--) { var q = S.puff[i]; q.vy += len * 0.6 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= Math.max(0, 1 - dt * 2); q.life -= dt * 0.8;
+        if (q.y > L.ground(q.x)) { q.y = L.ground(q.x); q.vy = 0; } if (q.life <= 0) S.puff.splice(i, 1); }
+      /* little is moving: 30 frames a second are enough */
+      want = !dash && !S.food.length && !moving && !held && sp < len * 0.6 && !S.rip.length && !S.puff.length && !(act && (act.kind === 'air' || act.kind === 'forage') && act.wait > 0) && Math.abs(F.depth - depth) < 0.05 ? 31 : 15;
       frame(S, t, dt, aim, nib, true, eye);
+    };
+    /* the device cannot keep up: a coarser 3D fish, then a coarser tank, then the flat fish */
+    var detail = function (lv) {
+      if (lv >= 1 && S.G) S.G.ss = 1;
+      if (lv === 2) { S.qs = 0.7; size(); }
+      if (lv >= 3 && S.G) { S.G.dispose(); S.G = null; if (act && act.kind === 'glass') act = null; }
     };
     var tick = function (now) {
       if (!cv.isConnected) { off(); return; } /* signed in: the page moved on */
       requestAnimationFrame(tick);
-      if (last && now - last < 15) return; /* at most about 60 frames a second, also on fast screens */
+      if (last && now - last < want) return; /* at most about 60 frames a second (30 when calm), also on fast screens */
+      if (last) { var lv = gov.level; if (K.gov(gov, now - last, want) !== lv) detail(gov.level); }
       advance(now);
     };
     var onResize = function () { clearTimeout(rsz); rsz = setTimeout(function () {
@@ -618,8 +793,8 @@ var LGT = (function () {
     var onDown = function (e) {
       var q = at(e), L = S.L; prev = null; ptr = q; ptrAt = performance.now(); /* a tap is not a flick */
       if (e.button || (e.target && e.target.closest && e.target.closest(UI))) return; /* the card, the clock, a button: just follow */
-      if (q.x < 0 || q.x > S.w || q.y > L.sandY(q.x) - L.len * 0.1 || S.food.length > 16) return; /* only into the water */
-      S.food = S.food.concat(K.pinch(clamp(q.x, L.len * 0.3, S.w - L.len * 0.3), Math.max(q.y, L.surf + 4), L.len, Math.random));
+      if (q.x < 0 || q.x > S.w || q.y > L.ground(q.x) - L.len * 0.1 || S.food.length > 16) return; /* only into the water */
+      S.food = S.food.concat(K.pinch(clamp(q.x, L.len * 0.3, S.w - L.len * 0.3), L.surf, L.len, Math.random)); /* onto the surface above it */
     };
     var onOut = function (e) { if (!e.relatedTarget && e.pointerType === 'mouse') { ptr = null; prev = null; } }; /* the mouse left the window (a finger's last spot is kept) */
     var off = function () { if (S.G) { S.G.dispose(); S.G = null; } removeEventListener('resize', onResize); removeEventListener('pointermove', onMove); removeEventListener('pointerdown', onDown); document.removeEventListener('pointerout', onOut); };

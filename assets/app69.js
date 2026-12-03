@@ -118,7 +118,7 @@ var FISH3D = (function () {
   var VS = [
     'precision highp float;',
     'attribute vec3 aPos, aNrm, aFlex; attribute vec2 aUV; attribute float aSpine; attribute vec4 aFin;',
-    'uniform mat3 uM; uniform float uL, uD, uF, uPh, uBend, uT, uFinAmp, uFold, uScull, uBreath; uniform vec2 uLag;',
+    'uniform mat3 uM; uniform float uL, uD, uF, uPh, uBend, uT, uFinAmp, uFold, uScull, uBreath, uGulp, uJaw; uniform vec2 uLag;',
     'varying vec3 vW, vN, vT, vE, vL; varying vec2 vUV;',
     'void main() {',
     '  float u = aSpine, s = sin(uPh - 3.1 * u), c = cos(uPh - 3.1 * u);',
@@ -131,11 +131,13 @@ var FISH3D = (function () {
     '  else if (ty > 4.5) { p.x -= uFold * 0.05 * f; }',
     /* the side fins scull to and fro while it hovers */
     '  float sc = ty > 2.5 && ty < 4.5 ? uScull * (ty < 3.5 ? 1.0 : 0.45) : 0.0;',
-    '  p.x += sc * 0.06 * f * sin(uT * aFin.z + aFin.y);',
-    '  p += aFlex * (aFin.x * uFinAmp * (1.0 + 1.6 * sc) * sin(uT * aFin.z + aFin.y - 4.0 * aUV.y));', /* fins ripple from the body out */
+    '  p.x += sc * 0.09 * f * sin(uT * aFin.z + aFin.y);',
+    '  p += aFlex * (aFin.x * uFinAmp * (1.0 + 2.2 * sc) * sin(uT * aFin.z + aFin.y - 4.0 * aUV.y));', /* fins ripple from the body out */
     /* gill covers open and close as it breathes */
     '  float gil = (1.0 - fin) * smoothstep(0.16, 0.2, u) * (1.0 - smoothstep(0.235, 0.262, u)) * (1.0 - smoothstep(0.5, 0.85, abs(cos(aUV.y * 6.2831853))));',
-    '  p += aNrm * gil * uBreath * 0.009 * (0.5 - 0.5 * sin(uT * 2.4));',
+    '  p += aNrm * gil * (uBreath * 0.012 * (0.5 - 0.5 * sin(uT * 2.4)) + uGulp * 0.02);', /* and flare as it swallows */
+    /* the mouth pushes forward as it opens (a goldfish's jaw) */
+    '  p.x += uJaw * 0.022 * (1.0 - fin) * (1.0 - smoothstep(0.0, 0.07, u));',
     '  p.z += uBend * u * u * s;',
     /* turning or climbing, everything behind the middle trails a little (the long tail most) */
     '  float d = max(0.0, u - 0.5); p.z -= uLag.x * d * d; p.y += uLag.y * d * d; slope += 2.0 * uLag.x * d;',
@@ -194,7 +196,7 @@ var FISH3D = (function () {
     '  c += env(reflect(-V, n)) * (fr * 0.55 + met * 0.22) * mix(vec3(1.0), col * 1.2, met);',
     '  c *= 0.8 + 0.2 * smoothstep(-1.0, 0.3, n.y);', /* shade under the belly */
     /* mouth (opens when it nibbles) and nostrils */
-    '  float mr = 0.016 + 0.02 * uMouth, md = length(vec2(vL.y + 0.012, vL.z * 1.1));',
+    '  float mr = 0.016 + 0.03 * uMouth, md = length(vec2(vL.y + 0.012, vL.z * 1.1));',
     '  float mouth = step(0.455, vL.x) * (1.0 - smoothstep(mr - 0.004, mr + 0.004, md));',
     '  c = mix(c, vec3(0.75, 0.25, 0.08), step(0.455, vL.x) * (1.0 - smoothstep(mr + 0.002, mr + 0.012, md)) * 0.5);',
     '  c = mix(c, vec3(0.16, 0.02, 0.01), mouth * smoothstep(0.0, 0.3, uMouth + 0.15));',
@@ -253,7 +255,7 @@ var FISH3D = (function () {
     gl.useProgram(pg);
     var A = {}, U = {};
     ['aPos', 'aNrm', 'aUV', 'aSpine', 'aFin', 'aFlex'].forEach(function (n) { A[n] = gl.getAttribLocation(pg, n); });
-    ['uM', 'uL', 'uD', 'uF', 'uPh', 'uBend', 'uT', 'uFinAmp', 'uFold', 'uScull', 'uBreath', 'uLag', 'uMat', 'uMouth', 'uFishPos', 'uLook', 'uSc', 'uCaus'].forEach(function (n) { U[n] = gl.getUniformLocation(pg, n); });
+    ['uM', 'uL', 'uD', 'uF', 'uPh', 'uBend', 'uT', 'uFinAmp', 'uFold', 'uScull', 'uBreath', 'uGulp', 'uJaw', 'uLag', 'uMat', 'uMouth', 'uFishPos', 'uLook', 'uSc', 'uCaus'].forEach(function (n) { U[n] = gl.getUniformLocation(pg, n); });
     var mesh = function (m) {
       var vb = gl.createBuffer(), ib = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.v), gl.STATIC_DRAW);
@@ -272,13 +274,13 @@ var FISH3D = (function () {
       at('aPos', 3, 0); at('aNrm', 3, 3); at('aUV', 2, 6); at('aSpine', 1, 8); at('aFin', 4, 9); at('aFlex', 3, 13);
       gl.uniform1f(U.uMat, mat); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
     };
-    var R = { canvas: cv, lost: false, t: null, yw: 0, pa: 0, wy: 0, wp: 0 };
+    var R = { canvas: cv, lost: false, t: null, yw: 0, pa: 0, wy: 0, wp: 0, ss: 1.4 }; /* ss: pixels per screen pixel (1 on a slow device) */
     cv.addEventListener('webglcontextlost', function (e) { R.lost = true; e.preventDefault(); }, false);
     /* draw the fish into the tank's 2D context c (in CSS pixels) at F; len = body length; look = where it looks (x along its
        heading, y down), nib = 0..1 how open its mouth is, s = the tank canvas's scale. false = could not (draw the flat fish). */
     R.draw = function (c, F, len, t, look, nib, s) {
       if (R.lost || gl.isContextLost()) return false;
-      var px = Math.min(1100, Math.round(3.6 * len * s * 1.4)), sp = Math.sqrt(F.vx * F.vx + F.vy * F.vy), sn = Math.max(16, Math.min(32, len / 4.5));
+      var px = Math.min(1100, Math.round(3.6 * len * s * R.ss)), sp = Math.sqrt(F.vx * F.vx + F.vy * F.vy), sn = Math.max(16, Math.min(32, len / 4.5));
       if (cv.width !== px) { cv.width = px; cv.height = px; }
       gl.viewport(0, 0, px, px); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); /* depth writes on, or the clear skips the depth */
       var yw = K.yaw(F.face, 1 - sp / (len * 1.5)), pa = -F.pitch, dt = R.t === null ? 0 : t - R.t, lag = K.lag(0, 0);
@@ -291,6 +293,7 @@ var FISH3D = (function () {
       var fold = Math.max(-0.45, Math.min(1, F.fold || 0));
       gl.uniform1f(U.uT, t); gl.uniform1f(U.uFinAmp, 0.05 * (1 - 0.4 * Math.max(0, fold))); gl.uniform1f(U.uMouth, nib);
       gl.uniform1f(U.uFold, fold); gl.uniform1f(U.uScull, Math.max(0, Math.min(1, 1 - sp / (len * 0.8)))); gl.uniform1f(U.uBreath, 1);
+      gl.uniform1f(U.uGulp, Math.sin(Math.PI * Math.max(0, Math.min(1, 1 - (F.gulp || 0) / 0.6)))); gl.uniform1f(U.uJaw, nib);
       gl.uniform2f(U.uLag, lag[0], lag[1]);
       gl.uniform2f(U.uFishPos, F.x, F.y); gl.uniform2f(U.uLook, look.x, -look.y); gl.uniform2f(U.uSc, sn, 2 * Math.round(sn * 0.7));
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);

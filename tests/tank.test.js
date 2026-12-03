@@ -153,20 +153,36 @@ test('startled, it flees away from the pointer and stays in the water, even in a
   }
 });
 
-test('a pinch of food: four flakes where the water was clicked, which sink, settle on the sand and fade', () => {
-  const rnd = LGT.rng(9), food = LGT.pinch(400, 300, L, rnd), sand = () => 650;
+test('a pinch of food lands on the surface, floats, sinks one flake at a time, settles on the ground (a rock top too) and fades', () => {
+  const rnd = LGT.rng(9), surf = 36, food = LGT.pinch(400, surf, L, rnd), ground = () => 650;
   assert.equal(food.length, 4);
-  for (const p of food) {
-    assert.ok(Math.abs(p.x - 400) < L * 0.4 && Math.abs(p.y - 300) < L * 0.25, 'near the click');
-    assert.ok(p.r >= L * 0.04 && p.r <= L * 0.075 && p.pts.length >= 5, 'a small ragged flake');
-  }
-  const p = food[0], v = 28; let t = 0, alive = true, landed = -1;
-  while (alive && t < 60) { alive = LGT.sink(p, 1 / 30, t, sand, v); t += 1 / 30; if (landed < 0 && p.rest > 0) landed = t; }
-  const fall = 650 - p.r * 0.4 - 300;
-  assert.ok(landed > fall / v * 0.9 && landed < fall / v + 2, `slowly: on the sand after ${landed.toFixed(1)} s`);
-  assert.ok(Math.abs(p.y - (650 - p.r * 0.4)) < 1e-6, 'it lies on the sand, not in it');
-  assert.ok(!alive && t > landed + 6 && t < landed + 8, `gone ${(t - landed).toFixed(1)} s after landing`);
-  const q = LGT.pinch(400, 300, L, rnd)[0]; LGT.sink(q, NaN, 0, sand, v); assert.ok(Number.isFinite(q.y), 'no NaN');
+  for (const p of food) assert.ok(Math.abs(p.x - 400) < L * 0.4 && p.y === surf && p.r >= L * 0.04 && p.r <= L * 0.075, 'on the surface above the click');
+  const floats = food.map(p => p.float); assert.ok(floats.every((f, i) => !i || f > floats[i - 1] - 0.2), 'they sink one by one');
+  const p = food[0], v = 28; let t = 0, alive = true, plops = 0, landed = -1;
+  while (alive && t < 80) { alive = LGT.sink(p, 1 / 30, t, ground, v, surf); plops += p.plop; t += 1 / 30; if (landed < 0 && p.rest > 0) landed = t; }
+  assert.equal(plops, 1, 'one ripple as it lands');
+  assert.ok(landed > (650 - surf) / v * 0.9, `slowly: on the ground after ${landed.toFixed(1)} s`);
+  assert.ok(!alive && t > landed + 6 && t < landed + 8, 'fades a few seconds after settling');
+  const rock = { poly: [[100, 650], [150, 600], [200, 650]] }, g = LGT.ground(() => 650, [rock, { ball: 1, x: 300, y: 630, r: 20 }]);
+  assert.equal(g(150), 600, 'the top of a rock'); assert.equal(g(300), 610, 'the top of the moss ball'); assert.equal(g(250), 650, 'plain sand');
+  const q = LGT.pinch(400, surf, L, rnd)[0]; LGT.sink(q, NaN, 0, ground, v, surf); assert.ok(Number.isFinite(q.y), 'no NaN');
+});
+
+test('plants give way to the fish and spring back; idle activities vary; slow devices step down', () => {
+  const b = { x: 500, y: 650, h: 400 }, F = { x: 470, y: 450, vx: 0, face: 1 };
+  for (let i = 0; i < 30; i++) LGT.bend(b, F, L, 1 / 60);
+  assert.ok(b.push > 0.03, `pushed aside (${b.push.toFixed(3)})`);
+  for (let i = 0; i < 300; i++) LGT.bend(b, null, L, 1 / 60);
+  assert.ok(Math.abs(b.push) < 0.01, 'springs back');
+  const rnd = LGT.rng(3), seen = new Set(); let last = 'wander';
+  for (let i = 0; i < 200; i++) { const k = LGT.pick(rnd, last, true); assert.notEqual(k, last); seen.add(k); last = k; }
+  assert.equal(seen.size, 6, 'all six activities come up');
+  for (let i = 0; i < 200; i++) assert.notEqual(LGT.pick(rnd, 'rest', false), 'glass', 'no glass without the 3D fish');
+  const g = { n: 0, slow: 0, level: 0, cool: 0 };
+  for (let i = 0; i < 300; i++) LGT.gov(g, 16.7, 15); assert.equal(g.level, 0, 'smooth: full detail');
+  for (let i = 0; i < 100; i++) LGT.gov(g, 45, 15); assert.equal(g.level, 1, 'struggling: one step down');
+  for (let i = 0; i < 2000; i++) LGT.gov(g, 45, 15); assert.equal(g.level, 3, 'never below the flat fish');
+  LGT.gov(g, 5000, 15); assert.equal(g.level, 3, 'a long pause is not counted');
 });
 
 test('the fish goes for the nearest flake, and can reach one lying on the sand by tipping its nose down', () => {
