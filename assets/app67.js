@@ -1,8 +1,9 @@
 /* Audit log (System menu, also Admin panel › Audit log): who did what in the CRM, one day at a time, the last 7 days, newest first.
-   Every change anyone makes is recorded by the server (api/auditlog.php): the record, the fields that changed (old → new), sign-ins.
+   Every change anyone makes is recorded by the server (api/auditlog.php): the record, the fields that changed (old → new), sign-ins,
+   and who opened which customer page or lead.
    Seen by the admin, roles with View on "Audit log" in Settings › User access (assistant manager by default) and the people the
    admin ticks under "Who can see this". CSS: .adt-* in app2.css. */
-let ALF = { day: '', q: '', who: '', area: '' };
+let ALF = { day: '', q: '', who: '', area: '', kind: '' }; /* kind: '' everything, 'chg' changes only, 'view' opens only */
 const ALT = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' }); /* built once (speed) */
 const ALD = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const ALOG_AREA = { leads: 'Leads', customers: 'Customers', profile: 'Customers', plant: 'Customers', notes: 'Notes', projects: 'Projects', pipeline: 'Projects', checklist: 'Checklists',
@@ -13,14 +14,14 @@ const ALOG_AREA = { leads: 'Leads', customers: 'Customers', profile: 'Customers'
   meta: 'Meta Ads', ads: 'Meta Ads', campaigns: 'Meta Ads', ad_spend: 'Meta Ads', import: 'Import', settings: 'Settings', admin: 'Users', users: 'Users', user: 'My account',
   trash: 'Recycle bin', reset: 'Data & backup', system: 'Data & backup', sec: 'Security', security: 'Security', auth: 'Sign-in', app: 'Phone app', alog: 'Audit log' };
 const ALOG_THING = Object.assign({}, RECENT_THING, { users: 'a user', tasks: 'a task', notes: 'a note', commissions: 'an incentive', campaigns: 'a campaign', ad_spend: 'ad spend', settings: 'settings' });
-const ALOG_WORDS = { login: 'signed in', logout: 'signed out', login_failed: 'typed a wrong password', login_locked: 'was locked out after wrong passwords', password: 'changed their password', setup: 'set up the CRM',
+const ALOG_WORDS = { ack: 'took a new lead off "New leads"', login: 'signed in', logout: 'signed out', login_failed: 'typed a wrong password', login_locked: 'was locked out after wrong passwords', password: 'changed their password', setup: 'set up the CRM',
   user_save: 'saved a user', user_signout: 'signed a user out everywhere', user_delete: 'deleted a user', export: 'exported a list', restore: 'restored a backup', alog_people: 'changed who can see the audit log',
   mail_send: 'sent an email', mail_setup: 'connected a mailbox', mail_update: 'updated a mailbox', mail_remove: 'removed a mailbox', mail_move: 'moved a mailbox', mail_delete: 'deleted emails', mail_att: 'opened an email attachment',
   sync: 'brought in new leads', docs_expired: 'moved old documents to the Recycle bin', leads_autolost: 'marked unattended leads Lost', leads_unlocked: 'unlocked claimed leads', leads_given_back: 'gave typed-in leads back',
   own_email_removed: 'took the company email off a record', download: 'downloaded a file', download_all: 'downloaded all documents', kyc_pdf: 'made a KYC PDF', kseb_login_view: 'looked at a KSEB password',
   doc_autosave: 'saved a paper to documents', approved_quote: 'uploaded an approved quotation', tax_bill: 'saved a tax bill', tax_bill_edit: 'edited a final tax bill', tax_bill_early: 'issued a tax bill early',
   warranty_card: 'saved a warranty card', fees_paid: 'marked a fee paid', fees_unpaid: 'marked a fee unpaid', fees_demanded: 'marked a fee demanded', referrer: 'set the referrer', approve: 'approved', reject: 'rejected' };
-const ALOG_CALL = { 'notes/add': 'added a note', 'disc/post': 'wrote in a discussion', 'disc/end': 'closed a discussion', 'wa/send': 'sent a WhatsApp message', 'wa/send_template': 'sent a WhatsApp template',
+const ALOG_CALL = { 'customers/open': 'opened a customer', 'leads/open': 'opened a lead', 'notes/add': 'added a note', 'disc/post': 'wrote in a discussion', 'disc/end': 'closed a discussion', 'wa/send': 'sent a WhatsApp message', 'wa/send_template': 'sent a WhatsApp template',
   'wa/send_media': 'sent a file on WhatsApp', 'wa/send_datasheet': 'sent a datasheet on WhatsApp', 'wa/assign': 'assigned a WhatsApp chat', 'wa/start': 'started a WhatsApp chat', 'wa/delete_chat': 'deleted a WhatsApp chat',
   'wa/link': 'linked a WhatsApp chat', 'hr/punch': 'punched attendance', 'hr/mark': 'marked attendance', 'hr/apply': 'applied for leave', 'hr/decide': 'decided a leave request', 'hr/cancel': 'cancelled a leave request',
   'hr/cfg_save': 'changed the attendance settings', 'hr/holidays_save': 'changed the holidays', 'profile/page_save': 'edited the customer profile', 'profile/kl_save': 'saved the KSEB login', 'profile/cost_save': 'saved the plant cost',
@@ -83,7 +84,7 @@ function alogOne(c) {
 const alogWhen = c => { const d = new Date(String(c || '').replace(' ', 'T') + 'Z'); return isNaN(d) ? esc(c || '') : ALT.format(d); }; /* stored in UTC, shown in local time */
 function alogRow(r) {
   const named = ['create', 'update', 'delete'].includes(r.action) || +r.auto, chg = r.chg || [];
-  const what = `<span class="adt-v">${esc(alogVerb(r))}</span>${r.detail ? (named ? ' ' + alogLink(r, r.detail) : ` <span class="adt-d">· ${esc(r.detail)}</span>`) : ''}${+r.n > 1 ? ` <span class="pill adt-n" title="Done ${r.n} times within a few minutes">×${r.n}</span>` : ''}`;
+  const what = `<span class="adt-v${r.action === 'view' ? ' adt-vw' : ''}">${esc(alogVerb(r))}</span>${r.detail ? (named ? ' ' + alogLink(r, r.detail) : ` <span class="adt-d">· ${esc(r.detail)}</span>`) : ''}${+r.n > 1 ? ` <span class="pill adt-n" title="${r.action === 'view' ? 'Opened' : 'Done'} ${r.n} times within a few minutes">×${r.n}</span>` : ''}`;
   const lines = chg.length ? `<div class="adt-chg">${chg.slice(0, 3).map(alogOne).join(' · ')}${chg.length > 3 ? ` · <span class="adt-more">+${chg.length - 3} more</span>` : ''}</div>` : '';
   const who = r.uid ? `<span class="adt-av" data-pres="${r.uid}">${avImg(r.uid, r.avatar, r.name)}</span>` : `<span class="adt-av adt-sys"><i class="i i-gear"></i></span>`;
   return `<tr class="row" data-al="${r.id}"><td class="adt-t">${alogWhen(r.created)}</td>
@@ -108,12 +109,13 @@ async function alogView(box) {
   rows.forEach(r => { const k = r.uid ? 'u' + r.uid : 'n' + (r.name || r.user); const p = ppl.get(k) || { k, uid: r.uid, name: r.name || r.user, avatar: r.avatar, n: 0 }; p.n++; ppl.set(k, p); });
   const people = [...ppl.values()].sort((a, b) => b.n - a.n), areas = [...new Set(rows.map(alogArea))].sort();
   if (ALF.who && !ppl.has(ALF.who)) ALF.who = ''; if (ALF.area && !areas.includes(ALF.area)) ALF.area = '';
-  box.innerHTML = `<div class="bar pghd"><div><div class="pghd-s"><b>Who did what in the CRM</b></div><div class="mut pghd-s">Every change by every user, newest first. Entries are kept for ${d.keep} days.</div></div><span class="sp"></span>
+  box.innerHTML = `<div class="bar pghd"><div><div class="pghd-s"><b>Who did what in the CRM</b></div><div class="mut pghd-s">Every change by every user, and who opened which customer or lead, newest first. Entries are kept for ${d.keep} days.</div></div><span class="sp"></span>
      <button class="btn sec" id="alrf" title="Refresh"><i class="i i-refresh"></i> Refresh</button>${d.admin ? '<button class="btn sec" id="alwho"><i class="i i-users"></i> Who can see this</button>' : ''}</div>
    <div class="adt-days" role="tablist">${d.days.map((x, i) => `<button type="button" role="tab" data-ald="${x.d}" class="${x.d === d.day ? 'on' : ''}" ${x.n ? '' : 'disabled'} aria-selected="${x.d === d.day}"><b>${alogDayName(x.d, i)}</b><small>${x.n}</small></button>`).join('')}</div>
    ${people.length ? `<div class="adt-ppl">${people.slice(0, 16).map(p => `<button type="button" data-alp="${esc(p.k)}" class="${ALF.who === p.k ? 'on' : ''}" title="Only ${esc(p.name)}">${p.uid ? `<span class="adt-av sm">${avImg(p.uid, p.avatar, p.name)}</span>` : '<span class="adt-av sm adt-sys"><i class="i i-gear"></i></span>'}${esc(p.name)}<small>${p.n}</small></button>`).join('')}</div>` : ''}
    <div class="bar" style="margin-bottom:10px"><input id="alq" type="search" placeholder="Search names, records, changes…" style="max-width:320px" value="${esc(ALF.q)}" autocomplete="off">
      <select id="alwsel" class="u-wauto" aria-label="Person"><option value="">Everyone</option>${people.map(p => `<option value="${esc(p.k)}" ${ALF.who === p.k ? 'selected' : ''}>${esc(p.name)} (${p.n})</option>`).join('')}</select>
+     <select id="alksel" class="u-wauto" aria-label="Show"><option value="">Everything</option><option value="chg" ${ALF.kind === 'chg' ? 'selected' : ''}>Changes only</option><option value="view" ${ALF.kind === 'view' ? 'selected' : ''}>Opened customers / leads</option></select>
      <select id="alasel" class="u-wauto" aria-label="Area"><option value="">All areas</option>${areas.map(a => `<option ${ALF.area === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
      <span class="mut" id="alc"></span></div>
    <div class="card tw fitbox u-p0"><table id="alt" data-min="760"><colgroup><col style="width:92px"><col style="width:210px"><col style="width:150px"><col></colgroup>
@@ -123,7 +125,7 @@ async function alogView(box) {
   let list = [];
   const draw = () => {
     const t = ALF.q.trim().toLowerCase();
-    list = rows.filter(r => (!ALF.who || (r.uid ? 'u' + r.uid : 'n' + (r.name || r.user)) === ALF.who) && (!ALF.area || alogArea(r) === ALF.area)
+    list = rows.filter(r => (!ALF.kind || (ALF.kind === 'view') === (r.action === 'view')) && (!ALF.who || (r.uid ? 'u' + r.uid : 'n' + (r.name || r.user)) === ALF.who) && (!ALF.area || alogArea(r) === ALF.area)
       && (!t || [r.name, r.user, r.detail, alogVerb(r), alogArea(r), ...(r.chg || []).map(c => alogField(c[0]) + ' ' + (c[1] ?? '') + ' ' + (c[2] ?? ''))].join(' ').toLowerCase().includes(t)));
     const np = new Set(list.map(r => r.uid || r.name)).size;
     $('#alc', box).textContent = `${list.length} entr${list.length === 1 ? 'y' : 'ies'} · ${np} ${np === 1 ? 'person' : 'people'}`;
@@ -145,6 +147,7 @@ async function alogView(box) {
   $('#alq', box).oninput = e => { ALF.q = e.target.value; draw(); };
   $('#alwsel', box).onchange = e => { ALF.who = e.target.value; $$('[data-alp]', box).forEach(y => y.classList.toggle('on', y.dataset.alp === ALF.who)); draw(); };
   $('#alasel', box).onchange = e => { ALF.area = e.target.value; draw(); };
+  $('#alksel', box).onchange = e => { ALF.kind = e.target.value; draw(); };
   $('#alrf', box).onclick = () => alogView(box);
   if ($('#alwho', box)) $('#alwho', box).onclick = () => alogPeople();
   draw();

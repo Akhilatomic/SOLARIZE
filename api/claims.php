@@ -266,6 +266,7 @@ function lead_guard($a, $in) {
       $r = strip_fin(lead_mask(detail('leads', $l))); $r['owner_name'] = owner_name($l['assigned_to']);
       $r['unlock_at'] = claim_unlock_at(['owner_name' => $r['owner_name']] + $l); $r['hold'] = claim_held_by(['owner_name' => $r['owner_name']] + $l); $r['grace_used'] = claim_ext_used($l); $r['grace_max'] = CLAIM_GRACE_MAX;
       if (!empty($r['masked'])) { $r['messages'] = []; if (!empty($r['referrer'])) $r['referrer']['phone'] = ''; } /* an unclaimed lead: no way round the hidden number through its referrer */
+      if (!empty($_GET['open'])) alog_open('leads', (int)$l['id'], (string)($l['name'] ?? '')); /* Audit log: who opened it (api/auditlog.php) */
       out($r);
     case 'claim':
       need('leads');

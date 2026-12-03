@@ -81,6 +81,7 @@ function handle_crud($t, $a) {
       $r = row("SELECT * FROM $t WHERE id=?", [(int)($_GET['id'] ?? 0)]); if (!$r) fail('Not found', 404);
       $r = in_array($t, ['projects', 'customers', 'leads']) ? strip_fin(detail($t, $r)) : detail($t, $r);
       if ($t === 'customers') { $r['owner_name'] = owner_name($r['owner_id'] ?? 0); if (!can('quotes')) $r['quotes'] = []; if (!can('files')) $r['files'] = []; }
+      if (!empty($_GET['open']) && $t === 'customers') alog_open($t, (int)$r['id'], (string)($r['name'] ?? '')); /* Audit log: who opened it (api/auditlog.php) */
       out($t === 'customers' ? mask_customer($r) : $r);
     case 'save':
       $v = pick($in, $cols);

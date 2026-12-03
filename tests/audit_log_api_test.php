@@ -78,6 +78,16 @@ $n0 = $cnt();
 call($sales, 'customers', 'list', []); call($sales, 'leads', 'get', null, "&id=$lid"); call($sales, 'admin', 'user_save', ['name' => 'X', 'username' => 'xx', 'role' => 'sales', 'password' => $pw]);
 chk($cnt() === $n0, 'lists, look-ups and refused calls add no line (' . ($cnt() - $n0) . ')');
 
+/* opening a lead (…&open=1, sent by the page when the person goes to it) is recorded; refreshes are not */
+$n0 = $cnt();
+call($sales, 'leads', 'get', null, "&id=$lid&open=1");
+$vw = $one("SELECT * FROM audit_log WHERE action='view' AND entity='leads' AND entity_id=? ORDER BY id DESC", [$lid]);
+chk($cnt() === $n0 + 1 && $vw && (int)$vw['uid'] === $sId && $vw['detail'] === 'Ravi Test' && (int)$vw['auto'] === 1 && $vw['m'] === 'leads' && $vw['a'] === 'open', 'opening a lead is recorded with who and the lead name');
+call($sales, 'leads', 'get', null, "&id=$lid&open=1");
+chk($cnt() === $n0 + 1 && (int)$one('SELECT n FROM audit_log WHERE id=?', [$vw['id']])['n'] === 2, 'opening it again within 5 minutes folds (n=2)');
+call($sales, 'leads', 'get', null, "&id=$lid");
+chk($cnt() === $n0 + 1, 'a refresh (no open flag) adds nothing');
+
 /* a customer: ID numbers are never stored, only "changed" */
 $cid = (int)(call($admin, 'customers', 'save', ['name' => 'Meera Test', 'phone' => '9000033333', 'lead_type' => 'office'])['id'] ?? 0);
 chk($cid > 0, 'admin added a customer');
@@ -87,12 +97,17 @@ $pg = $one("SELECT * FROM audit_log WHERE entity='customers' AND entity_id=? AND
 $pc = []; foreach (json_decode((string)($pg['chg'] ?? ''), true) ?: [] as $x) $pc[$x[0]] = $x;
 chk(isset($pc['aadhaar_no']) && $pc['aadhaar_no'][1] === null && $pc['aadhaar_no'][2] === null && isset($pc['pan_no']) && $pc['pan_no'][2] === null, 'Aadhaar / PAN changes are recorded as "changed", without the numbers');
 chk(isset($pc['email']) && $pc['email'][2] === 'meera@example.com', 'other profile fields show old → new');
+call($admin, 'customers', 'get', null, "&id=$cid&open=1");
+chk((bool)$one("SELECT 1 FROM audit_log WHERE action='view' AND entity='customers' AND entity_id=? AND detail='Meera Test'", [$cid]), 'opening a customer page is recorded');
+$n0 = $cnt(); $r = call($ba, 'customers', 'get', null, "&id=$cid&open=1");
+chk($r['_code'] === 404 && $cnt() === $n0, 'a refused open (a BA, not their customer) is not recorded');
 chk(strpos((string)$db->query('SELECT GROUP_CONCAT(chg) FROM audit_log')->fetchColumn(), '123412341234') === false, 'the Aadhaar number is nowhere in the log');
 
 /* who can see it */
 $A = $list($admin);
 chk($A['_code'] === 200 && count($A['days'] ?? []) === 7 && ($A['days'][0]['d'] ?? '') === $day && ($A['days'][0]['n'] ?? 0) > 0, 'admin: the 7 days with counts, today first');
 chk(count($find($A, fn($x) => $x['action'] === 'update' && $x['entity'] === 'leads')) >= 1 && ($A['rows'][0]['name'] ?? '') !== '', 'admin: today\'s lines with names');
+chk(count($find($A, fn($x) => $x['action'] === 'view')) === 2, 'opens are listed (one lead folded ×2, one customer)');
 chk($list($am)['_code'] === 200, 'assistant manager can see the log (default)');
 chk($list($sales)['_code'] === 403 && $list($ba)['_code'] === 403, 'sales and BA cannot');
 chk(!in_array('auditlog', call($sales, 'auth', 'status')['user']['read'] ?? []), 'sales has no Audit log in the menu');
@@ -138,6 +153,8 @@ $sys = $one("SELECT * FROM audit_log WHERE user='System' AND uid IS NULL ORDER B
 chk(!$one("SELECT 1 FROM audit_log WHERE action IN ('docs_expired','leads_autolost') AND user<>'System'"), 'hourly jobs write as System, not as the person whose request ran them');
 
 /* the dashboard's Recent activity is unchanged: no recorder lines */
+$tl2 = call($admin, 'profile', 'timeline', null, "&customer_id=$cid");
+chk(!array_filter($tl2['events'] ?? [], fn($e) => str_contains(strtolower((string)($e['title'] ?? '')), 'open')), 'opens stay off the customer timeline');
 $d = call($admin, 'dashboard', '', null);
 chk(!array_filter($d['recent'] ?? [], fn($x) => ($x['detail'] ?? '') === 'Ravi Test' && ($x['action'] ?? '') === 'add'), 'the dashboard feed does not show recorder lines');
 

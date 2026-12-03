@@ -1969,6 +1969,7 @@ button.sdk-blr{cursor:pointer}button.sdk-blr:hover{background:var(--blue-tint);b
 .adt-what a:hover b{color:var(--blue-text);text-decoration:underline}
 .adt-what b{font-weight:600}
 .adt-d{color:var(--muted)}
+.adt-vw{color:var(--muted)}
 .pill.adt-n{margin-left:4px;font-size:10.5px;padding:1px 7px;vertical-align:1px}
 .adt-chg{margin-top:2px;font-size:12px;color:var(--muted)}
 .adt-chg b{color:var(--text-2);font-weight:550}

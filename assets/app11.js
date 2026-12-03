@@ -73,7 +73,7 @@ async function pgCustomer(id) {
   let openEdit = null;
   if (PFT_OPEN && PFT_OPEN.id === id) { PFT = PFT_OPEN.key; PFT_ID = id; openEdit = PFT_OPEN.edit ? PFT_OPEN.key : null; }
   PFT_OPEN = null;
-  const [c, tl, pl] = await Promise.all([api('customers', 'get', undefined, '&id=' + id), api('profile', 'timeline', undefined, '&customer_id=' + id), api('plant', 'get', undefined, '&customer_id=' + id),
+  const [c, tl, pl] = await Promise.all([api('customers', 'get', undefined, '&id=' + id + alogOpen()), /* &open=1 once per visit: Audit log */ api('profile', 'timeline', undefined, '&customer_id=' + id), api('plant', 'get', undefined, '&customer_id=' + id),
     typeof PIPE !== 'undefined' && !PIPE && canR('projects') ? api('pipeline', 'board').then(b => { PIPE = b.stages; }).catch(() => { }) : null]); /* PIPE: which step group each stage is in (the progress strip) */
   const w = canW('customers'), p0 = tl.progress[tl.progress.length - 1];
   const val = (k, t) => { const v = c[k]; if (v === null || v === undefined || v === '') return ''; return t === 'date' ? new Date(String(v).replace(' ', 'T') + 'Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : String(v); };

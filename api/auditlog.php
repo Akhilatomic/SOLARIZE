@@ -3,6 +3,8 @@
    by all users, visible only to manager and admin or selected users, activity by timestamp, keep records up to 7 days"; improve the
    existing Admin › Audit log rather than add a second one).
 
+   Opening a customer page or a lead is recorded too (alog_open, action 'view'; owner asked 2026-12-03).
+
    Recording. api.php calls alog_ctx() for every request and alog_begin() for every POST that passed the permission checks. When the
    request ends, alog_end() asks SQLite how many rows the request changed (total_changes()): a request that changed nothing writes
    nothing (lists, look-ups, previews), one that changed something gets a line — unless the module already wrote its own audit() line,
@@ -154,6 +156,18 @@ function alog_end() {
     q('INSERT INTO audit_log(user,action,entity,entity_id,detail,uid,role,m,a,ip,chg,auto) VALUES(?,?,?,?,?,?,?,?,?,?,?,1)',
       [$_SESSION['username'] ?? '-', $act, $ent, $eid ?: null, $detail, $uid, (string)($_SESSION['role'] ?? ''), $m, $a, client_ip(), $J($chg)]);
   } catch (Throwable $e) { error_log('audit log: ' . $e->getMessage()); }
+}
+
+/* Someone opened a customer page or a lead (customers/get, leads/get with &open=1 — sent by the page when the person goes to it,
+   not by its refreshes). Opening the same one again within 5 minutes, with nothing else done in between, folds (n). */
+function alog_open($t, $id, $name) {
+  $uid = (int)($_SESSION['uid'] ?? 0); $id = (int)$id; if ($uid <= 0 || $id <= 0) return;
+  try {
+    $prev = row("SELECT id FROM audit_log WHERE id=(SELECT MAX(id) FROM audit_log WHERE uid=$uid) AND action='view' AND entity=? AND entity_id=$id AND created >= datetime('now', '-" . ALOG_FOLD_MIN . " minutes')", [$t]);
+    if ($prev) { q('UPDATE audit_log SET n=COALESCE(n,1)+1, created=CURRENT_TIMESTAMP WHERE id=?', [$prev['id']]); return; }
+    q('INSERT INTO audit_log(user,action,entity,entity_id,detail,uid,role,m,a,ip,auto) VALUES(?,?,?,?,?,?,?,?,?,?,1)',
+      [$_SESSION['username'] ?? '-', 'view', $t, $id, mb_substr($name, 0, 120), $uid, (string)($_SESSION['role'] ?? ''), $t, 'open', client_ip()]);
+  } catch (Throwable $e) { error_log('audit log open: ' . $e->getMessage()); }
 }
 
 /* hourly (housekeeping): lines older than 7 days go, the customer / lead history the timelines read stays */

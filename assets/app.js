@@ -188,7 +188,10 @@ function sideAuto() {
   mq.addEventListener('change', mode);
   mode();
 }
-window.onhashchange = () => ME && route();
+/* ALOG_NAV: the address the person went to (or the CRM opened on); the page it shows logs one "opened" in the Audit log (alogOpen) */
+let ALOG_NAV = location.hash;
+const alogOpen = () => { if (ALOG_NAV !== location.hash) return ''; ALOG_NAV = ''; return '&open=1'; };
+window.onhashchange = () => { ALOG_NAV = location.hash; if (ME) route(); };
 let ROUTE_N = 0; // each navigation gets a number, so a slow page you already left can't paint its error over the page you are on
 /* Back button on every page (owner's rule 2026-11-20): it goes to the page you came from - the last page visited in this window
    (or menu tab) - and says which ("← Back to Customers"). With nothing before it (a page opened directly), it goes one level up:
@@ -864,8 +867,8 @@ function phoneSameWatch(m, skip = {}) {
   inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(check, 450); });
   if (inp.value) check();
 }
-async function leadModal(id) {
-  const l = id ? await api('leads', 'get', undefined, '&id=' + id) : { status: 'New', source: S.lead_sources[0] };
+async function leadModal(id, again) { /* again: the popup redrawn after a claim / note (not a new open for the Audit log) */
+  const l = id ? await api('leads', 'get', undefined, '&id=' + id + (again ? '' : '&open=1')) : { status: 'New', source: S.lead_sources[0] };
   if (id && typeof refreshFeed === 'function' && (FEED.leads || []).some(x => x.id == id)) refreshFeed(); // viewed → drops off the dashboard list
   if (id && !l.location) l.location = l.address;
   const F = [{ k: 'name', l: 'Name' }, { k: 'phone', l: 'Phone', t: 'tel' }, { k: 'email', l: 'Email' }, { k: 'source', l: 'Source', opts: S.lead_sources }, ...(BA() ? [] : [{ k: 'lead_type', l: 'Lead type', opts: l.meta_id ? [['meta', 'Meta (from the Meta form)']] : LT_OPTS }]), { k: 'city', l: 'City' }, { k: 'location', l: 'Location / address' },
@@ -891,7 +894,7 @@ async function leadModal(id) {
   /* "Referred by" (app66.js): saved at once on an existing lead, sent with the save on a new one; a reminder while the source is Referral and nobody is chosen */
   const srcSel = $('[data-k="source"]', m), rfh = $('#lrefby', m) && typeof refField === 'function' ? refField($('#lrefby', m), { lead_id: id || 0, referrer: l.referrer || null, can: w, who: l.name || '', source: () => srcSel ? srcSel.value : '', onChange: () => { if (id && location.hash.startsWith('#/leads')) route(); } }) : null; /* the list behind shows the new name */
   if (srcSel && rfh) srcSel.addEventListener('change', () => rfh.redraw());
-  const cl = $('.lockbar .claim', m); if (cl) cl.onclick = async () => { if (await claimLead(id, l.name)) { m.remove(); leadModal(id); if (location.hash.startsWith('#/leads')) route(); } };
+  const cl = $('.lockbar .claim', m); if (cl) cl.onclick = async () => { if (await claimLead(id, l.name)) { m.remove(); leadModal(id, true); if (location.hash.startsWith('#/leads')) route(); } };
   if ($('#mul', m)) $('#mul', m).onclick = async () => { if (await unlockLead(id, l.assigned_to == ME.id)) { m.remove(); route(); } };
   if ($('#mas', m)) $('#mas', m).onclick = async () => { if (await assignLead(l)) { m.remove(); route(); } };
   if ($('#oc', m)) $('#oc', m).onclick = () => m.remove();
@@ -904,7 +907,7 @@ async function leadModal(id) {
   if ($('#cv', m)) $('#cv', m).onclick = () => convertBox({ id, name: l.name, phone: l.phone }, r => { m.remove(); location.hash = '#/customers/' + r.customer_id; });
   if ($('#qt', m)) $('#qt', m).onclick = () => { m.remove(); sessionStorage.lead2quote = JSON.stringify({ lead_id: id, customer_id: l.customer_id || '', name: l.name }); location.hash = '#/quotes/new'; };
   if ($('#dl', m)) $('#dl', m).onclick = async () => { if (await ask('Delete this lead?')) { await api('leads', 'delete', { id }); m.remove(); route(); } };
-  if (w) bindNote('leads', id, () => { m.remove(); leadModal(id); }); else if ($('#an', m)) $('#an', m).closest('.bar').remove();
+  if (w) bindNote('leads', id, () => { m.remove(); leadModal(id, true); }); else if ($('#an', m)) $('#an', m).closest('.bar').remove();
 }
 
 /* ---------- a new customer comes with the approved quotation and the total plant cost (api/onboard.php) ----------

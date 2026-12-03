@@ -423,7 +423,7 @@ async function systemPanel(box, withAudit) {
       <div class="card danger"><h3>Total reset</h3><p class="u-m0_0_8">Start fresh: deletes all customers, projects, quotations, payments, receipts & files, KSEB/subsidy checklists, AMC & service records, calendar events, notes and WhatsApp history.</p>
        <p class="mut" style="font-size:13px;margin:0 0 12px"><b>Always kept:</b> all leads, Meta Ads connection & sync, campaigns & ad spend, and your admin login. A full backup is saved first.</p>
        <button class="btn bad" id="rst"><i class="i i-alert"></i> Total reset…</button></div>
-      ${withAudit ? '<div class="card"><h3>Audit log</h3><p class="mut">Every change by every user, with what changed, kept for 7 days.</p><button class="btn sec" type="button" id="sysaud">Open the audit log</button></div>' : ''}</div>`;
+      ${withAudit ? '<div class="card"><h3>Audit log</h3><p class="mut">Every change by every user, with what changed, and who opened which customer or lead. Kept for 7 days.</p><button class="btn sec" type="button" id="sysaud">Open the audit log</button></div>' : ''}</div>`;
   $('#rst', box).onclick = resetModal;
   $('#bkres', box).onclick = () => bkRestore('', () => systemPanel(box, withAudit));
   $$('[data-bkr]', box).forEach(b => b.onclick = () => bkRestore(b.dataset.bkr, () => systemPanel(box, withAudit)));
