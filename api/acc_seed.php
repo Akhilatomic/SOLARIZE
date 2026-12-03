@@ -304,6 +304,37 @@ function acc_sup_v5_data() {
     'items' => array_map(function ($i) { $i[4] = 0; return $i; }, $d['items'])]];
 }
 function acc_sup_v5($db) { acc_sup_bills($db, 'acc_sup_v5', acc_sup_v5_data()); }
+/* Usha Electricals tax invoice 23961/26-27 of 02-12-2026 (prices before GST, all 18 %). The owner sent it on 2026-12-03 to add to the
+   price list and update Usha's prices, so as in v2 the bill's prices become the dealer prices in use; older prices stay under each item.
+   Lines that are a product already on the list go there (Usha's price row per brand); the rest are new items. The 4 sq mm wire and the
+   screw packets are billed per coil / packet, so they are items of their own in that unit, not the per-metre / per-piece items. */
+function acc_sup_v6_data() {
+  $A = 'AC cables & lugs'; $DC = 'DC cables & connectors'; $M = 'Metering & isolation'; $E = 'Earthing & lightning protection';
+  $P = 'Pipes & conduit fittings'; $C = 'Cable accessories & consumables';
+  return [['supplier' => ['Usha Electricals', 'Usha', '0471-3570534, 9446435522', 'ushaelectricals@ymail.com', '32AAGFU0623D1ZS', 'Attakulangara, Trivandrum 695036', 'Other numbers: 8111889585, 9847492324'],
+    'paper' => ['23961/26-27', '2026-12-02'],
+    'items' => [
+      [$E, 'Copper conductor earthing, 10 SWG', 'kg', 18, 0, '', 1550, 'COPPER'],
+      [$A, 'Polycab Etira copper wire 4 sq mm, coil', 'Coil', 18, 1, 'Polycab', 5677.97, 'POLYCAB ETIRA COPPER WIRE 4 SQ.MM'],
+      [$M, '40 A DP isolator (2 pole)', 'Nos', 18, 0, 'L&T', 457.50, 'L&T MCB ISOLATOR 40A 2P'],
+      [$M, 'Single phase meter box', 'Nos', 18, 0, 'Safe Tech', 677.97, 'SAFE TECH METER BOX SINGLE PHASE METER ONLY'],
+      [$P, 'Precision – PVC trunking 100 x 50 mm', 'm', 18, 1, 'Precision', 540, 'PRECISION PVC TRUNKING 100X50'],
+      [$P, 'Precision – PVC trunking end cap 100 x 50 mm (PMTC100X50)', 'Nos', 18, 1, 'Precision', 45.75, 'PRECISION END CAP PMTC100X50'],
+      [$P, 'Philips head SS sheet metal screw 25 x 6 mm, packet of 1000', 'Packet', 18, 1, '', 529.66, 'PHILIPS HEAD SS SHEET METAL SCREW 25X6 PKT 1000NOS'],
+      [$P, 'Philips head SS sheet metal screw 32 x 6 mm, packet of 500', 'Packet', 18, 1, '', 326.27, 'PHILIPS HEAD SS SHEET METAL SCREW 32X6 PKT 500NOS'],
+      [$E, 'Earthing 16 sq mm aluminium multi iconic', 'm', 18, 0, 'Empire', 30, 'EMPIRE ALU WIRE 1C X 16 SQ MM'],
+      [$E, 'Excel Earthings – Aluminium down conductor 8 mm, PVC insulated', 'm', 18, 0, '', 83.05, 'ALUMINIUM CONDUCTOR 8MM'],
+      [$E, 'Nylon supporter for 8 mm aluminium conductor', 'Nos', 18, 1, '', 8, 'NYLON SUPPORTER FOR ALU CONDUCTOR 8MM'],
+      [$P, 'Self screw (25 x 8, 32 x 6, 38 x 6 mm)', 'Nos', 18, 1, '', 1.50, 'SELF SCREW 25X8 32X6 38X6'],
+      [$DC, 'Microtek – MC4 PV connector pair', 'Nos', 18, 0, '', 25, 'MC 4 CONNECTOR SOLAR CAT.SY-MC4-1'],
+      [$C, 'MC4 crimping tool (2546B)', 'Nos', 18, 1, '', 932.20, 'CRIMPING TOOL FOR MC4 2546B'],
+      [$E, 'Excel Earthings – Earth pit chamber 18 x 18 cm PVC', 'Nos', 18, 0, 'Excel', 317.80, 'EXCEL DRAIN BOX 18X18'],
+      [$E, 'SS lightning arrester, multi spike', 'Nos', 18, 0, 'Excel', 1228.81, 'EXCEL LIGHTING ARRESTOR 1MTR M/SPIKE'],
+      [$E, 'Copper bonded earth rod 13.5 mm x 3 ft', 'Nos', 18, 0, '', 177.97, 'CB EARTH ROD 3 FT 13MM'],
+      [$M, 'Single phase energy meter', 'Nos', 18, 0, 'Visiontek', 1313.56, 'VISIONTEK ENERGY METER SP'],
+    ]]];
+}
+function acc_sup_v6($db) { acc_sup_bills($db, 'acc_sup_v6', acc_sup_v6_data()); }
 /* Loads supplier bills once (flag $flag): the supplier is found by name or added; a listed item is found by name in any category and
    skipped when it was renamed or deleted; a new item is added unless one of that name is there. Each item gets the bill's price (one per
    item + supplier + brand, so a price already there is replaced) and its dealer price follows it. A list with supplier null only sets
