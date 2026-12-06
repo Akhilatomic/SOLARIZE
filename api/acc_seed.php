@@ -335,10 +335,135 @@ function acc_sup_v6_data() {
     ]]];
 }
 function acc_sup_v6($db) { acc_sup_bills($db, 'acc_sup_v6', acc_sup_v6_data()); }
+/* Green Factory ("India's first renewable energy supermarket"): WhatsApp price list the owner sent on 2026-12-06 ("update price list,
+   add Green Factory as new supplier"). "+" = GST extra, so prices are before GST; the owner said the two L&T meters (no "+") are too.
+   Owner's choices (2026-12-06): every line goes in, the ones not on the list as new items; Green Factory's prices are rows only, so an
+   item that already has a dealer price keeps it, and an item at 0 or a new one takes Green Factory's ('keep'). Panels are priced per Wp
+   on the list, so the item price is Wp x rate. Where the list gives no size or unit the line is kept as printed (Lapp DC cable is taken
+   as 4 sq mm, the price of Polycab 4 sq mm; the 20 / 25 mm RPVC pipe is per metre, as its price says; the Solis inverter has no kW).
+   items: [category, name, unit, GST %, new item?, brand, price, the line as printed]. */
+function acc_sup_v7_data() {
+  $I = 'Inverter & optimizers'; $SP = 'Solar panels'; $ST = 'Structure & supports'; $D = 'Distribution boards'; $M = 'Metering & isolation';
+  $DC = 'DC cables & connectors'; $A = 'AC cables & lugs'; $E = 'Earthing & lightning protection'; $P = 'Pipes & conduit fittings';
+  $C = 'Cable accessories & consumables';
+  $ac6 = 'V-Guard / Polycab / Havells / equivalent – AC cable 6 sq mm, '; $dc6 = 'KEI / Polycab / V-Guard / Microtek – DC 6 sq mm cable, ';
+  $items = [
+    [$D, 'ACDB 1-5 kW, single phase', 'Nos', 18, 0, 'GF', 1550, 'GF ACDB 1-5KW 1PH'],
+    [$D, 'DCDB 1-5 kW, 1 in 1 out', 'Nos', 18, 0, 'GF', 1800, 'GF DCDB 2-5KW 1 IN 1 OUT'],
+    [$D, 'DCDB 4-8 kW, 2 in 2 out', 'Nos', 18, 0, 'Havells Premium', 4000, 'PREMIUM DCDB 4-8KW 2 IN 2 OUT – HAVELLS'],
+    [$D, 'ACDB 5-12 kW, three phase', 'Nos', 18, 0, 'Havells Premium', 3600, 'PREMIUM ACDB 5-10KW 3PH – HAVELLS'],
+    [$D, 'DCDB 10-12 kW, 2 in 2 out', 'Nos', 18, 1, 'Havells Premium', 5750, 'PREMIUM DCDB 10-12KW 2 IN 2 OUT – HAVELLS'],
+    [$DC, 'DC 4 sq mm cable, black', 'm', 18, 0, 'Polycab', 66, 'DC CABLE POLYCAB - BLACK 4 SQMM'],
+    [$DC, 'DC 4 sq mm cable, black', 'm', 18, 0, 'Lapp', 66, 'DC CABLE LAPP – BLACK'],
+    [$DC, 'DC 4 sq mm cable, red', 'm', 18, 1, 'Polycab', 95, 'DC CABLE POLYCAB - RED 4 SQMM'],
+    [$DC, 'DC 4 sq mm cable, red', 'm', 18, 1, 'Lapp', 66, 'DC CABLE LAPP – RED'],
+    [$DC, $dc6 . 'red', 'm', 18, 0, 'Polycab', 95, 'DC CABLE POLYCAB - 6 SQMM'],
+    [$DC, $dc6 . 'black', 'm', 18, 0, 'Polycab', 95, 'DC CABLE POLYCAB - 6 SQMM'],
+    [$A, 'AC cable 4 sq mm copper, red', 'm', 18, 0, 'RR', 70, 'AC CABLE RR- 4 SQMM RED'],
+    [$A, 'AC cable 4 sq mm copper, black', 'm', 18, 0, 'RR', 70, 'AC CABLE RR - 4 SQMM BLACK'],
+    [$A, 'AC cable 4 sq mm copper, blue', 'm', 18, 1, 'RR', 70, 'AC CABLE RR- 4 SQMM BLUE'],
+    [$A, 'AC cable 4 sq mm copper, yellow', 'm', 18, 1, 'RR', 70, 'AC CABLE RR - 4 SQMM YELLOW'],
+    [$A, 'Earth wire 2.5 sq mm copper, green', 'm', 18, 1, 'RR', 42, 'EARTH RR - 2.5 SQMM GREEN'],
+    [$A, $ac6 . 'black (neutral)', 'm', 18, 0, 'RR', 95, 'AC CABLE RR - 6 SQMM BLACK'],
+    [$A, $ac6 . 'green (earth)', 'm', 18, 1, 'RR', 95, 'AC CABLE RR - 6 SQMM GREEN'],
+    [$A, $ac6 . 'red (phase R)', 'm', 18, 0, 'RR', 95, 'AC CABLE RR - 6 SQMM RED'],
+    [$A, $ac6 . 'blue (phase B)', 'm', 18, 0, 'RR', 95, 'AC CABLE RR - 6 SQMM BLUE'],
+    [$A, $ac6 . 'yellow (phase Y)', 'm', 18, 0, 'RR', 95, 'AC CABLE RR - 6 SQMM YELLOW'],
+    [$M, 'Single phase energy meter', 'Nos', 18, 0, 'L&T', 1900, '1PH METER (TESTED)- L&T'],
+    [$M, 'L&T – 3 phase energy meter', 'Nos', 18, 0, 'L&T', 5120, '3PH METER (TESTED)- L&T'],
+    [$M, 'Single phase meter box', 'Nos', 18, 0, 'Fujitec', 742, 'FUJITEC METER BOX'],
+    [$M, 'Single phase meter box', 'Nos', 18, 0, 'Excel', 900, 'EXCEL METER BOX SINGLE PHASE'],
+    [$M, 'Single phase meter box', 'Nos', 18, 0, 'Safe Tech', 1050, 'SAFETECH METER BOX'],
+    [$E, 'Excel Earthings – ISI nickel sealed copper bonded earth rod 14 mm x 1.2 m', 'Nos', 18, 0, 'Excel', 320, 'COPPER BONDED ROD 14X1220MMX 100MICRONS (EXCEL)'],
+    [$E, 'Excel Earthings – Earthing compound 10 kg bag', 'Nos', 18, 0, 'Excel', 190, 'EARTHING COMPOUND 10 KG (EXCEL)'],
+    [$E, 'Excel Earthings – Earth pit chamber 18 x 18 cm PVC', 'Nos', 18, 0, 'Excel', 290, 'EARTH PIT CHAMBER 18X18CM (EXCEL)'],
+    [$E, 'Excel Earthings – SS terminal strip, 4 pole', 'Nos', 18, 0, 'Excel', 160, 'EARTH BENCH- 4 HOLE (EXCEL)'],
+    [$E, 'SS lightning arrester, multi spike', 'Nos', 18, 0, 'Excel', 1050, 'LIGHTNING ARRESTOR 20X1000MM MULTI SPIKE (EXCEL)'],
+    [$E, '50 sq mm AL cable MC, yellow with green', 'm', 18, 0, 'Excel', 95, 'AL 50 SQMM CABLE (EXCEL)'],
+    [$DC, 'MC4 connector, female', 'Nos', 18, 1, '', 16, 'MC4 CONNECTOR - FEMALE'],
+    [$DC, 'MC4 connector, male', 'Nos', 18, 1, '', 16, 'MC4 CONNECTOR – MALE'],
+    [$DC, 'MC4 connector, female', 'Nos', 18, 1, 'Stäubli', 56, 'MC4 CONNECTOR – FEMALE (STAUBLI)'],
+    [$DC, 'MC4 connector, male', 'Nos', 18, 1, 'Stäubli', 56, 'MC4 CONNECTOR – MALE (STAUBLI)'],
+    [$D, 'DC MCB 2 pole 20 A', 'Nos', 18, 1, 'ABB', 850, '2P 20A DC MCB – ABB'],
+    [$D, 'AC MCB 2 pole 32 A', 'Nos', 18, 1, 'ABB', 453, '2P 32A AC MCB – ABB'],
+    [$D, 'AC MCB 2 pole 25 A', 'Nos', 18, 1, 'ABB', 453, '2P 25A AC MCB – ABB'],
+    [$D, 'AC MCB 2 pole 20 A', 'Nos', 18, 1, 'ABB', 453, '2P 20A AC MCB – ABB'],
+    [$M, '40 A DP isolator (2 pole)', 'Nos', 18, 0, 'ABB', 398, '2P 40A ISOLATOR - ABB'],
+    [$M, 'DC isolator 4 pole 32 A, 1000 V', 'Nos', 18, 1, 'ABB', 3000, '4P 1000V 32A DC ISOLAOR – ABB'],
+    [$D, 'DC MCB 2 pole 32 A, 500 V', 'Nos', 18, 1, 'ABB', 815, '2P 500V 32A DC MCB – ABB'],
+    [$D, 'DC SPD 1000 V', 'Nos', 18, 1, 'Mersen', 2200, 'DC SPD 1000V – MERSEN'],
+    [$D, 'DC SPD 600 V', 'Nos', 18, 1, 'Mersen', 828, 'DC SPD 600V – MERSEN'],
+    [$D, 'AC SPD single phase, 2 pole 320 V', 'Nos', 18, 1, 'Mersen', 828, '1PH AC SPD - MERSEN (2P 320V AC SPD - MERSEN)'],
+    [$D, 'Fibox enclosure 380 x 280 x 130 mm', 'Nos', 18, 1, 'Fibox', 1824, 'FIBOX - 380*280*130'],
+    [$D, 'Fibox enclosure 255 x 180 x 100 mm', 'Nos', 18, 1, 'Fibox', 1104, 'FIBOX - 255*180*100'],
+    [$D, 'Fibox enclosure 180 x 180 x 100 mm', 'Nos', 18, 1, 'Fibox', 682, 'FIBOX - 180*180*100'],
+    [$D, 'Fibox enclosure 180 x 130 x 100 mm', 'Nos', 18, 1, 'Fibox', 650, 'FIBOX - 180*130*100'],
+    [$P, 'RPVC conduit pipe 20 mm, medium', 'm', 18, 1, 'Balco', 23.66, '20MM MEDIUM BALCO RPVC'],
+    [$P, 'Aizer – 20 mm PVC conduit slip bend', 'Nos', 18, 0, 'Balco', 7.50, '20MM MEDIUM BALCO PVC BEND'],
+    [$P, 'Aizer – 20 mm PVC conduit elbow', 'Nos', 18, 0, 'Balco', 7.36, '20MM BALCO PP ELBOW'],
+    [$P, 'Aizer – 20 mm PVC conduit coupler', 'Nos', 18, 0, 'Balco', 3.36, '20MM BALCO PVC COUPLER'],
+    [$P, 'Aizer – 20 mm PVC conduit tee', 'Nos', 18, 0, 'Balco', 3.84, '20MM BALCO PP TEE'],
+    [$P, 'RPVC conduit pipe 25 mm, medium', 'm', 18, 1, 'Balco', 28.56, '25MM MEDIUM BALCO RPVC'],
+    [$P, '25 mm PVC conduit bend', 'Nos', 18, 1, 'Balco', 6.70, '25MM MEDIUM BALCO PVC BEND'],
+    [$P, '25 mm PVC conduit coupler', 'Nos', 18, 1, 'Balco', 7.70, '25MM BALCO PVC COUPLER'],
+    [$P, '25 mm PVC conduit elbow', 'Nos', 18, 1, 'Balco', 7.70, '25MM MEDIUM BALCO PVC ELBOW'],
+    [$P, '25 mm PVC conduit tee', 'Nos', 18, 1, 'Balco', 5.06, '25MM BALCO PP TEE'],
+    [$P, 'Conduit saddle 20 mm', 'Nos', 18, 1, '', 1.38, 'SADDLE 20MM'],
+    [$P, 'Conduit saddle 25 mm', 'Nos', 18, 1, '', 1.92, 'SADDLE 25MM'],
+    [$C, 'Nylon cable tie 150 x 3.6 mm, packet', 'Packet', 18, 1, '', 90, 'CABLE TIE 150X3.6MM'],
+    [$E, 'Copper conductor earthing, 12 SWG', 'kg', 18, 1, '', 1750, '12 SWG CU'],
+    [$E, 'Copper conductor earthing, 10 SWG', 'kg', 18, 0, '', 1750, '10 SWG CU'],
+    [$E, 'Copper conductor earthing, 8 SWG', 'kg', 18, 1, '', 1750, '8 SWG CU'],
+    [$C, 'Cable sleeve 5 mm', 'Nos', 18, 1, '', 10, 'CABLE SLEEV 5MM RED / BLACK / BLUE / YELLOW @ ₹10 (GREEN 5MM @ ₹13)'],
+    [$C, '8 mm plastic sleeve', 'Nos', 18, 0, '', 11, 'CABLE SLEEV 8MM RED / BLACK / YELLOW / BLUE'],
+    [$ST, 'Nut bolt 4 mm', 'Nos', 18, 1, '', 4, '4MM NUT BOLT'],
+    [$ST, 'Nut bolt 6 mm', 'Nos', 18, 1, '', 10, '6MM NUT BOLT'],
+    [$ST, 'Nut bolt 8 mm x 2 1/2"', 'Nos', 18, 1, '', 23.5, "8MM NUT BOLT 2 1/2''"],
+    [$A, 'Eye lug 4-6 sq mm', 'Nos', 18, 1, '', 7.21, '4*6 EYE LUG'],
+    [$A, 'Flat lug 4 sq mm', 'Nos', 18, 1, '', 3, '4 FLAT LUG'],
+    [$A, 'Ring lug 4 sq mm', 'Nos', 18, 1, '', 4, '4 RING'],
+    [$A, 'Eye lug 10 sq mm', 'Nos', 18, 1, '', 8, '10 EYE LUG'],
+    [$A, 'Ring lug 10 sq mm', 'Nos', 18, 1, '', 7.2, '10 RING LUG'],
+    [$C, 'Paint, 1 litre', 'Nos', 18, 1, '', 600, 'PAINT 1L'],
+    [$C, 'Paint roller', 'Nos', 18, 1, '', 25, 'ROLLER'],
+    [$C, 'Thinner', 'Nos', 18, 1, '', 106, 'THINNER'],
+    [$ST, 'Mid clamp', 'Nos', 18, 1, '', 22, 'MID CLAMP'],
+    [$ST, 'End clamp', 'Nos', 18, 1, '', 20, 'END CLAMP'],
+    [$ST, 'FRP walkway', 'Nos', 18, 1, '', 650, 'FRP WALKWAY'],
+    [$DC, 'MC4 Y connector', 'Nos', 18, 1, '', 225, 'Y CONNECTOR'],
+    [$ST, 'Anchor bolt 8 mm', 'Nos', 18, 1, '', 12.20, '8MM ANCHOR BOLT'],
+    [$P, 'Drywall screw 3.5 x 50 mm', 'Nos', 18, 1, '', 1.50, 'DRY WALL SCREW 3.5*50'],
+    [$P, 'Drywall screw 1 1/4"', 'Nos', 18, 1, '', 1, 'DRY WALL SCREW 1 1/4”'],
+    [$P, 'Self screw 3/4"', 'Nos', 18, 1, '', 3, "SELF SCREW 3/4''"],
+    [$P, 'Self screw 1 1/2"', 'Nos', 18, 1, '', 8, "1 1/2'' SELF SCREW"],
+    [$P, 'Fischer plug, packet', 'Packet', 18, 1, 'Fischer', 50, 'FISCHER PLUG'],
+    [$ST, 'Tar sheet', 'Nos', 18, 1, '', 111.86, 'TAR SHEET'],
+    [$D, 'MCB DIN rail', 'Nos', 18, 1, '', 75, 'MCB RAIL'],
+    [$D, 'MCB channel, 1 m', 'Nos', 18, 1, '', 81.6, 'MCB CHANNEL 1M'],
+    [$C, 'Welding rod', 'Packet', 18, 1, '', 450, 'WELDING ROD'],
+    [$C, 'Cutting wheel 4"', 'Nos', 18, 1, 'Bullet', 12.204, 'CUTTING WHEEL BULLET GREEN 4"'],
+    [$C, 'Nylon holder', 'Nos', 18, 1, '', 10.50, 'NYLON HOLDER'],
+    [$ST, 'HDGI mounting structure, 3 kW set', 'Set', 18, 1, '', 12000, '3KW HDGI STRUCTURE'],
+    [$ST, 'HDGI mounting structure, 5 kW set', 'Set', 18, 1, '', 20000, '5KW HDGI STRUCTURE'],
+    [$SP, 'Adani DCR bifacial panel, 555 Wp', 'Nos', 5, 1, 'Adani', 555 * 24.5, 'Adani Bifacial 555wp 24.5+tax (₹24.5 per Wp)'],
+    [$SP, 'Adani DCR TOPCon panel, 635 Wp', 'Nos', 5, 1, 'Adani', 635 * 27, 'AdaniTopcon 635wp. 27+tax (₹27 per Wp)'],
+    [$SP, 'Adani non-DCR TOPCon panel, 630 Wp', 'Nos', 5, 1, 'Adani', 630 * 15.75, 'AdaniTopcon non dcr. 630wp15.75tax (₹15.75 per Wp)'],
+    [$I, 'Solis on-grid string inverter (kW not on the list)', 'Nos', 5, 1, 'Solis', 18500, 'STRING INVERTER SOLIS INVERTER'],
+  ];
+  foreach ([[3, 22000], [4, 27500], [5, 33000], [6, 56000], [8, 58000], [10, 60000], [12, 70000], [15, 86000], [20, 91000], [33, 135000], [50, 171000], [125, 375000]] as [$kw, $r])
+    $items[] = [$I, "Sungrow on-grid inverter $kw kW", 'Nos', 5, 1, 'Sungrow', $r, "SUNGROW {$kw}KW"];
+  $items[] = [$I, 'Sparq advanced micro inverter', 'Nos', 5, 1, 'Sparq', 21000, 'SPARQ ADVANCED MICRO INVERTER'];
+  $items[] = [$I, 'JSG micro inverter', 'Nos', 5, 1, 'JSG', 9000, 'JSG'];
+  return [['supplier' => ['Green Factory', 'Green Factory', '77080 00313, 89433 45741, 89433 45715', 'info@greenfactoryindia.com', '', '', "India's first renewable energy supermarket · www.greenfactoryindia.com"],
+    'paper' => ['WhatsApp price list', '2026-12-06'], 'said' => 'On the price list: ', 'keep' => true, 'items' => $items]];
+}
+function acc_sup_v7($db) { acc_sup_bills($db, 'acc_sup_v7', acc_sup_v7_data()); }
 /* Loads supplier bills once (flag $flag): the supplier is found by name or added; a listed item is found by name in any category and
    skipped when it was renamed or deleted; a new item is added unless one of that name is there. Each item gets the bill's price (one per
    item + supplier + brand, so a price already there is replaced) and its dealer price follows it. A list with supplier null only sets
-   the dealer price (not linked to a supplier price). */
+   the dealer price (not linked to a supplier price). Optional per list: 'keep' => true adds the prices as rows only, so an item that
+   already has a dealer price keeps it (an item at 0, or one just added, takes the first of the list's prices for it); 'said' = the
+   note's prefix before the line as printed (default "On the bill: "). */
 function acc_sup_bills($db, $flag, $bills) {
   $chk = $db->prepare('SELECT 1 FROM settings WHERE k=?'); $chk->execute([$flag]);
   if ($chk->fetch()) return;
@@ -354,19 +479,21 @@ function acc_sup_bills($db, $flag, $bills) {
         else $sid = (int)$r['id'];
       }
       [$ref, $date] = $d['paper'];
+      $said = $d['said'] ?? 'On the bill: '; $keep = !empty($d['keep']);
       $sort = (int)$db->query('SELECT COALESCE(MAX(sort),0) FROM acc_materials')->fetchColumn();
       foreach ($d['items'] as [$grp, $iname, $unit, $gst, $new, $brand, $rate, $line]) {
-        $m = $one('SELECT id FROM acc_materials WHERE lower(trim(name))=lower(?)', [$iname]);
+        $m = $one('SELECT id, rate, offer_id FROM acc_materials WHERE lower(trim(name))=lower(?)', [$iname]);
         if (!$m) {
           if (!$new) continue;
           $db->prepare('INSERT INTO acc_materials(grp,name,unit,gst,rate,sort) VALUES(?,?,?,?,0,?)')->execute([$grp, $iname, $unit, $gst, ++$sort]);
-          $m = ['id' => (int)$db->lastInsertId()];
+          $m = ['id' => (int)$db->lastInsertId(), 'rate' => 0, 'offer_id' => null];
         }
         $mid = (int)$m['id'];
         if (!$sid) { $db->prepare('UPDATE acc_materials SET rate=?, offer_id=NULL, updated=CURRENT_TIMESTAMP WHERE id=?')->execute([$rate, $mid]); continue; } /* no supplier: a plain dealer price */
         $o = $one('SELECT id FROM acc_offers WHERE material_id=? AND supplier_id=? AND lower(brand)=lower(?)', [$mid, $sid, $brand]);
-        if ($o) { $oid = (int)$o['id']; $db->prepare('UPDATE acc_offers SET rate=?, ref=?, on_date=?, note=?, updated=CURRENT_TIMESTAMP WHERE id=?')->execute([$rate, $ref, $date, 'On the bill: ' . $line, $oid]); }
-        else { $db->prepare('INSERT INTO acc_offers(material_id,supplier_id,brand,rate,ref,on_date,note) VALUES(?,?,?,?,?,?,?)')->execute([$mid, $sid, $brand, $rate, $ref, $date, 'On the bill: ' . $line]); $oid = (int)$db->lastInsertId(); }
+        if ($o) { $oid = (int)$o['id']; $db->prepare('UPDATE acc_offers SET rate=?, ref=?, on_date=?, note=?, updated=CURRENT_TIMESTAMP WHERE id=?')->execute([$rate, $ref, $date, $said . $line, $oid]); }
+        else { $db->prepare('INSERT INTO acc_offers(material_id,supplier_id,brand,rate,ref,on_date,note) VALUES(?,?,?,?,?,?,?)')->execute([$mid, $sid, $brand, $rate, $ref, $date, $said . $line]); $oid = (int)$db->lastInsertId(); }
+        if ($keep && (float)$m['rate'] > 0 && (int)$m['offer_id'] !== $oid) continue; /* rows only: the dealer price in use stays (unless it is this very price) */
         $db->prepare('UPDATE acc_materials SET rate=?, offer_id=?, updated=CURRENT_TIMESTAMP WHERE id=?')->execute([$rate, $oid, $mid]);
       }
     }
