@@ -15,23 +15,28 @@ const KSEB_GEN_DAYS = 200; /* owner's rule (2026-11-14): the KSEB papers made in
 const GEN_KEEP = ['kseb' => ['checklist', GEN_LIFE_DAYS], 'bank' => ['loans', GEN_LIFE_DAYS], 'quote' => ['quotes', GEN_LIFE_DAYS], 'receipt' => ['payments', GEN_LIFE_DAYS],
   'tax' => ['finance', 0], 'warranty' => ['customers', 0], 'service' => ['service', 0]]; /* service: the job's service report (app58.js), kept until deleted */
 const TRASH_FILE_COLS = ['files' => 'path', 'datasheets' => 'path', 'survey_files' => 'path', 'service_files' => 'path', 'wa_msgs' => 'file_path', 'quote_sign' => 'file'];
+/* files kept in the public uploads/ folder (shown before sign-in), not data/uploads: moved to the bin as data.pub and back to uploads/ */
+const TRASH_PUB_COLS = ['login_walls' => 'file'];
 
 /* Meta lead forms: the ids of leads somebody deleted. The sync reads the same leads from Meta again and again, so without this list a
    deleted lead came back as a new lead (with its alert) at the next sync - and for good once the Recycle bin had emptied. */
 function meta_gone_add($mid) { $mid = trim((string)$mid); if ($mid !== '') q('INSERT OR IGNORE INTO meta_gone(meta_id) VALUES(?)', [$mid]); }
 function trash_dir() { $d = dirname(__DIR__) . '/data/trash'; if (!is_dir($d)) mkdir($d, 0750, true); return $d; }
 function up_dir() { $d = dirname(__DIR__) . '/data/uploads'; if (!is_dir($d)) mkdir($d, 0750, true); return $d; }
+function pub_dir() { return dirname(__DIR__) . '/uploads'; }
 
 // $spec: list of [table, where, params] in parent-first order. $needs: [[table, id, label]] that must exist to restore.
 // $relink: [[table, column, value, ids]] re-applied on restore (links the delete had cleared).
 function trash_put($kind, $label, array $spec, array $needs = [], array $relink = []) {
-  $data = ['rows' => [], 'files' => [], 'needs' => $needs, 'relink' => $relink];
+  $data = ['rows' => [], 'files' => [], 'pub' => [], 'needs' => $needs, 'relink' => $relink];
   foreach ($spec as [$t, $w, $p]) {
     $rs = rows("SELECT * FROM $t WHERE $w", $p); if (!$rs) continue;
     $data['rows'][] = [$t, $rs];
     if ($t === 'leads') foreach ($rs as $r) meta_gone_add($r['meta_id'] ?? ''); /* a deleted Meta lead must not come in again with the next sync */
     if (isset(TRASH_FILE_COLS[$t])) foreach ($rs as $r) { $f = basename((string)($r[TRASH_FILE_COLS[$t]] ?? '')); if ($f === '') continue;
       if (is_file(up_dir() . "/$f") && @rename(up_dir() . "/$f", trash_dir() . "/$f")) $data['files'][] = $f; }
+    if (isset(TRASH_PUB_COLS[$t])) foreach ($rs as $r) { $f = basename((string)($r[TRASH_PUB_COLS[$t]] ?? '')); if ($f === '') continue;
+      if (is_file(pub_dir() . "/$f") && @rename(pub_dir() . "/$f", trash_dir() . "/$f")) $data['pub'][] = $f; }
   }
   if (!$data['rows']) return 0;
   q('INSERT INTO trash(kind,label,data,deleted_by,deleted_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)', [$kind, mb_substr($label, 0, 200), json_encode($data, JSON_UNESCAPED_UNICODE), $_SESSION['name'] ?? 'System']);
@@ -118,6 +123,7 @@ function trash_restore($id) {
     $db->commit();
   } catch (Throwable $e) { $db->rollBack(); qs_restore_done($qs, false); fail('Could not restore: ' . $e->getMessage()); }
   foreach ($d['files'] ?? [] as $f) if (is_file(trash_dir() . "/$f")) @rename(trash_dir() . "/$f", up_dir() . "/$f");
+  foreach ($d['pub'] ?? [] as $f) { $f = basename($f); if (is_file(trash_dir() . "/$f")) { if (!is_dir(pub_dir())) mkdir(pub_dir(), 0755, true); @rename(trash_dir() . "/$f", pub_dir() . "/$f"); } }
   qs_restore_done($qs, true); /* the seal back on the stored doc, the customer's Documents copy signed again */
   if ($t['kind'] === 'Document (expired)') foreach ($d['rows'] ?? [] as [$tb, $rs]) if ($tb === 'files') foreach ($rs as $r) q('UPDATE files SET created=CURRENT_TIMESTAMP WHERE id=?', [$r['id']]); /* a fresh keeping time */
   q('DELETE FROM trash WHERE id=?', [$id]);
@@ -125,7 +131,7 @@ function trash_restore($id) {
 }
 function trash_purge_row($t) {
   $d = json_decode($t['data'], true) ?: [];
-  foreach ($d['files'] ?? [] as $f) @unlink(trash_dir() . '/' . basename($f));
+  foreach (array_merge($d['files'] ?? [], $d['pub'] ?? []) as $f) @unlink(trash_dir() . '/' . basename($f));
   q('DELETE FROM trash WHERE id=?', [$t['id']]);
 }
 

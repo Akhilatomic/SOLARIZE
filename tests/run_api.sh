@@ -34,6 +34,7 @@ RC=0
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/pipe_flex_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/disc_remind_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/disc_type_test.php" "http://localhost:$PORT" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/signin_walls_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/audit_log_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/presence_time_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/proj_dupe_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1

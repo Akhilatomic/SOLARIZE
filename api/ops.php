@@ -129,24 +129,44 @@ function settings_out() {
 }
 function handle_settings($a) {
   if ($a === 'get') out(settings_out());
-  need('settings', in_array($a, ['save', 'upload_bg', 'remove_bg']));
-  if ($a === 'upload_bg' || $a === 'remove_bg') {
+  need('settings', in_array($a, ['save', 'wall_add', 'wall_set', 'wall_del']));
+  /* Sign-in wallpapers (Settings › Company › Sign-in screen; owner 2026-12-06): a gallery of photos in uploads/ plus the built-in
+     goldfish tank; each device shows the next switched-on one each time the sign-in page opens (LG.wallPick, app53.js). Admin only. */
+  if ($a === 'walls') out(['tank' => branding()['tank'], 'walls' => login_walls(), 'max' => LOGIN_WALLS_MAX]);
+  if (in_array($a, ['wall_add', 'wall_set', 'wall_del'], true)) {
     if (($_SESSION['role'] ?? '') !== 'admin') fail('Admin only', 403);
     $dir = dirname(__DIR__) . '/uploads';
-    if (!is_dir($dir)) mkdir($dir, 0755, true);
-    file_put_contents("$dir/.htaccess", "Options -Indexes\n<FilesMatch \"\\.(?!(jpe?g|png|webp)$)[^.]+$\">\n  Require all denied\n</FilesMatch>\n");
-    $cur = settings()['login'];
-    $olds = glob("$dir/login-bg-*") ?: [];
-    if ($a === 'remove_bg') { $cur['bg'] = ''; }
-    else {
-      $ext = sec_upload($_FILES['file'] ?? null, ['image'], 6);
+    if ($a === 'wall_add') {
+      if ((int)row('SELECT COUNT(*) n FROM login_walls')['n'] >= LOGIN_WALLS_MAX) fail('Up to ' . LOGIN_WALLS_MAX . ' wallpapers — delete one first');
+      $fl = $_FILES['file'] ?? null; $ext = sec_upload($fl, ['image'], 8);
+      if (!is_dir($dir)) mkdir($dir, 0755, true);
+      file_put_contents("$dir/.htaccess", "Options -Indexes\n<FilesMatch \"\\.(?!(jpe?g|png|webp)$)[^.]+$\">\n  Require all denied\n</FilesMatch>\n");
       $name = 'login-bg-' . bin2hex(random_bytes(5)) . '.' . $ext;
-      if (!move_uploaded_file($fl['tmp_name'], "$dir/$name")) fail('Could not save image', 500);
-      $cur['bg'] = $name; $olds = array_diff($olds, ["$dir/$name"]);
+      if (!move_uploaded_file($fl['tmp_name'], "$dir/$name")) fail('Could not save the wallpaper', 500);
+      q('INSERT INTO login_walls(file, shown, dim, added_by) VALUES(?,1,35,?)', [$name, (string)($_SESSION['name'] ?? '')]);
+      $id = (int)db()->lastInsertId(); audit('wall_add', 'login_walls', $id, $name);
+      out(['ok' => true, 'wall' => array_values(array_filter(login_walls(), fn($w) => $w['id'] === $id))[0] ?? null, 'brand' => branding()]);
     }
-    foreach ($olds as $old) @unlink($old);
-    q('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', ['login', json_encode($cur)]);
-    audit($a, 'settings', null, 'login'); out(['ok' => true, 'brand' => branding()]);
+    $in = body(); $id = $in['id'] ?? null;
+    if ($a === 'wall_set' && $id === 'tank') { /* the goldfish tank: on or off only, never deleted */
+      $cur = (settings()['login'] ?: []) + defaults()['login']; $cur['tank'] = !empty($in['shown']) ? 1 : 0;
+      q('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', ['login', json_encode($cur, JSON_UNESCAPED_UNICODE)]);
+      audit('wall_set', 'settings', null, 'goldfish tank ' . ($cur['tank'] ? 'on' : 'off')); out(['ok' => true, 'brand' => branding()]);
+    }
+    $w = row('SELECT * FROM login_walls WHERE id=?', [(int)$id]); if (!$w) fail('That wallpaper is gone — it may have been deleted', 404);
+    if ($a === 'wall_set') {
+      $set = []; $p = [];
+      if (array_key_exists('shown', $in)) { $set[] = 'shown=?'; $p[] = !empty($in['shown']) ? 1 : 0; }
+      if (array_key_exists('dim', $in)) { if (!is_numeric($in['dim'])) fail('Darkness: a number from 0 to 80'); $set[] = 'dim=?'; $p[] = max(0, min(80, (int)round((float)$in['dim']))); }
+      if (!$set) fail('Nothing to change');
+      $p[] = (int)$w['id']; q('UPDATE login_walls SET ' . implode(',', $set) . ' WHERE id=?', $p);
+      audit('wall_set', 'login_walls', (int)$w['id'], implode(', ', array_map(fn($c, $v) => strtok($c, '=') . " $v", $set, array_slice($p, 0, -1))));
+      out(['ok' => true, 'brand' => branding()]);
+    }
+    /* wall_del: to the Recycle bin with its file (api/trash.php TRASH_PUB_COLS), back in uploads/ on restore */
+    $tid = trash_put('Sign-in wallpaper', 'Wallpaper ' . $w['file'] . ($w['added_by'] !== '' ? ' · added by ' . $w['added_by'] : ''), [['login_walls', 'id=?', [(int)$w['id']]]]);
+    q('DELETE FROM login_walls WHERE id=?', [(int)$w['id']]);
+    audit('wall_del', 'login_walls', (int)$w['id'], $w['file']); out(['ok' => true, 'trash_id' => $tid, 'brand' => branding()]);
   }
   if ($a === 'save') {
     if (($_SESSION['role'] ?? '') !== 'admin') fail('Admin only', 403);
@@ -169,7 +189,7 @@ function handle_settings($a) {
       $val = $clean; }
     if ($k === 'doc_types') { $clean = []; foreach ((array)$val as $x) { if (!is_scalar($x)) continue; $x = mb_substr(trim((string)$x), 0, 60); if ($x !== '' && !in_array($x, $clean, true)) $clean[] = $x; }
       if (!$clean) fail('Keep at least one document type'); $val = array_slice($clean, 0, 60); }
-    if ($k === 'login') { $val =['bg' => settings()['login']['bg'], 'tagline' => mb_substr((string)($val['tagline'] ?? ''), 0, 80), 'dim' => max(0, min(80, (int)($val['dim'] ?? 35)))]; }
+    if ($k === 'login') { $cur = (settings()['login'] ?: []) + defaults()['login']; $val = ['tagline' => mb_substr(trim((string)($val['tagline'] ?? '')), 0, 80), 'tank' => (int)$cur['tank'] ? 1 : 0]; } /* the tank switch has its own action (wall_set) */
     q('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', [$k, json_encode($val, JSON_UNESCAPED_UNICODE)]);
     audit('settings', 'settings', null, $k); out(['ok' => true]);
   }

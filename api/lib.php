@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 93; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 94; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -571,6 +571,17 @@ function migrate($db) {
      [[field, old, new], …]), auto = 1 for a line written by the request recorder (not by an audit() call), n = how many repeats it folds */
   $addCols('audit_log', ['uid' => 'INTEGER', 'role' => "TEXT DEFAULT ''", 'm' => "TEXT DEFAULT ''", 'a' => "TEXT DEFAULT ''", 'ip' => "TEXT DEFAULT ''", 'chg' => 'TEXT', 'auto' => 'INTEGER DEFAULT 0', 'n' => 'INTEGER DEFAULT 1']);
   foreach (['audit_created ON audit_log(created)', 'audit_ent ON audit_log(entity, entity_id)', 'audit_uid ON audit_log(uid, id)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
+  /* v94: sign-in wallpapers (Settings › Company › Sign-in screen): one row per photo in uploads/ (shown 0/1, dim 0-80 = the shade
+     behind the card). The single photo of before (settings login.bg + dim) becomes the first wallpaper, once. */
+  $db->exec("CREATE TABLE IF NOT EXISTS login_walls(id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT DEFAULT '', shown INTEGER DEFAULT 1, dim INTEGER DEFAULT 35, added_by TEXT DEFAULT '', created TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $lg = $db->query("SELECT v FROM settings WHERE k='login'")->fetchColumn();
+  if ($lg !== false) { $lv = json_decode($lg, true) ?: [];
+    if (array_key_exists('bg', $lv) || array_key_exists('dim', $lv)) {
+      $f = basename((string)($lv['bg'] ?? ''));
+      if ($f !== '' && is_file(dirname(__DIR__) . "/uploads/$f")) { $st = $db->prepare('SELECT 1 FROM login_walls WHERE file=?'); $st->execute([$f]);
+        if (!$st->fetchColumn()) $db->prepare('INSERT INTO login_walls(file, shown, dim, added_by) VALUES(?,1,?,?)')->execute([$f, max(0, min(80, (int)($lv['dim'] ?? 35))), 'Admin']); }
+      unset($lv['bg'], $lv['dim']);
+      $db->prepare("UPDATE settings SET v=? WHERE k='login'")->execute([json_encode($lv, JSON_UNESCAPED_UNICODE)]); } }
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 
@@ -654,7 +665,7 @@ function defaults() {
     'customer_target' => 2000, // customers per year (dashboard: Customer target)
     'role_perms' => [],
     'ds_categories' => ['Solar Panel', 'On-Grid String Inverter', 'Micro Inverter', 'SolarEdge'],
-    'login' => ['bg' => '', 'tagline' => 'Max speed CRM', 'dim' => 35],
+    'login' => ['tagline' => 'Max speed CRM', 'tank' => 1], /* tank = the goldfish tank is in the sign-in rotation; the wallpapers are rows of login_walls (v94) */
     'lead_sources' => ['Meta Ads','Referral','Walk-in','Website','Google','Existing customer','Other'],
     'lead_statuses' => ['New','Contacted','Site Visit','Quoted','Won','Lost'],
     'project_stages' => ['Customer','KSEB feasibility check','Loan registration','KSEB feasibility payment','KSEB registration fee payment','PMSG portal registration','Material delivery','Structure installation','Electrical installation','KSEB documents submission','DISCOM inspection','DISCOM net-meter commissioning','Subsidy process','Tax bill generation','Warranty card delivery','Project completed'],
@@ -754,13 +765,21 @@ function pick($in, $cols) {
   return $r;
 }
 
+/* the sign-in page's look (auth/status brand): tagline, whether the goldfish tank is in the rotation, and the switched-on wallpapers
+   whose file is there (oldest first). Each device shows the next one in turn (LG.wallPick, app53.js). */
 function branding() {
-  $v = defaults()['login'];
-  $r = row("SELECT v FROM settings WHERE k='login'");
-  if ($r) $v = array_merge($v, json_decode($r['v'], true) ?: []);
-  $bg = basename((string)$v['bg']);
-  $ok = $bg !== '' && is_file(dirname(__DIR__) . '/uploads/' . $bg);
-  return ['bg' => $ok ? 'uploads/' . $bg . '?v=' . filemtime(dirname(__DIR__) . '/uploads/' . $bg) : '', 'tagline' => (string)$v['tagline'], 'dim' => max(0, min(80, (int)$v['dim']))];
+  $v = (settings()['login'] ?: []) + defaults()['login'];
+  return ['tagline' => (string)$v['tagline'], 'tank' => !empty($v['tank']), 'walls' => array_values(array_map(fn($w) => ['id' => $w['id'], 'url' => $w['url'], 'dim' => $w['dim']], array_filter(login_walls(), fn($w) => $w['shown'])))];
+}
+const LOGIN_WALLS_MAX = 20; /* sign-in wallpapers kept at most */
+/* every wallpaper row whose file is in uploads/ (a file deleted by hand leaves its row out) */
+function login_walls() {
+  $dir = dirname(__DIR__) . '/uploads'; $r = [];
+  foreach (rows('SELECT * FROM login_walls ORDER BY id') as $w) {
+    $f = basename((string)$w['file']); if ($f === '' || !is_file("$dir/$f")) continue;
+    $r[] = ['id' => (int)$w['id'], 'url' => "uploads/$f?v=" . filemtime("$dir/$f"), 'dim' => max(0, min(80, (int)$w['dim'])), 'shown' => (int)$w['shown'] ? 1 : 0, 'added_by' => (string)$w['added_by'], 'created' => (string)$w['created']];
+  }
+  return $r;
 }
 
 function strip_fin($r) {
