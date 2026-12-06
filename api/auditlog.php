@@ -54,7 +54,7 @@ function alog_target($m, $a, $in) {
   if ($id > 0) {
     if (isset($T[$m])) return [$T[$m], $id, 1];
     if ($m === 'calendar' && in_array($a, ['save', 'status', 'move', 'delete'], true)) return ($in['kind'] ?? '') === 'appt' ? ['leads', $id, 1] : ['events', $id, 1];
-    if ($m === 'survey' && in_array($a, ['save', 'delete'], true)) return ['surveys', $id, 1];
+    if ($m === 'survey' && in_array($a, ['save', 'skip', 'delete'], true)) return ['surveys', $id, 1];
     if ($m === 'service' && in_array($a, ['save', 'status', 'delete', 'note'], true)) return ['tickets', $id, 1];
     if ($m === 'admin' && in_array($a, ['user_save', 'user_active', 'user_signout', 'user_delete'], true)) return ['users', $id, 1];
   }

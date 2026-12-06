@@ -1,6 +1,6 @@
 // Site survey — the first stage of a project: who visits the site, site photos, confirmed products & structure, site plan (api/survey.php).
 const SV = { tab: 'open' };
-const SV_ST = { 'To visit': 'y', 'In progress': 'b', Done: 'g' };
+const SV_ST = { 'To visit': 'y', 'In progress': 'b', Done: 'g', Skipped: '' }; /* Skipped = grey: the admin skipped it (old customer, no visit needed) */
 const svDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
 const svImg = (id, dl) => `api.php?m=survey&a=img&id=${+id}${dl ? '&dl=1' : ''}`;
 
@@ -25,14 +25,15 @@ async function svAddBox(who) {
 
 // ---------- list ----------
 async function pgSurveys() {
-  const d = await api('survey', 'list'), rows = d.rows, open = rows.filter(r => r.status !== 'Done'), mine = open.filter(r => r.assigned_to == ME.id);
-  const show = SV.tab === 'done' ? rows.filter(r => r.status === 'Done') : SV.tab === 'mine' ? mine : SV.tab === 'all' ? rows : open;
+  const d = await api('survey', 'list'), rows = d.rows, open = rows.filter(r => r.status !== 'Done' && r.status !== 'Skipped'), mine = open.filter(r => r.assigned_to == ME.id), skipped = rows.filter(r => r.status === 'Skipped');
+  if (SV.tab === 'skipped' && !skipped.length) SV.tab = 'open';
+  const show = SV.tab === 'done' ? rows.filter(r => r.status === 'Done') : SV.tab === 'skipped' ? skipped : SV.tab === 'mine' ? mine : SV.tab === 'all' ? rows : open;
   $('#main').innerHTML = `<div class="bar pghd"><div><div class="mut pghd-s">First stage of a project: site photos, products and structure, site plan. Add a lead or customer from its action menu.</div></div><span class="sp"></span>
     <button class="btn sec" id="svblank" title="A blank site survey form to print: fill it on paper at the site, then enter the details here"><i class="i i-download"></i> Blank form (PDF)</button>
-    <div class="tabs u-m0">${[['open', `To do (${open.length})`], ...(d.all ? [['mine', `Mine (${mine.length})`]] : []), ['done', 'Done'], ['all', 'All']].map(([k, l]) => `<button data-svt="${k}" class="${SV.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="tabs u-m0">${[['open', `To do (${open.length})`], ...(d.all ? [['mine', `Mine (${mine.length})`]] : []), ['done', 'Done'], ...(skipped.length ? [['skipped', `Skipped (${skipped.length})`]] : []), ['all', 'All']].map(([k, l]) => `<button data-svt="${k}" class="${SV.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
    <div class="card tw u-p0"><table id="svt"><thead><tr><th>Name</th><th>Place</th><th>Survey by</th><th>Visit</th><th>Status</th><th class="num">Files</th></tr></thead><tbody>
    ${show.map(r => `<tr data-sv="${r.id}" style="cursor:pointer"><td><b>${esc(r.name || '—')}</b> ${r.lead_id ? '<span class="pill b">Lead</span>' : ''}${r.stage ? ` <span class="pill" title="Pipeline stage">${esc(r.stage)}</span>` : ''}<br><small class="mut">${esc(r.phone || '')}</small></td><td>${esc(r.place || '—')}${r.note ? `<br><small class="mut">${esc(r.note)}</small>` : ''}</td>
-     <td>${esc(r.assigned_name || '—')}</td><td>${r.visit_date ? `<span class="${r.status !== 'Done' && r.visit_date < today() ? 'over' : ''}">${svDate(r.visit_date)}</span>` : '<span class="mut">Not set</span>'}</td><td>${pill(r.status, SV_ST[r.status])}</td><td class="num">${r.files || ''}</td></tr>`).join('') || `<tr><td colspan="6" class="mut">${SV.tab === 'done' ? 'No finished surveys yet' : 'Nothing to survey. Open a lead or customer’s action menu and choose “Add to site survey”.'}</td></tr>`}</tbody></table></div>`;
+     <td>${esc(r.assigned_name || '—')}</td><td>${r.visit_date ? `<span class="${r.status !== 'Done' && r.status !== 'Skipped' && r.visit_date < today() ? 'over' : ''}">${svDate(r.visit_date)}</span>` : '<span class="mut">Not set</span>'}</td><td>${pill(r.status, SV_ST[r.status])}</td><td class="num">${r.files || ''}</td></tr>`).join('') || `<tr><td colspan="6" class="mut">${SV.tab === 'done' ? 'No finished surveys yet' : 'Nothing to survey. Open a lead or customer’s action menu and choose “Add to site survey”.'}</td></tr>`}</tbody></table></div>`;
   $$('[data-svt]').forEach(b => b.onclick = () => { SV.tab = b.dataset.svt; pgSurveys(); });
   $('#svblank').onclick = e => svFormDownload(null, e.currentTarget);
   $$('[data-sv]').forEach(tr => tr.onclick = () => location.hash = '#/survey/' + tr.dataset.sv);
@@ -48,7 +49,7 @@ async function svShrink(file) {
 }
 async function pgSurvey(id) {
   let d; try { d = await api('survey', 'get', undefined, '&id=' + (+id)); } catch (e) { $('#main').innerHTML = '<p class="mut">This site survey could not be opened. <a href="#/survey">Back to the list</a></p>'; return; }
-  const s = d.survey, t = d.target, done = s.status === 'Done', ed = !!d.can_edit && !done, P = d.products || {};
+  const s = d.survey, t = d.target, done = s.status === 'Done' || s.status === 'Skipped', skipped = s.status === 'Skipped', ed = !!d.can_edit && !done, P = d.products || {};
   const files = k => d.files.filter(f => f.slot === k), isPdf = f => /\.pdf$/i.test(f.name);
   const fld = (g, k, l, o = {}) => `<div${o.full ? ' class="full"' : o.wide ? ' class="wide"' : ''}><label>${l}</label>${o.area ? `<textarea data-g="${g}" data-k="${k}" rows="2" ${ed ? '' : 'disabled'}>${esc(d[g][k] || '')}</textarea>` : `<input data-g="${g}" data-k="${k}" value="${esc(d[g][k] || '')}" ${o.n ? 'inputmode="decimal"' : ''} ${o.date ? 'type="date"' : ''} ${o.list ? `list="svl-${k}"` : ''} ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${ed ? '' : 'disabled'}>`}${o.list ? `<datalist id="svl-${k}">${o.list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}</div>`;
   const thumbs = k => files(k).map(f => `<div class="sv-ph">${isPdf(f) ? `<a class="sv-pdf" href="${svImg(f.id)}" target="_blank" title="${esc(f.name)}"><i class="i i-file"></i><span>${esc(f.name)}</span></a>` : `<a href="${svImg(f.id)}" target="_blank" title="${esc(f.name)} · ${esc(f.user || '')}"><img loading="lazy" src="${svImg(f.id)}" alt="${esc(d.slots[k])}"></a>`}${ed ? `<button class="sv-del" data-svdel="${f.id}" title="Delete"><i class="i i-x"></i></button>` : ''}</div>`).join('');
@@ -68,7 +69,8 @@ async function pgSurvey(id) {
      <div class="sv-hr"><div class="sv-ctl"><div><label>Survey by</label>${d.can_assign && !done ? `<select id="svby">${d.users.map(u => `<option value="${u.id}" ${u.id == s.assigned_to ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : `<b class="sv-by">${esc(s.assigned_name || '—')}</b>`}</div>
       <div><label>Visit date</label><input type="date" id="svvd" value="${esc(s.visit_date || '')}" ${ed ? '' : 'disabled'}></div></div>
       <button class="btn sec" id="svpdf" title="This survey as a paper form: name, place and what is already entered are printed in, the rest is filled by hand at the site"><i class="i i-download"></i> Paper form (PDF)</button></div></div>
-   ${done ? `<div class="sv-done"><i class="i i-check"></i> Survey marked done${s.done_at ? ' on ' + dmy(s.done_at.slice(0, 10)) : ''}.${d.can_edit ? ' <button class="btn sec sm" id="svre">Reopen</button>' : ''}</div>` : ''}
+   ${skipped ? `<div class="sv-done sv-skp"><span><b>Survey skipped</b> — no site visit needed${s.skip_reason ? ' · ' + esc(s.skip_reason) : ''}<small class="mut"> · ${esc(s.skip_by || 'Admin')}${s.done_at ? ', ' + dmy(s.done_at.slice(0, 10)) : ''}</small></span>${d.can_skip ? ' <button class="btn sec sm" id="svunskip"><i class="i i-undo"></i> Undo skip</button>' : ''}</div>`
+     : done ? `<div class="sv-done"><i class="i i-check"></i> Survey marked done${s.done_at ? ' on ' + dmy(s.done_at.slice(0, 10)) : ''}.${d.can_edit ? ' <button class="btn sec sm" id="svre">Reopen</button>' : ''}</div>` : ''}
    <nav class="sv-nav" aria-label="Survey steps">${STEPS.map((x, i) => `<button type="button" data-svgo="${i + 1}"><span class="sv-no">${i + 1}</span><span class="sv-nt"><b>${x}</b><small data-svnv="${i + 1}"></small></span></button>`).join('')}</nav>
    ${sec(1, 'Site photos', `<div class="sv-slots">${slot('roof', 'Whole roof from two or three sides, and any shade from trees, tanks or buildings.')}${slot('inverter', 'The wall for the inverter and DB boxes, and the route to the meter.')}${slot('earth', 'Where the earth pits will be dug, and the existing earthing if any.')}${slot('other', 'Meter board, KSEB pole, roof access, anything else worth keeping.')}</div>`)}
    ${sec(2, 'Products and structure', `<div class="card">
@@ -85,7 +87,7 @@ async function pgSurvey(id) {
      ${fld('plan', 'plan_size', 'Panel size (mm)', { ph: 'e.g. 2382 × 1138' })}${fld('plan', 'plan_gap', 'Gap between panels', { ph: 'e.g. 3 cm' })}${fld('plan', 'plan_facing', 'Panels face', { list: L.orientation })}${fld('plan', 'plan_note', 'Plan notes', { area: 1, full: 1 })}</div></div>`)}
    ${sec(4, 'Site details', `<div class="card">${site.map(([title, fs]) => `<div class="sv-sub">${esc(title)}</div><div class="fg sv-fg">${fs.map(([k, l, ty]) => fld('site', k, l, { n: ty === 'n', date: ty === 'date', list: L[k] })).join('')}</div>`).join('')}
      <div class="fg sv-fg">${fld('site', 'site_remarks', 'Site remarks', { area: 1, full: 1 })}</div></div>`)}
-   ${d.can_edit && !done ? `<div class="sv-bar"><span class="mut" id="svmsg"></span><span class="sp"></span><button class="btn sec" id="svsave">Save</button><button class="btn ok" id="svdone"><i class="i i-check"></i> Save and mark survey done</button></div>` : ''}`;
+   ${d.can_edit && !done ? `<div class="sv-bar"><span class="mut" id="svmsg"></span><span class="sp"></span><button class="btn sec" id="svsave">Save</button><button class="btn ok" id="svdone"><i class="i i-check"></i> Save and mark survey done</button>${d.can_skip ? '<button class="btn sec sv-skip" id="svskip" title="Old customer whose site was seen before the CRM: no visit needed, so the survey leaves the To do list. Admin only; you can undo it.">Skip survey</button>' : ''}</div>` : ''}`;
 
   /* how far each step is: shown in the strip and beside each step's title, and kept in step while typing */
   const stat = () => { const n = g => $$(`#main [data-g="${g}"]`), fill = g => n(g).filter(i => i.value.trim()).length, ph = req.filter(k => files(k).length).length, okc = $('#svok').checked;
@@ -102,11 +104,19 @@ async function pgSurvey(id) {
   let dirty = false; $$('#main [data-g], #svok').forEach(i => i.addEventListener('input', () => { dirty = true; if ($('#svmsg')) $('#svmsg').textContent = 'Not saved yet'; }));
   const save = async extra => { await api('survey', 'save', { id: s.id, site: grab('site'), plant: grab('plant'), plan: grab('plan'), confirmed: $('#svok').checked ? 1 : 0, visit_date: $('#svvd').value, ...(extra || {}) }); dirty = false; };
   const keep = async () => { if (dirty && ed) { try { await save(); } catch (e) { return false; } } return true; }; /* typed values are saved before the page redraws */
-  if ($('#svsave')) $('#svsave').onclick = async e => { e.currentTarget.disabled = true; try { await save(); toast('Survey saved'); pgSurvey(id); } catch (x) { e.currentTarget.disabled = false; } };
-  if ($('#svdone')) $('#svdone').onclick = async e => {
+  if ($('#svsave')) $('#svsave').onclick = async e => { const b = e.currentTarget; b.disabled = true; try { await save(); toast('Survey saved'); pgSurvey(id); } catch (x) { b.disabled = false; } };
+  if ($('#svdone')) $('#svdone').onclick = async e => { const b = e.currentTarget; /* read before any await: the browser clears currentTarget once the click is over */
     const miss = ['roof', 'inverter', 'earth'].filter(k => !files(k).length).map(k => d.slots[k]).concat(plan.length ? [] : ['Site plan']).concat($('#svok').checked ? [] : ['products not confirmed']);
     if (miss.length && !await ask('Still missing: ' + miss.join(', ') + '.\n\nMark the survey done anyway?')) return;
-    e.currentTarget.disabled = true; try { await save({ status: 'Done' }); toast('Site survey marked done'); pgSurvey(id); } catch (x) { e.currentTarget.disabled = false; } };
+    b.disabled = true; try { await save({ status: 'Done' }); toast('Site survey marked done'); pgSurvey(id); } catch (x) { b.disabled = false; } };
+  /* admin only: an old customer needs no site visit — the survey leaves the To do list (Skipped tab), Undo skip puts it back */
+  if ($('#svskip')) $('#svskip').onclick = async e => { const b = e.currentTarget;
+    const why = await askText(`Skip the site survey for ${t.name}?
+
+For an old customer whose site was seen before the CRM: no visit is needed, so it leaves the To do list. You can undo it later. Reason (optional):`, 'Old customer');
+    if (why === null) return; if (!await keep()) return; b.disabled = true;
+    try { await api('survey', 'skip', { id: s.id, reason: why }); toast('Site survey skipped'); pgSurvey(id); } catch (x) { b.disabled = false; } };
+  if ($('#svunskip')) $('#svunskip').onclick = async e => { e.currentTarget.disabled = true; try { await api('survey', 'skip', { id: s.id, undo: 1 }); toast('Skip undone · back on the To do list'); } finally { pgSurvey(id); } };
   if ($('#svre')) $('#svre').onclick = async () => { await api('survey', 'save', { id: s.id, status: 'In progress' }); pgSurvey(id); };
   if ($('#svby')) $('#svby').onchange = async e => { if (!await keep()) return; try { await api('survey', 'save', { id: s.id, assigned_to: +e.target.value }); toast('Survey handed to ' + e.target.selectedOptions[0].textContent); } finally { pgSurvey(id); } };
   if (ed) $('#svvd').onchange = () => { dirty = true; keep().then(ok => ok && toast('Visit date saved')); };

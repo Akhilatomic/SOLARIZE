@@ -1318,6 +1318,9 @@ html.touch .rmh-b.n{width:auto;min-width:34px;padding:0 8px}
 @media(prefers-reduced-motion:reduce){.sv-no,.sv-drop,.sv-ok{transition:none}}
 .sv-sh .sv-no{background:var(--text);color:var(--white)}
 @media(min-width:1100px){.sv-sec .sv-fg{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* admin's Skip survey (old customers): kept apart from Save at the right end; the skipped note is grey, not green */
+.sv-bar .sv-skip{margin-left:auto}.sv-done.sv-skp{background:var(--fill);color:var(--text-2)}.sv-done.sv-skp b{color:var(--tx)}
+@media(max-width:820px){.sv-bar .sv-skip{flex:1 1 100%;margin-left:0}}
 
 /* Subsidy tracker (app47.js) */
 .sdy-bar{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}.sdy-bar input{flex:1;min-width:180px;max-width:360px}.sdy-bar .btn{margin-left:auto;display:inline-flex;align-items:center;gap:6px}.sdy-bar .btn .i{width:14px;height:14px}

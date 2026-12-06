@@ -88,6 +88,28 @@ chk(call($eng, 'survey', 'save', ['id' => $s1, 'status' => 'In progress'])['_cod
 chk(call($eng, 'survey', 'delete', ['id' => $s1])['_code'] === 403, 'the surveyor cannot remove a survey');
 chk(call($sal, 'survey', 'delete', ['id' => $s1])['_code'] === 200 && !$db->query("SELECT 1 FROM surveys WHERE id=$s1")->fetch() && !$db->query("SELECT 1 FROM survey_files WHERE survey_id=$s1")->fetch(), 'the person who added it removes it (Recycle bin)');
 
+/* skip — admin only, for old customers whose site was seen before the CRM */
+chk(call($sal, 'survey', 'skip', ['id' => $s2, 'reason' => 'Old customer'])['_code'] === 403, 'only the admin can skip a survey');
+call($sal, 'survey', 'save', ['id' => $s2, 'status' => 'Skipped']);
+chk($db->query("SELECT status FROM surveys WHERE id=$s2")->fetch()['status'] === 'To visit', 'a normal save cannot set Skipped');
+$r = call($admin, 'survey', 'skip', ['id' => $s2, 'reason' => 'Old customer']); $row = $db->query("SELECT status, done_at FROM surveys WHERE id=$s2")->fetch();
+chk($r['_code'] === 200 && $r['status'] === 'Skipped' && $row['status'] === 'Skipped' && $row['done_at'] !== null, 'admin skips it');
+chk((int)$db->query("SELECT COUNT(*) c FROM notifs WHERE kind='survey' AND user_id=$sid AND text LIKE 'Site survey skipped%'")->fetch()['c'] === 1, 'the surveyor is told it is skipped');
+$g = call($admin, 'survey', 'get', null, "&id=$s2");
+chk($g['survey']['status'] === 'Skipped' && $g['survey']['skip_by'] === 'Boss' && $g['survey']['skip_reason'] === 'Old customer' && (int)$g['can_skip'] === 1, 'the page shows who skipped it and why');
+chk((int)call($sal, 'survey', 'get', null, "&id=$s2")['can_skip'] === 0, 'no Skip button for anyone but the admin');
+chk(call($sal, 'survey', 'save', ['id' => $s2, 'plan' => ['plan_panels' => '4']])['_code'] === 409 && call($sal, 'survey', 'save', ['id' => $s2, 'status' => 'In progress'])['_code'] === 409, 'a skipped survey cannot be changed or reopened by staff');
+chk(call($sal, 'survey', 'skip', ['id' => $s2, 'undo' => 1])['_code'] === 403, 'only the admin can undo a skip');
+$p0 = (int)(call($admin, 'pipeline', 'start', ['customer_id' => $cid, 'kw' => 3])['id'] ?? 0);
+chk($p0 > 0 && (int)$db->query("SELECT COUNT(*) c FROM surveys WHERE customer_id=$cid")->fetch()['c'] === 1 && $db->query("SELECT status FROM surveys WHERE id=$s2")->fetch()['status'] === 'Skipped', 'putting the customer on the pipeline does not bring a skipped survey back');
+$r = call($admin, 'survey', 'skip', ['id' => $s2, 'undo' => 1]); $row = $db->query("SELECT status, done_at, data FROM surveys WHERE id=$s2")->fetch();
+chk($r['_code'] === 200 && $row['status'] === 'To visit' && $row['done_at'] === null && !isset((json_decode($row['data'], true) ?: [])['skip_by']), 'undo skip puts it back as it was');
+call($sal, 'survey', 'save', ['id' => $s2, 'plan' => ['plan_panels' => '4']]); call($admin, 'survey', 'skip', ['id' => $s2]);
+chk(call($admin, 'survey', 'skip', ['id' => $s2, 'undo' => 1])['status'] === 'In progress', 'a survey skipped while in progress comes back in progress');
+call($sal, 'survey', 'save', ['id' => $s2, 'status' => 'Done']);
+chk(call($admin, 'survey', 'skip', ['id' => $s2])['_code'] !== 200, 'a done survey cannot be skipped');
+$db->exec("DELETE FROM projects WHERE customer_id=$cid");
+
 /* pipeline → site survey */
 $db->exec("DELETE FROM surveys"); $db->exec("DELETE FROM notifs WHERE kind='survey'");
 $db->exec("INSERT INTO customers(name,phone,address,district) VALUES('Pipeline Customer Test','9000000013','Canal Road','Testpuram')"); $c2 = (int)$db->lastInsertId();

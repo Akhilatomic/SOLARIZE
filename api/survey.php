@@ -4,7 +4,7 @@
    the confirmed products and structure type, and the site plan for the panel arrangement (an uploaded sketch / drawing).
    For a lead the site details and the proposed system are the lead's own Site condition / Plant details (leads.site, leads.plant),
    so nothing is typed twice and conversion to a customer carries them on. */
-const SV_STATUS = ['To visit', 'In progress', 'Done'];
+const SV_STATUS = ['To visit', 'In progress', 'Done']; /* 'Skipped' is set only by the admin, through survey/skip */
 const SV_SLOTS = ['roof' => 'Roof top', 'inverter' => 'Inverter position', 'earth' => 'Earth position', 'plan' => 'Site plan', 'other' => 'Other photos'];
 const SV_PLANT_KEYS = ['system_type', 'capacity', 'panel_make', 'panel_type', 'panel_wattage', 'panel_count', 'inverter_make', 'inverter_type', 'inverter_capacity', 'inverter_count', 'structure_type', 'structure_material', 'plant_remarks'];
 const SV_PLAN_KEYS = ['plan_panels', 'plan_rows', 'plan_orient', 'plan_size', 'plan_gap', 'plan_facing', 'plan_note'];
@@ -18,6 +18,8 @@ function sv_row($id) {
 }
 function sv_clean($raw, array $keys) { $v = is_array($raw) ? $raw : []; $o = [];
   foreach ($keys as $k) { $x = trim((string)($v[$k] ?? '')); if ($x !== '') $o[$k] = mb_substr($x, 0, in_array($k, ['site_remarks', 'plant_remarks', 'plan_note']) ? 1000 : 120); } return $o; }
+/* the admin can skip the survey of an old customer whose site was seen before the CRM: it leaves the To do list, can be undone */
+function sv_can_skip() { return is_admin(); }
 function sv_default_user() { return (int)(row("SELECT id FROM users WHERE role='admin' AND active=1 AND COALESCE(deleted,0)=0 ORDER BY id LIMIT 1")['id'] ?? uid()); }
 function sv_users() { return rows("SELECT id, name, role FROM users WHERE active=1 AND COALESCE(deleted,0)=0 AND role<>'ba' ORDER BY name"); }
 function sv_notify($to, $s, $text) { notif_from_me($to, 'survey', $text, ['customer_id' => $s['customer_id'], 'lead_id' => $s['lead_id']]); }
@@ -64,7 +66,7 @@ function handle_survey($a) {
         (SELECT COUNT(*) FROM survey_files f WHERE f.survey_id=s.id) files,
         (SELECT p.stage FROM projects p WHERE p.customer_id=COALESCE(s.customer_id, l.customer_id) ORDER BY p.id DESC LIMIT 1) stage
         FROM surveys s LEFT JOIN users u ON u.id=s.assigned_to LEFT JOIN leads l ON l.id=s.lead_id LEFT JOIN customers c ON c.id=s.customer_id
-        WHERE $w ORDER BY CASE s.status WHEN 'Done' THEN 1 ELSE 0 END, CASE WHEN s.visit_date='' THEN 1 ELSE 0 END, s.visit_date, s.id DESC LIMIT 500")]);
+        WHERE $w ORDER BY CASE WHEN s.status IN ('Done','Skipped') THEN 1 ELSE 0 END, CASE WHEN s.visit_date='' THEN 1 ELSE 0 END, s.visit_date, s.id DESC LIMIT 500")]);
     case 'get':
       need('survey'); $s = sv_row($_GET['id'] ?? 0); $t = sv_target($s); if (!$t) fail('The lead or customer of this survey was deleted', 404);
       $d = json_decode((string)$s['data'], true) ?: [];
@@ -74,10 +76,11 @@ function handle_survey($a) {
       unset($t['row']);
       $prod = []; try { foreach (rows("SELECT grp, name FROM acc_materials WHERE COALESCE(hidden,0)=0 AND grp IN ('Panels','Inverter','Structure') ORDER BY sort, name") as $r) $prod[$r['grp']][] = $r['name']; } catch (Throwable $e) { }
       out(['survey' => ['id' => (int)$s['id'], 'status' => $s['status'], 'visit_date' => $s['visit_date'], 'note' => $s['note'], 'assigned_to' => (int)$s['assigned_to'], 'created' => $s['created'], 'done_at' => $s['done_at'],
-          'assigned_name' => row('SELECT name FROM users WHERE id=?', [$s['assigned_to']])['name'] ?? '', 'confirmed' => !empty($d['confirmed']) ? 1 : 0, 'confirmed_by' => $d['confirmed_by'] ?? '', 'confirmed_at' => $d['confirmed_at'] ?? ''],
+          'assigned_name' => row('SELECT name FROM users WHERE id=?', [$s['assigned_to']])['name'] ?? '', 'confirmed' => !empty($d['confirmed']) ? 1 : 0, 'confirmed_by' => $d['confirmed_by'] ?? '', 'confirmed_at' => $d['confirmed_at'] ?? '',
+          'skip_by' => $d['skip_by'] ?? '', 'skip_at' => $d['skip_at'] ?? '', 'skip_reason' => $d['skip_reason'] ?? ''],
         'project' => can('projects') ? sv_project($s) : null, 'target' => $t, 'site' => (object)$site, 'plant' => (object)$plant, 'plan' => (object)($d['plan'] ?? []),
         'files' => rows('SELECT id, slot, name, size, user, created FROM survey_files WHERE survey_id=? ORDER BY id', [$s['id']]),
-        'slots' => SV_SLOTS, 'products' => (object)$prod, 'users' => sv_users(), 'can_edit' => can('survey', true) ? 1 : 0, 'can_assign' => sv_all() || (int)$s['created_by'] === $uid ? 1 : 0]);
+        'slots' => SV_SLOTS, 'products' => (object)$prod, 'users' => sv_users(), 'can_edit' => can('survey', true) ? 1 : 0, 'can_assign' => sv_all() || (int)$s['created_by'] === $uid ? 1 : 0, 'can_skip' => sv_can_skip() ? 1 : 0]);
     case 'add': /* from a lead's or a customer's action menu */
       need('survey', true);
       $lid = (int)($in['lead_id'] ?? 0); $cid = (int)($in['customer_id'] ?? 0);
@@ -96,6 +99,7 @@ function handle_survey($a) {
       out(['id' => $id, 'new' => $new]);
     case 'save': /* any part of the survey page; only the parts sent are changed */
       need('survey', true); $s = sv_row($in['id'] ?? 0); if ($s['status'] === 'Done' && empty($in['reopen']) && !isset($in['status'])) fail('This survey is marked done — reopen it to change it');
+      if ($s['status'] === 'Skipped') fail('This survey was skipped — the admin can undo the skip', 409);
       $d = json_decode((string)$s['data'], true) ?: []; $t = sv_target($s);
       if (isset($in['site']) && is_array($in['site'])) { $d['site'] = sv_clean($in['site'], LEAD_SITE_KEYS);
         if ($t && $t['kind'] === 'lead') q('UPDATE leads SET site=?, updated=CURRENT_TIMESTAMP WHERE id=?', [lead_json_clean($in['site'], LEAD_SITE_KEYS), $t['id']]); }
@@ -117,6 +121,23 @@ function handle_survey($a) {
         $set[] = 'assigned_to=?'; $arg[] = $to; sv_notify($to, $s, 'Site survey for you: ' . ($t['name'] ?? '') . ($t['place'] ?? '' ? ' · ' . $t['place'] : '')); audit('survey_assign', 'surveys', $s['id'], (string)$to); }
       $arg[] = $s['id']; q('UPDATE surveys SET ' . implode(', ', $set) . ' WHERE id=?', $arg);
       out(['ok' => true, 'status' => $st]);
+    case 'skip': /* admin only: no site visit needed (an old customer); {id, reason} — or {id, undo:1} puts it back on the list as it was */
+      need('survey', true); if (!sv_can_skip()) fail('Only the admin can skip a site survey', 403); $s = sv_row($in['id'] ?? 0); $t = sv_target($s);
+      $d = json_decode((string)$s['data'], true) ?: [];
+      if (!empty($in['undo'])) {
+        if ($s['status'] !== 'Skipped') fail('This survey is not skipped');
+        $st = in_array($d['skip_prev'] ?? '', ['To visit', 'In progress'], true) ? $d['skip_prev'] : 'To visit';
+        unset($d['skip_by'], $d['skip_at'], $d['skip_reason'], $d['skip_prev']);
+        q('UPDATE surveys SET status=?, done_at=NULL, data=?, updated=CURRENT_TIMESTAMP WHERE id=?', [$st, json_encode($d, JSON_UNESCAPED_UNICODE), $s['id']]);
+        audit('survey_status', 'surveys', $s['id'], $st . ' (skip undone)'); out(['ok' => true, 'status' => $st]);
+      }
+      if ($s['status'] === 'Skipped') out(['ok' => true, 'status' => 'Skipped']);
+      if ($s['status'] === 'Done') fail('This survey is already done');
+      $d['skip_prev'] = $s['status']; $d['skip_by'] = $_SESSION['name'] ?? ''; $d['skip_at'] = date('Y-m-d H:i'); $d['skip_reason'] = mb_substr(trim((string)($in['reason'] ?? '')), 0, 200);
+      q("UPDATE surveys SET status='Skipped', done_at=CURRENT_TIMESTAMP, data=?, updated=CURRENT_TIMESTAMP WHERE id=?", [json_encode($d, JSON_UNESCAPED_UNICODE), $s['id']]);
+      audit('survey_status', 'surveys', $s['id'], 'Skipped' . ($d['skip_reason'] !== '' ? ' · ' . $d['skip_reason'] : ''));
+      if ((int)$s['assigned_to'] !== $uid) sv_notify($s['assigned_to'], $s, 'Site survey skipped: ' . ($t['name'] ?? '') . ' — no site visit needed' . ($d['skip_reason'] !== '' ? ' (' . $d['skip_reason'] . ')' : ''));
+      out(['ok' => true, 'status' => 'Skipped']);
     case 'upload': /* a site photo or the site plan */
       need('survey', true); $s = sv_row($_POST['id'] ?? 0);
       $slot = (string)($_POST['slot'] ?? ''); if (!isset(SV_SLOTS[$slot])) fail('Choose where this photo belongs');
