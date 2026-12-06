@@ -768,7 +768,8 @@ function pick($in, $cols) {
 /* the sign-in page's look (auth/status brand): tagline, whether the goldfish tank is in the rotation, and the switched-on wallpapers
    whose file is there (oldest first). Each device shows the next one in turn (LG.wallPick, app53.js). */
 function branding() {
-  $v = (settings()['login'] ?: []) + defaults()['login'];
+  $r = row("SELECT v FROM settings WHERE k='login'"); /* only this row: it is read on every signed-out visit */
+  $v = ($r ? (json_decode($r['v'], true) ?: []) : []) + defaults()['login'];
   return ['tagline' => (string)$v['tagline'], 'tank' => !empty($v['tank']), 'walls' => array_values(array_map(fn($w) => ['id' => $w['id'], 'url' => $w['url'], 'dim' => $w['dim']], array_filter(login_walls(), fn($w) => $w['shown'])))];
 }
 const LOGIN_WALLS_MAX = 20; /* sign-in wallpapers kept at most */

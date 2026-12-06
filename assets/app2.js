@@ -248,15 +248,19 @@ async function swpUpload(files, adm) {
   if (!ok.length) { if (files.length) sayBad('Choose JPG, PNG or WebP photos.'); return; }
   const bar = $('#swpbar'), bad = []; let done = 0; SWP.busy = true;
   $$('#swpadd, #swpgrid [data-add]').forEach(b => { b.disabled = true; });
+  const show = (i, part, what) => { bar.hidden = false; bar.innerHTML = `<span>${what}${ok.length > 1 ? ` ${i + 1} of ${ok.length}` : ' the wallpaper'}…</span><span class="swp-pr"><i style="width:${Math.round((i + part) / ok.length * 100)}%"></i></span>`; };
+  /* XMLHttpRequest, not fetch: it reports how much of the photo has gone up (the same as the Folder page's uploads, app4.js) */
+  const send = (fd, i) => new Promise(res => { const x = new XMLHttpRequest(); x.open('POST', 'api.php?m=settings&a=wall_add'); x.setRequestHeader('X-Solarize', '1');
+    x.upload.onprogress = e => { if (e.lengthComputable) show(i, e.loaded / e.total * 0.95, 'Uploading'); };
+    x.onload = () => { let j; try { j = JSON.parse(x.responseText); } catch (e) { j = { error: 'Bad server response' }; } res({ st: x.status, j }); };
+    x.onerror = () => res({ st: 0, j: { error: 'could not upload — check the connection' } }); x.send(fd); });
   try {
     for (let i = 0; i < ok.length; i++) {
-      bar.hidden = false; bar.innerHTML = `<span>Uploading ${i + 1} of ${ok.length}…</span><span class="swp-pr"><i style="width:${Math.round(i / ok.length * 100)}%"></i></span>`;
-      try {
-        const fd = new FormData(); fd.append('file', await swpShrink(ok[i]));
-        const r = await fetch('api.php?m=settings&a=wall_add', { method: 'POST', body: fd }), j = await r.json().catch(() => ({ error: 'Bad server response' }));
-        if (r.status === 401) { boot(); return; }
-        if (j.error) { bad.push(ok[i].name + ': ' + j.error); if (/delete one first/.test(j.error)) break; } else done++;
-      } catch (e) { bad.push(ok[i].name + ': could not upload — check the connection'); }
+      show(i, 0, 'Preparing');
+      const fd = new FormData(); fd.append('file', await swpShrink(ok[i]));
+      show(i, 0, 'Uploading'); const { st, j } = await send(fd, i);
+      if (st === 401) { boot(); return; }
+      if (j.error) { bad.push(ok[i].name + ': ' + j.error); if (/delete one first/.test(j.error)) break; } else done++;
     }
   } finally { SWP.busy = false; if (bar) bar.hidden = true; }
   await swpLoad(adm);

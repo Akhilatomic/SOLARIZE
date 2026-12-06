@@ -777,12 +777,14 @@ a.fm-cpath:hover{color:var(--pri)}
 .swp-new .i{width:22px;height:22px;margin-bottom:4px}
 .swp-new b{font-size:13px;font-weight:600;color:var(--tx)}
 .swp-new small{font-size:11px}
-.swp-new:hover,.swp-new:focus-visible{border-color:var(--blue);background:var(--blue-tint)}
-.swp-new:hover b,.swp-new:focus-visible b{color:var(--blue-text)}
+.swp-new:not(:disabled):hover,.swp-new:focus-visible{border-color:var(--blue);background:var(--blue-tint)}
+.swp-new:disabled{opacity:.5;cursor:default}
+.swp-hd .btn:disabled{opacity:.5;cursor:default}
+.swp-new:not(:disabled):hover b,.swp-new:focus-visible b{color:var(--blue-text)}
 .swp-tag{display:flex;align-items:flex-end;gap:10px;margin-top:18px;padding-top:16px;border-top:1px solid var(--bd)}
 .swp-tag>div{flex:1;max-width:420px}
 #stg-login.swp-drop{outline:2px dashed var(--blue);outline-offset:-8px;background:var(--blue-tint)}
-@media (max-width:560px){.swp-hd{flex-direction:column;gap:4px}.swp-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.swp-tag{flex-wrap:wrap}}
+@media (max-width:560px){.swp-hd{flex-direction:column;gap:4px}.swp-hd .btn{margin-bottom:14px}.swp-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.swp-tag{flex-wrap:wrap}}
 .stg-grp{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px 28px}
 .stg-grp h4{margin:0 0 2px;font-size:14px;font-weight:600}
 #holset:empty{display:none}
