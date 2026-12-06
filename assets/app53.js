@@ -17,6 +17,20 @@ var LG = (function () {
   };
   var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
   K.pill = function (d) { return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ' · ' + DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONS[d.getMonth()]; };
+  /* Sign-in wallpapers (owner 2026-12-06): what may show, in turn = the goldfish tank first (unless switched off), then the switched-on
+     photos as the server sends them (oldest first); darkness kept within 0-80. Each item has a key k: 'tank' or 'w<id>'. */
+  K.wallList = function (brand) {
+    var b = brand || {}, out = b.tank === false ? [] : [{ k: 'tank' }];
+    (b.walls || []).forEach(function (w) { if (!w || !w.url) return; var d = +w.dim; d = isFinite(d) && w.dim !== null && w.dim !== undefined ? Math.max(0, Math.min(80, Math.round(d))) : 35; out.push({ k: 'w' + w.id, url: String(w.url), dim: d }); });
+    return out;
+  };
+  /* the one to show now: the next after the one this device showed last (lastKey), round again after the last; the first when this
+     device has shown none yet or the last one is gone; the goldfish tank when nothing is switched on */
+  K.wallPick = function (list, lastKey) {
+    if (!list || !list.length) return { k: 'tank' };
+    for (var i = 0; i < list.length; i++) if (list[i].k === lastKey) return list[(i + 1) % list.length];
+    return list[0];
+  };
 
   /* the sunrise behind the glass: pale sky, a cool haze top right, a red sun on the horizon with its glow, 12 rays (n lit), and a
      field of panels in perspective converging on the sun. 1600 x 1000, sliced to fill any screen. */
