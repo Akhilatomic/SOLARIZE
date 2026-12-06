@@ -169,7 +169,7 @@ function stgIndex() {
   const short = l => String(l).split(' — ')[0].split(' (')[0];
   return [
     ['company', 'cocard', 'Company details', ['Company name', 'GSTIN', 'Quote number prefix', 'Phone', 'Email', 'Address', 'Default quotation terms']],
-    ['company', 'stg-login', 'Sign-in screen', ['Login page', 'Background image', 'Tagline under the logo', 'Image darkness']],
+    ['company', 'stg-login', 'Sign-in screen', ['Login page', 'Sign-in wallpapers', 'Background image', 'Wallpaper', 'Goldfish tank', 'Tagline under the logo', 'Darkness']],
     ['rates', 'stg-rates', 'Rates & targets', ['Default GST %', 'Monthly lead target', 'Yearly customer target', 'Subsidy per kW', '3rd kW subsidy', 'Subsidy cap']],
     ...Object.keys(STG_LISTS).map(k => [STG_LISTS[k][3], 'stg-' + k, STG_LISTS[k][0], S[k] || []]),
     ['quotes', 'stg-catalog', 'Item catalog', ['Quotation item catalog', ...(S.catalog || []).map(c => String(c.desc || '').trim())]],
@@ -207,6 +207,90 @@ function stgFlash(el) { /* show where the found setting lives */
   el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   el.classList.remove('stg-flash'); void el.offsetWidth; el.classList.add('stg-flash'); setTimeout(() => el.classList.remove('stg-flash'), 1900);
 }
+/* Sign-in wallpapers (owner 2026-12-06; design docs/superpowers/specs/2026-12-06-signin-wallpapers-design.md): Settings › Company ›
+   Sign-in screen shows the goldfish tank (built in, on/off only) and every uploaded photo (on/off, darkness 0-80, delete to the Recycle
+   bin). Admins add several at once (button, the "Add" tile or files dropped on the card); each photo is shrunk here first (longest
+   side 2560 px, JPEG) so the sign-in page opens fast on phones. Server: settings/walls|wall_add|wall_set|wall_del (api/ops.php). */
+const SWP = { max: 20, busy: false };
+async function swpShrink(f) {
+  const MAX = 2560; let bmp;
+  try { bmp = await createImageBitmap(f, { imageOrientation: 'from-image' }); } catch (e) { return f; } /* the server checks what it cannot read here */
+  const s = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
+  if (s === 1 && f.size <= 900 * 1024) { if (bmp.close) bmp.close(); return f; }
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height); if (bmp.close) bmp.close();
+  const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86));
+  return b && b.size < f.size * 1.2 ? new File([b], 'wallpaper.jpg', { type: 'image/jpeg' }) : f;
+}
+const swpPick = () => new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'image/jpeg,image/png,image/webp'; i.onchange = () => res([...i.files]); i.click(); });
+function swpTile(w, n, adm) {
+  const dis = adm ? '' : ' disabled', tank = w.id === 'tank';
+  const sw = `<label class="sw swp-sw" title="${tank ? 'Show the goldfish tank' : 'Show this wallpaper'}"><input type="checkbox" data-on${w.shown ? ' checked' : ''}${dis} aria-label="${tank ? 'Goldfish tank' : 'Wallpaper ' + n} on"><span class="swt"></span></label>`;
+  const at = tank ? null : new Date(String(w.created).replace(' ', 'T') + 'Z'), full = tank ? 'Built in · swims after the pointer' : 'Added ' + dfmt(DF.dmy, at) + (w.added_by ? ' by ' + w.added_by : '');
+  const short = tank ? 'Built in' : 'Added ' + dfmt(at.getFullYear() === new Date().getFullYear() ? DF.dm : DF.dmy, at);
+  return `<div class="swp-t${w.shown ? '' : ' off'}" data-id="${esc(w.id)}">
+    <div class="swp-im${tank ? ' tank' : ''}"><img src="${esc(tank ? 'assets/login/tank-still.jpg' : w.url)}" alt="" loading="lazy" decoding="async">${tank ? '' : `<i class="swp-dim" style="opacity:${w.dim / 100}"></i>`}<span class="swp-off">Off</span>
+      ${adm && !tank ? `<button type="button" class="swp-del" data-del title="Delete this wallpaper" aria-label="Delete wallpaper ${n}"><i class="i i-trash"></i></button>` : ''}</div>
+    <div class="swp-row"><div class="swp-nm" title="${esc(full)}"><b>${tank ? 'Goldfish tank' : 'Wallpaper ' + n}</b><small>${esc(short)}</small></div>${sw}</div>
+    ${tank ? '' : `<div class="swp-dk"><div class="swp-dkh"><label for="swpd${w.id}">Darkness</label><output for="swpd${w.id}">${w.dim}%</output></div><input type="range" id="swpd${w.id}" min="0" max="80" step="5" value="${w.dim}" data-dim${dis}></div>`}</div>`;
+}
+async function swpLoad(adm) {
+  const g = $('#swpgrid'); if (!g) return;
+  const d = await api('settings', 'walls'); SWP.max = d.max || 20;
+  const walls = d.walls || [], room = walls.length < SWP.max;
+  g.innerHTML = swpTile({ id: 'tank', shown: d.tank }, 0, adm) + walls.map((w, i) => swpTile(w, i + 1, adm)).join('')
+    + (adm && room ? `<button type="button" class="swp-t swp-new" data-add><i class="i i-plus"></i><b>Add wallpapers</b><small>${walls.length ? `${walls.length} of ${SWP.max}` : 'Several at once, or drop photos here'}</small></button>` : '');
+  const add = $('#swpadd'); if (add) { add.disabled = !room; add.title = room ? '' : `Up to ${SWP.max} wallpapers — delete one first`; }
+}
+async function swpUpload(files, adm) {
+  if (SWP.busy) return;
+  const ok = files.filter(f => /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name));
+  if (!ok.length) { if (files.length) sayBad('Choose JPG, PNG or WebP photos.'); return; }
+  const bar = $('#swpbar'), bad = []; let done = 0; SWP.busy = true;
+  $$('#swpadd, #swpgrid [data-add]').forEach(b => { b.disabled = true; });
+  try {
+    for (let i = 0; i < ok.length; i++) {
+      bar.hidden = false; bar.innerHTML = `<span>Uploading ${i + 1} of ${ok.length}…</span><span class="swp-pr"><i style="width:${Math.round(i / ok.length * 100)}%"></i></span>`;
+      try {
+        const fd = new FormData(); fd.append('file', await swpShrink(ok[i]));
+        const r = await fetch('api.php?m=settings&a=wall_add', { method: 'POST', body: fd }), j = await r.json().catch(() => ({ error: 'Bad server response' }));
+        if (r.status === 401) { boot(); return; }
+        if (j.error) { bad.push(ok[i].name + ': ' + j.error); if (/delete one first/.test(j.error)) break; } else done++;
+      } catch (e) { bad.push(ok[i].name + ': could not upload — check the connection'); }
+    }
+  } finally { SWP.busy = false; if (bar) bar.hidden = true; }
+  await swpLoad(adm);
+  if (done) toast(done === 1 ? 'Wallpaper added' : `${done} wallpapers added`);
+  if (bad.length) sayBad(bad.join('\n'));
+}
+async function swpInit(adm) {
+  try { await swpLoad(adm); } catch (e) { const g = $('#swpgrid'); if (g) g.innerHTML = `<p class="mut">${esc((e && (e.error || e.message)) || 'The wallpapers could not be loaded.')}</p>`; return; }
+  const g = $('#swpgrid'), card = $('#stg-login'); if (!g || !adm) return;
+  const id = el => el.closest('.swp-t').dataset.id;
+  const set = (wid, body) => api('settings', 'wall_set', { id: wid === 'tank' ? 'tank' : +wid, ...body });
+  $('#swpadd').onclick = async () => swpUpload(await swpPick(), adm);
+  g.addEventListener('click', async e => {
+    if (e.target.closest('[data-add]')) return swpUpload(await swpPick(), adm);
+    const del = e.target.closest('[data-del]'); if (!del) return;
+    if (!(await ask('Delete this wallpaper?\n\nIt goes to the Recycle bin, where it can be restored for 72 hours.'))) return;
+    del.disabled = true; try { await api('settings', 'wall_del', { id: +id(del) }); toast('Moved to the Recycle bin'); } finally { await swpLoad(adm); }
+  });
+  g.addEventListener('change', async e => {
+    const t = e.target, tile = t.closest('.swp-t'); if (!tile) return;
+    if (t.matches('[data-on]')) {
+      try { await set(id(t), { shown: t.checked ? 1 : 0 }); tile.classList.toggle('off', !t.checked);
+        const any = $$('#swpgrid [data-on]').some(x => x.checked);
+        toast(any ? (tile.dataset.id === 'tank' ? `Goldfish tank ${t.checked ? 'on' : 'off'}` : `Wallpaper ${t.checked ? 'on' : 'off'}`) : 'Nothing is on — the goldfish tank shows'); }
+      catch (x) { t.checked = !t.checked; }
+    } else if (t.matches('[data-dim]')) { try { await set(id(t), { dim: +t.value }); toast('Darkness saved'); } catch (x) { await swpLoad(adm); } }
+  });
+  g.addEventListener('input', e => { const t = e.target; if (!t.matches('[data-dim]')) return; const tile = t.closest('.swp-t');
+    tile.querySelector('.swp-dim').style.opacity = t.value / 100; tile.querySelector('output').textContent = t.value + '%'; });
+  /* photos dropped anywhere on the card */
+  card.addEventListener('dragover', e => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); card.classList.add('swp-drop'); });
+  card.addEventListener('dragleave', e => { if (!card.contains(e.relatedTarget)) card.classList.remove('swp-drop'); });
+  card.addEventListener('drop', e => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); card.classList.remove('swp-drop'); swpUpload([...e.dataTransfer.files], adm); });
+}
 function stgPanes(adm) {
   const dis = adm ? '' : 'disabled', co = S.company, r = S.subsidy_rates || {}, lg = S.login || {};
   const num = (id, label, val, extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" type="number" ${extra} value="${esc(val ?? '')}" ${dis}></div>`;
@@ -217,15 +301,15 @@ function stgPanes(adm) {
      <textarea id="${id}" data-fit rows="6" spellcheck="false" ${dis}>${esc(val)}</textarea>${act(btn)}</div>`;
   const list = k => area('s-' + k, 'stg-' + k, STG_LISTS[k][0], STG_LISTS[k][1], STG_LISTS[k][2], (S[k] || []).join('\n'), `<button class="btn" data-sl="${k}">Save ${STG_LISTS[k][0].toLowerCase().replace('kseb', 'KSEB')}</button>`);
   return {
-    company: () => `<div class="stg-cards stg-two">
+    company: () => `<div class="stg-cards stg-stack">
       <div class="card" id="cocard"><h3>Company details</h3><p class="stg-hint">A field left empty takes the company details set in the Quotation maker.</p>
        <div class="two">${[{ k: 'name', l: 'Company name', full: 1 }, { k: 'gstin', l: 'GSTIN' }, { k: 'quote_prefix', l: 'Quote number prefix' }, { k: 'phone', l: 'Phone' }, { k: 'email', l: 'Email' }, { k: 'address', l: 'Address', full: 1 }, { k: 'terms', l: 'Default quotation terms', t: 'textarea', rows: 6, full: 1 }].map(f => fld(f, co)).join('')}</div>
        ${act('<button class="btn" id="s-co">Save company</button>')}</div>
-      <div class="card" id="stg-login"><h3>Sign-in screen</h3><p class="stg-hint">Background image for the sign-in screen: JPG, PNG or WebP, up to 6 MB. A wide, landscape photo works best.</p>
-       <div id="lgprev" class="stg-prev">Loading…</div>
-       ${act('<button class="btn sec" id="lgup"><i class="i i-upload"></i> Upload image</button><button class="btn sec" id="lgrm">Remove image</button>')}
-       <div class="two"><div><label for="lgtag">Tagline under the logo</label><input id="lgtag" value="${esc(lg.tagline || '')}" ${dis}></div><div><label for="lgdim">Image darkness (0–80%)</label><input id="lgdim" type="number" min="0" max="80" value="${lg.dim ?? 35}" ${dis}></div></div>
-       ${act('<button class="btn" id="lgsv">Save sign-in text</button>')}</div></div>`,
+      <div class="card" id="stg-login"><div class="swp-hd"><div><h3>Sign-in screen</h3><p class="stg-hint">Wallpapers: each time the sign-in page opens, a device shows the next one that is on. Wide landscape photos work best (JPG, PNG or WebP); they are made lighter before they upload so the page opens fast on phones.</p></div>
+        ${adm ? '<button class="btn sec" id="swpadd"><i class="i i-upload"></i> Add wallpapers</button>' : ''}</div>
+       <div class="swp-bar" id="swpbar" role="status" aria-live="polite" hidden></div>
+       <div class="swp-grid" id="swpgrid"><p class="mut">Loading…</p></div>
+       <div class="swp-tag"><div><label for="lgtag">Tagline under the logo</label><input id="lgtag" value="${esc(lg.tagline || '')}" placeholder="Max speed CRM" maxlength="80" ${dis}></div>${adm ? '<button class="btn" id="lgsv">Save tagline</button>' : ''}</div></div></div>`,
     rates: () => `<div class="stg-cards stg-one"><div class="card" id="stg-rates"><div class="stg-grp">
        <div><h4>Tax</h4>${num('s-gst', 'Default GST %', S.gst_rate, 'step="any"')}</div>
        <div><h4>Dashboard targets</h4>${num('s-tgt', 'Monthly lead target', S.lead_target, 'min="1"')}${num('s-ctgt', 'Yearly customer target', S.customer_target, 'min="1"')}</div>
@@ -276,10 +360,9 @@ async function pgSettings() {
       <div class="stg-head"><h2>${t[1]}${ro(t) ? '<span class="pill">View only</span>' : ''}</h2><p>${t[4]}${ro(t) && t[5] !== 'acc' ? ' Only an administrator can change these.' : ''}</p></div>${panes[t[0]]()}</div>`).join('')}</div></div>`;
 
   const q = $('#stgq'), res = $('#stgres'), list = $('#stglist'), loaded = new Set();
-  const prev = b => { const p = $('#lgprev'); if (!p) return; if (b.bg) { p.style.backgroundImage = "url('" + b.bg + "')"; p.textContent = ''; } else { p.style.backgroundImage = ''; p.textContent = 'No image — default background'; } };
   const later = (id, fn, what) => { const b = $('#' + id); if (b && typeof fn === 'function') fn(b).catch(e => { if (b.isConnected) b.innerHTML = `<p class="mut">${esc((e && (e.error || e.message)) || what + ' could not be loaded.')}</p>`; }); };
   const LOAD = { /* first time a section is opened */
-    company: () => fetch('api.php?m=auth&a=status').then(x => x.json()).then(j => prev(j.brand || {})).catch(() => prev({})),
+    company: () => swpInit(adm),
     prices: () => later('acx_setpl', typeof acMaterials === 'function' && acMaterials, 'The price list'), /* its own permission (accounts), not the admin's */
     tpls: () => later('acx_settp', typeof acTemplates === 'function' && acTemplates, 'The templates'),
     access: () => drawAccess(), hr: () => drawHrSettings(),
@@ -323,9 +406,7 @@ async function pgSettings() {
   if (adm) {
     const put = (key, value) => api('settings', 'save', { key, value }), done = async msg => { S = await api('settings', 'get'); toast(msg); };
     const arr = k => $('#s-' + k).value.split('\n').map(s => s.trim()).filter(Boolean);
-    $('#lgup').onclick = async () => { const f = await pickFile('image/jpeg,image/png,image/webp'); if (!f) return; const fd = new FormData(); fd.append('file', f); const r = await api('settings', 'upload_bg', fd); prev(r.brand); toast('Image uploaded'); };
-    $('#lgrm').onclick = async () => { if (await ask('Remove the login background image?')) { const r = await api('settings', 'remove_bg', {}); prev(r.brand); toast('Image removed'); } };
-    $('#lgsv').onclick = async () => { await put('login', { ...(S.login || {}), tagline: $('#lgtag').value, dim: Math.max(0, Math.min(80, +$('#lgdim').value || 0)) }); await done('Sign-in text saved'); };
+    $('#lgsv').onclick = async () => { await put('login', { tagline: $('#lgtag').value }); await done('Tagline saved'); $('#lgtag').value = (S.login || {}).tagline || ''; };
     /* the Company card itself — $('.card') is the hidden bell panel and once saved an empty record */
     $('#s-co').onclick = async () => { await put('company', collect($('#cocard'))); await done('Company details saved'); $$('#cocard [data-k]').forEach(e => e.value = S.company[e.dataset.k] ?? ''); };
     $('#s-rates').onclick = async () => { await put('gst_rate', +$('#s-gst').value); await put('lead_target', +$('#s-tgt').value || 1000); await put('customer_target', +$('#s-ctgt').value || 2000);

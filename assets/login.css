@@ -26,7 +26,8 @@
 .lgx{position:relative;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:84px 16px 32px;box-sizing:border-box;overflow:hidden;background:#E7EBF0;color:#232B36}
 @media (min-width:980px){.lgx{place-items:center end;padding:48px max(64px,9vw) 48px 48px}}
 .lgx-bg{position:absolute;inset:0;z-index:0}
-.lgx-bg.photo{background:#C3CCD7 center/cover no-repeat}
+.lgx-bg.photo{background:#C3CCD7 center/cover no-repeat;opacity:0;transform:scale(1.03);transition:opacity .7s ease,transform 1.6s cubic-bezier(.2,.7,.2,1)}
+.lgx-bg.photo.in{opacity:1;transform:none} /* a sign-in wallpaper fades in once loaded (app54.js) */
 .lgx-dim{position:absolute;inset:0;background:#232B36;pointer-events:none}
 .lgx-scene{position:absolute;inset:0;width:100%;height:100%;display:block}
 .lgx-ray{stroke:#fff;stroke-opacity:.28;stroke-width:1}
@@ -36,6 +37,9 @@
 .lgx.tank{background:#2b97ad}
 .lgx.tank .lgx-glass{background:rgba(248,252,252,.78);border-color:rgba(255,255,255,.6);box-shadow:0 24px 70px rgba(0,40,55,.35),inset 0 1px 0 rgba(255,255,255,.9)}
 .lgx.tank .lgx-time{background:rgba(248,252,252,.72)}
+/* over a sign-in wallpaper the glass is milkier too, so labels stay readable on dark photos (app54.js adds .photo) */
+.lgx.photo .lgx-glass{background:rgba(250,251,253,.8);border-color:rgba(255,255,255,.6);box-shadow:0 24px 70px rgba(12,18,28,.32),inset 0 1px 0 rgba(255,255,255,.9)}
+.lgx.photo .lgx-time{background:rgba(250,251,253,.74)}
 .lgx-ray.on{stroke-opacity:.9;stroke-width:1.8}
 
 /* ---- glass: frost, a milky fill, a rim catching the light along the top, a faint shadow ---- */
@@ -124,6 +128,7 @@ body.lgx-arrive #shell .content{animation:lgxRise .42s cubic-bezier(.2,.8,.2,1) 
 @media (prefers-reduced-motion:reduce){
   .bootl{animation:none;opacity:1}.bootl-r,.bootl-bar::after{animation:none}
   .lgx-card,.lgx-card.out,body.lgx-arrive #shell .content,.lgx-tank{animation:none}
+  .lgx-bg.photo{transition:none;transform:none}
   .lgx-go,.lgx-gl,.lgx-dial,.lgx-card.out,.lgx-dimmable{transition:none}
   .lgx-card.busy .lgx-dial line{animation:none}
 }

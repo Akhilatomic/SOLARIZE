@@ -1,5 +1,7 @@
 /* Sign-in screen (design: docs/design/login, "Measured Light" on frosted glass). loginView (app.js) hands over to lgView.
-   Glass card over the fish tank with its goldfish (LGT.mount, app68.js; the sunrise LG.sceneSvg when there is no canvas) or over the owner's login photo (brand.bg with its dim);
+   Glass card over the fish tank with its goldfish (LGT.mount, app68.js; the sunrise LG.sceneSvg when there is no canvas) or over one of the
+   owner's sign-in wallpapers (brand.walls, each with its darkness): each time the page opens this device shows the next one in turn
+   (LG.wallPick; the last one shown in localStorage lgWall; Settings › Company › Sign-in screen, app2.js);
    greeting by the hour; the last person who signed in on this browser as a chip with "Not you?" (localStorage lgLast: username +
    name, this browser only); a Caps Lock note while typing the password; "Keep me signed in · 7 days" (the same lgRem setting).
    Sign-in: the button gathers into a dial whose 12 ticks sweep while the request runs; admitted = the dial turns red with a tick and
@@ -13,6 +15,9 @@ const lgxLast = {
 };
 const lgxCalm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
 const lgxWait = ms => new Promise(r => setTimeout(r, ms));
+/* the wallpaper for this opening of the sign-in page: the next in turn after the one this device showed last */
+const lgxWall = brand => { let prev = null; try { prev = localStorage.getItem('lgWall'); } catch (e) { }
+  const p = LG.wallPick(LG.wallList(brand), prev); try { localStorage.setItem('lgWall', p.k); } catch (e) { } return p; };
 /* the dial inside the button: 12 ticks round a 52 px circle, and the tick mark shown when admitted */
 const LGX_DIAL = (() => {
   let s = '<svg class="lgx-dial" viewBox="0 0 52 52" aria-hidden="true" focusable="false">';
@@ -25,10 +30,10 @@ function lgView(setup, brand) {
   if (APPLITE) setTimeout(() => appCall('ready'), 0); /* Android app: the sign-in page is up, its opening screen may go */
   clearInterval(LGX.t);
   brand = brand || {};
-  const now = new Date(), last = setup ? null : lgxLast.get(), photo = String(brand.bg || '');
-  const dim = photo ? (brand.dim ?? 35) / 100 : 0, label = setup ? 'Create admin account' : 'Sign in';
+  const now = new Date(), last = setup ? null : lgxLast.get(), wall = setup ? { k: 'tank' } : lgxWall(brand), photo = String(wall.url || '');
+  const dim = photo ? wall.dim / 100 : 0, label = setup ? 'Create admin account' : 'Sign in';
   const field = (id, lbl, type, ac, extra = '') => `<div class="lgx-f"><label class="lgx-l" for="${id}">${lbl}</label><div class="lgx-in"><input id="${id}" type="${type}" autocomplete="${ac}"${extra}></div></div>`;
-  app.innerHTML = `<div class="lgx">
+  app.innerHTML = `<div class="lgx${photo ? ' photo' : ''}">
    <div class="lgx-bg${photo ? ' photo' : ''}"${photo ? ` style="background-image:url('${esc(photo)}')"` : ''}>${photo ? `<div class="lgx-dim" style="opacity:${dim}"></div>` : ''}</div>
    <div class="lgx-time lgx-glass" aria-hidden="true"><i></i><span id="lgxClock">${LG.pill(now)}</span></div>
    <form class="lgx-card lgx-glass" id="lf" autocomplete="on" novalidate>
@@ -47,8 +52,12 @@ function lgView(setup, brand) {
     <button class="lgx-go" id="go" type="submit"><span class="lgx-gl">${label}<svg viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6H15M10 1L15 6L10 11"/></svg></span>${LGX_DIAL}</button>
     <p class="lgx-help">${setup ? '' : 'Forgot your password? Your admin can reset it.'}</p>
    </form></div>`;
-  /* no login photo: the fish tank (LGT, app68.js), its goldfish following the pointer; the sunrise when there is no canvas */
-  if (!photo) { const bg = $('.lgx-bg'); if (typeof LGT !== 'undefined' && LGT.mount(bg, $('.lgx-card'))) bg.parentNode.classList.add('tank'); else bg.innerHTML = LG.sceneSvg(LG.rays(now.getHours())); }
+  /* the goldfish tank (LGT, app68.js), its goldfish following the pointer; the sunrise when there is no canvas */
+  const tank = () => { const bg = $('.lgx-bg'); if (!bg) return; bg.className = 'lgx-bg'; bg.parentNode.classList.remove('photo'); bg.removeAttribute('style'); bg.innerHTML = '';
+    if (typeof LGT !== 'undefined' && LGT.mount(bg, $('.lgx-card'))) bg.parentNode.classList.add('tank'); else bg.innerHTML = LG.sceneSvg(LG.rays(now.getHours())); };
+  /* a wallpaper fades in once it has loaded; one that cannot load gives way to the tank */
+  if (!photo) tank();
+  else { const im = new Image(); im.onload = () => { const bg = $('.lgx-bg.photo'); if (bg) bg.classList.add('in'); }; im.onerror = tank; im.src = photo; }
   const card = $('#lf'), un = $('#un'), pw = $('#pw'), caps = $('#lgxCaps');
   (last ? pw : setup ? $('#nm') : un).focus();
   /* the time pill and the greeting follow the clock while the page stays open */

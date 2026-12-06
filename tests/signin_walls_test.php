@@ -104,6 +104,7 @@ chk(array_column($walls()['walls'], 'id') === [$id2], 'gone from the list');
 chk(get_code("$base/uploads/$f1") === 404, 'its file left uploads/');
 $t = array_values(array_filter(call($admin, 'trash', 'list')['rows'] ?? [], fn($x) => (int)$x['id'] === (int)$d['trash_id']))[0] ?? null;
 chk($t && $t['kind'] === 'Sign-in wallpaper', 'it is in the Recycle bin as "Sign-in wallpaper"');
+chk($t && preg_match('~^Wallpaper added \d\d [A-Z][a-z]{2} \d{4} by Boss$~', (string)$t['label']) === 1, 'labelled with the day it was added and by whom, not the file name');
 chk(call($admin, 'trash', 'restore', ['id' => $d['trash_id']])['_code'] === 200, 'restored from the Recycle bin');
 chk(array_column($walls()['walls'], 'id') === [$id1, $id2], 'back in the list with its own id');
 chk(get_code("$base/uploads/$f1") === 200, 'its file is back in uploads/');

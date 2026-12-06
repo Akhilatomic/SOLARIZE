@@ -164,7 +164,8 @@ function handle_settings($a) {
       out(['ok' => true, 'brand' => branding()]);
     }
     /* wall_del: to the Recycle bin with its file (api/trash.php TRASH_PUB_COLS), back in uploads/ on restore */
-    $tid = trash_put('Sign-in wallpaper', 'Wallpaper ' . $w['file'] . ($w['added_by'] !== '' ? ' · added by ' . $w['added_by'] : ''), [['login_walls', 'id=?', [(int)$w['id']]]]);
+    try { $on = (new DateTime((string)$w['created'], new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('d M Y'); } catch (Throwable $e) { $on = ''; }
+    $tid = trash_put('Sign-in wallpaper', 'Wallpaper' . ($on !== '' ? " added $on" : '') . ($w['added_by'] !== '' ? ' by ' . $w['added_by'] : ''), [['login_walls', 'id=?', [(int)$w['id']]]]);
     q('DELETE FROM login_walls WHERE id=?', [(int)$w['id']]);
     audit('wall_del', 'login_walls', (int)$w['id'], $w['file']); out(['ok' => true, 'trash_id' => $tid, 'brand' => branding()]);
   }
