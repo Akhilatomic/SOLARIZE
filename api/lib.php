@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 94; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 95; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -582,6 +582,10 @@ function migrate($db) {
         if (!$st->fetchColumn()) $db->prepare('INSERT INTO login_walls(file, shown, dim, added_by) VALUES(?,1,?,?)')->execute([$f, max(0, min(80, (int)($lv['dim'] ?? 35))), 'Admin']); }
       unset($lv['bg'], $lv['dim']);
       $db->prepare("UPDATE settings SET v=? WHERE k='login'")->execute([json_encode($lv, JSON_UNESCAPED_UNICODE)]); } }
+  /* v95: subsidy remarks (api/subsidy.php remark / remark_del): follow-up notes on a customer's subsidy, any time, apart from the status
+     changes; newest shown on hover in the Subsidy list. at = UTC like subsidy_log. */
+  $db->exec("CREATE TABLE IF NOT EXISTS subsidy_remarks(id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, text TEXT DEFAULT '', user_id INTEGER, by TEXT DEFAULT '', at TEXT DEFAULT CURRENT_TIMESTAMP)");
+  $db->exec('CREATE INDEX IF NOT EXISTS subsidy_rm_c ON subsidy_remarks(customer_id, id)');
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 

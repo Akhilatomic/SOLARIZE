@@ -10,6 +10,15 @@ const SUBSIDY_STATUSES = [...SUBSIDY_FLOW, ...SUBSIDY_SIDE];
 const SUBSIDY_CLOSED = ['Subsidy disbursed', 'Subsidy rejected']; /* nothing more to follow up */
 const SUBSIDY_OLD_MAP = ['Under review' => 'Subsidy redeem stage', 'Approved' => 'Subsidy redeemed', 'Released' => 'Subsidy disbursed']; /* the old project status */
 const SUBSIDY_NOTE_MAX = 300;
+/* Owner (2026-12-06): remarks — follow-up notes added any time, apart from a status change (who said what, what is pending). The list
+   shows the newest and its hover card the last few; the subsidy window has them all. The writer or the admin can delete one (Recycle bin). */
+const SUBSIDY_REMARK_MAX = 500;
+const SUBSIDY_REMARK_HOVER = 3;
+function subsidy_remarks($cid) {
+  $me = uid(); $adm = is_admin();
+  return array_map(fn($r) => ['id' => (int)$r['id'], 'text' => $r['text'], 'by' => $r['by'], 'at' => $r['at'], 'del' => $adm || (int)$r['user_id'] === $me ? 1 : 0],
+    rows('SELECT id, text, user_id, by, at FROM subsidy_remarks WHERE customer_id=? ORDER BY id DESC', [(int)$cid]));
+}
 /* Owner (2026-11-22): at "Subsidy redeemed" staff may upload a screenshot of the portal's redeemed page (optional). It is saved as a
    customer document (files.kind 'subsidy', this item name), kept until someone deletes it, and shown in the customer's subsidy window. */
 const SUBSIDY_SHOT_ITEM = 'Subsidy redeemed screenshot';
@@ -26,7 +35,13 @@ function subsidy_rows($where = '1=1', $args = []) {
     LEFT JOIN (SELECT customer_id, SUM(kw) kw, MAX(application_no) application_no, MAX(subsidy_amount) subsidy_amount, MAX(id) pid FROM projects GROUP BY customer_id) pj ON pj.customer_id=c.id
     WHERE $where AND " . cust_scope('c') . " ORDER BY st.status_date DESC, st.id DESC", $args);
   $fin = can('finance');
+  /* the newest remarks of each customer on the page (count + the last few, for the list's Remark column and its hover card) */
+  $rm = []; $ids = implode(',', array_map(fn($r) => (int)$r['customer_id'], $rs));
+  if ($ids !== '') foreach (rows("SELECT customer_id, text, by, at, n FROM (SELECT customer_id, text, by, at, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY id DESC) rn,
+      COUNT(*) OVER (PARTITION BY customer_id) n FROM subsidy_remarks WHERE customer_id IN ($ids)) WHERE rn<=" . SUBSIDY_REMARK_HOVER . ' ORDER BY customer_id, rn') as $x)
+    $rm[(int)$x['customer_id']][] = $x;
   foreach ($rs as &$r) {
+    $L = $rm[(int)$r['customer_id']] ?? []; $r['rm_n'] = $L ? (int)$L[0]['n'] : 0; $r['rms'] = array_map(fn($x) => ['text' => $x['text'], 'by' => $x['by'], 'at' => $x['at']], $L);
     foreach (['id', 'customer_id', 'project_id'] as $k) $r[$k] = (int)$r[$k];
     $r['kw'] = (float)$r['kw'];
     if ($fin) $r['subsidy_amount'] = (float)$r['subsidy_amount']; else unset($r['subsidy_amount']);
@@ -63,7 +78,28 @@ function handle_subsidy($a) {
       $cid = (int)($_GET['customer_id'] ?? 0);
       $r = subsidy_rows('st.customer_id=?', [$cid])[0] ?? null;
       $log = $r ? rows('SELECT status, date, note, by, at FROM subsidy_log WHERE customer_id=? ORDER BY id DESC', [$cid]) : [];
-      out(['row' => $r, 'log' => $log, 'flow' => SUBSIDY_FLOW, 'side' => SUBSIDY_SIDE, 'write' => can('checklist', true), 'shots' => $r ? subsidy_shots($cid) : []]);
+      out(['row' => $r, 'log' => $log, 'flow' => SUBSIDY_FLOW, 'side' => SUBSIDY_SIDE, 'write' => can('checklist', true), 'shots' => $r ? subsidy_shots($cid) : [], 'remarks' => $r ? subsidy_remarks($cid) : []]);
+
+    case 'remark': // POST {customer_id, text}: add a remark (no status change)
+      need('checklist', true);
+      $cid = (int)($in['customer_id'] ?? 0);
+      $st = row('SELECT st.status, c.name FROM subsidy_track st JOIN customers c ON c.id=st.customer_id WHERE st.customer_id=? AND ' . cust_scope('c'), [$cid]);
+      if (!$st) fail('This customer is not on the subsidy list', 404);
+      $text = trim(preg_replace('~\R{3,}~u', "\n\n", (string)($in['text'] ?? ''))); if ($text === '') fail('Type the remark');
+      $text = mb_substr($text, 0, SUBSIDY_REMARK_MAX);
+      q('INSERT INTO subsidy_remarks(customer_id, text, user_id, by) VALUES(?,?,?,?)', [$cid, $text, uid(), $_SESSION['name'] ?? '']);
+      audit('remark', 'subsidy', $cid, "{$st['name']} · subsidy remark: " . mb_substr($text, 0, 80));
+      out(['ok' => true, 'remarks' => subsidy_remarks($cid)]);
+
+    case 'remark_del': // POST {id}: the writer or the admin deletes a remark (to the Recycle bin)
+      need('checklist', true);
+      $x = row('SELECT rm.*, c.name FROM subsidy_remarks rm JOIN customers c ON c.id=rm.customer_id WHERE rm.id=? AND ' . cust_scope('c'), [(int)($in['id'] ?? 0)]);
+      if (!$x) fail('Remark not found', 404);
+      if (!is_admin() && (int)$x['user_id'] !== uid()) fail('Only the person who wrote it or the admin can delete a remark', 403);
+      trash_put('Subsidy remark', $x['name'] . ' · ' . mb_substr($x['text'], 0, 60), [['subsidy_remarks', 'id=?', [$x['id']]]], [['customers', $x['customer_id'], 'the customer']]);
+      q('DELETE FROM subsidy_remarks WHERE id=?', [$x['id']]);
+      audit('remark_del', 'subsidy', $x['customer_id'], "{$x['name']} · subsidy remark deleted");
+      out(['ok' => true, 'remarks' => subsidy_remarks($x['customer_id'])]);
 
     case 'shot': // POST (multipart: customer_id, file): the redeemed-subsidy screenshot → the customer's Documents, kept until deleted
       need('checklist', true);
@@ -122,8 +158,8 @@ function handle_subsidy($a) {
       $cid = (int)($in['customer_id'] ?? 0);
       $old = row('SELECT st.*, c.name FROM subsidy_track st JOIN customers c ON c.id=st.customer_id WHERE st.customer_id=?', [$cid]);
       if (!$old) fail('This customer is not on the subsidy list', 404);
-      trash_put('Subsidy tracking', $old['name'] . ' · ' . $old['status'], [['subsidy_track', 'customer_id=?', [$cid]], ['subsidy_log', 'customer_id=?', [$cid]]], [['customers', $cid, 'the customer']]);
-      q('DELETE FROM subsidy_log WHERE customer_id=?', [$cid]); q('DELETE FROM subsidy_track WHERE customer_id=?', [$cid]);
+      trash_put('Subsidy tracking', $old['name'] . ' · ' . $old['status'], [['subsidy_track', 'customer_id=?', [$cid]], ['subsidy_log', 'customer_id=?', [$cid]], ['subsidy_remarks', 'customer_id=?', [$cid]]], [['customers', $cid, 'the customer']]);
+      q('DELETE FROM subsidy_log WHERE customer_id=?', [$cid]); q('DELETE FROM subsidy_remarks WHERE customer_id=?', [$cid]); q('DELETE FROM subsidy_track WHERE customer_id=?', [$cid]);
       audit('remove', 'subsidy', $cid, "{$old['name']} · removed from the subsidy list");
       out(['ok' => true]);
   }

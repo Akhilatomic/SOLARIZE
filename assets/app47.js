@@ -8,7 +8,7 @@ const SUBSIDY = {
   /* the list as filtered by a status tile and the search box (name, phone, consumer no., application no., district) */
   filter(rows, status, q) {
     const t = String(q || '').trim().toLowerCase();
-    return rows.filter(r => (!status || r.status === status) && (!t || [r.name, r.phone, r.consumer_no, r.application_no, r.district].join(' ').toLowerCase().includes(t)));
+    return rows.filter(r => (!status || r.status === status) && (!t || [r.name, r.phone, r.consumer_no, r.application_no, r.district, ...(r.rms || []).map(x => x.text)].join(' ').toLowerCase().includes(t)));
   },
   /* whole days a customer has stood at the status (0 = since today; a wrong / future date counts as 0) */
   days(date, today) { const a = Date.parse(String(date || '').slice(0, 10) + 'T00:00:00Z'), b = Date.parse(today + 'T00:00:00Z'); return isNaN(a) || isNaN(b) ? 0 : Math.max(0, Math.round((b - a) / 864e5)); },
@@ -28,6 +28,27 @@ if (typeof module !== 'undefined') module.exports = { SUBSIDY };
 const SDY_SHOT_AT = ['Subsidy redeemed', 'Subsidy disbursed'];
 const sdyShotUrl = (f, dl) => `api.php?m=subsidy&a=img&id=${f.id}${dl === 1 ? '&dl=1' : dl === 'v' ? '&v=1' : ''}`;
 
+/* remarks (owner, 2026-12-06): follow-up notes apart from the status; the time is stored in UTC (like the status history) */
+const sdyWhen = at => { const t = new Date(String(at || '').replace(' ', 'T') + 'Z'); return isNaN(t) ? esc(at || '') : t.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+/* the hover card on the list's Remark cell: the newest remarks in full, with who and when (mouse only; a tap opens the window with all of them) */
+const SDYRM = { el: null, tm: 0 };
+function sdyRmHide() { clearTimeout(SDYRM.tm); if (SDYRM.el) SDYRM.el.remove(); SDYRM.el = null; }
+function sdyRmShow(cell, r) {
+  sdyRmHide(); if (!r || !r.rm_n || matchMedia('(hover: none)').matches) return;
+  SDYRM.tm = setTimeout(() => { if (!document.body.contains(cell)) return;
+    const c = document.createElement('div'); c.className = 'sdy-rmc'; c.setAttribute('role', 'tooltip');
+    c.innerHTML = `<div class="sdy-rmch"><b>Remarks</b><small class="mut">${r.rm_n === 1 ? '1 remark' : r.rm_n + ' remarks'}</small></div>
+      ${r.rms.map(x => `<div class="sdy-rmi"><p>${esc(x.text)}</p><small class="mut">${esc(x.by || '')}${x.by ? ' · ' : ''}${sdyWhen(x.at)}</small></div>`).join('')}
+      ${r.rm_n > r.rms.length ? `<small class="mut sdy-rmm">${r.rm_n - r.rms.length} older in the subsidy window</small>` : ''}`;
+    document.body.appendChild(c); SDYRM.el = c;
+    const b = cell.getBoundingClientRect(), w = c.offsetWidth, h = c.offsetHeight;
+    const y = b.bottom + 6 + h > innerHeight - 8 && b.top - 6 - h > 8 ? b.top - 6 - h : b.bottom + 6;
+    c.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.left)) + 'px'; c.style.top = Math.max(8, y) + 'px'; c.classList.add('on'); }, 160);
+}
+if (typeof document !== 'undefined') { /* not under Node (tests/subsidy.test.js) */
+  ['scroll', 'mousedown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { if (SDYRM.el || SDYRM.tm) sdyRmHide(); }, true));
+  window.addEventListener('hashchange', sdyRmHide); }
+
 const SDY = { d: null, f: '', q: '' };
 async function pgSubsidy(id) {
   const main = $('#main');
@@ -43,12 +64,15 @@ async function pgSubsidy(id) {
       ['Since', r => `<span class="sdy-nw">${dshort(r.status_date)}</span>${d.closed.includes(r.status) ? '' : `<br><small class="mut">${SUBSIDY.daysTxt(SUBSIDY.days(r.status_date, td))}</small>`}`],
       ...(d.fin ? [['Subsidy amount', r => r.subsidy_amount ? inr(r.subsidy_amount) : '—', 'num']] : []),
       ['Note', r => `<span class="sdy-note">${esc(r.note)}</span>`],
+      /* the newest remark; hovering shows the last few in full (sdyRmShow) */
+      ['Remark', r => r.rm_n ? `<span class="sdy-rm" data-rmk="${r.customer_id}"><span class="sdy-rmt">${esc(r.rms[0].text)}</span>${r.rm_n > 1 ? `<em class="sdy-rmn">${r.rm_n}</em>` : ''}</span>` : '<span class="mut">—</span>'],
       /* row actions: the customer's team discussion (as on the Customers list), edit = the status box, delete = off the list */
       ['Actions', r => `${canR('customers') && typeof discBtn === 'function' ? discBtn(r.customer_id) : ''}<button class="ib" data-a="ed" title="${d.write ? 'Edit status, date and note' : 'Open'}"><i class="i i-pencil"></i></button>${d.write ? '<button class="ib sdy-del" data-a="rm" title="Delete from the subsidy list"><i class="i i-trash"></i></button>' : ''}`, 'sdy-ac']];
     main.innerHTML = `<div class="sdy-bar"><input id="sdyq" type="search" placeholder="Search name, phone, consumer no.…" value="${esc(SDY.q)}">${d.write ? '<button class="btn" id="sdyadd"><i class="i i-plus"></i> Add customer</button>' : ''}</div>
       <div class="sdy-tiles">${tile('', 'All', d.rows.length)}${all.map(s => tile(s, s, n[s])).join('')}</div>
       <div id="sdyl">${d.rows.length ? table(cols, list.map(r => ({ ...r, id: r.customer_id })), cid => sdyBox(+cid, reload)) : `<div class="card sdy-empty"><b>No customers on the subsidy list yet</b><p class="mut">${d.write ? 'Add a customer once their net meter is installed, then follow the subsidy here until it reaches their bank.' : 'Customers appear here once they are added for subsidy follow-up.'}</p>${d.write ? '<button class="btn" id="sdyadd2"><i class="i i-plus"></i> Add customer</button>' : ''}</div>`}</div>`;
     $$('.sdy-t', main).forEach(b => b.onclick = () => { SDY.f = b.dataset.f; draw(); });
+    sdyRmHide(); $$('[data-rmk]', main).forEach(c => { const r = d.rows.find(x => x.customer_id === +c.dataset.rmk); c.onmouseenter = () => sdyRmShow(c, r); c.onmouseleave = sdyRmHide; });
     const q = $('#sdyq', main); q.oninput = () => { SDY.q = q.value; const pos = q.selectionStart; draw(); const nq = $('#sdyq', main); nq.focus(); nq.setSelectionRange(pos, pos); };
     [$('#sdyadd', main), $('#sdyadd2', main)].forEach(b => { if (b) b.onclick = () => sdyPick(reload); });
     $$('#sdyl tr.row [data-a]', main).forEach(b => b.onclick = () => { const cid = +b.closest('tr').dataset.id, r = d.rows.find(x => x.customer_id === cid), a = b.dataset.a; if (!r) return;
@@ -81,7 +105,8 @@ async function sdyPick(reload) {
 async function sdyBox(cid, reload) {
   const g = await api('subsidy', 'get', undefined, '&customer_id=' + cid);
   if (!g.row) { if (typeof toast === 'function') toast('This customer is not on the subsidy list', true); return; }
-  const r = g.row, w = g.write; let sel = r.status;
+  const r = g.row, w = g.write; let sel = r.status, rmDraft = '';
+  g.remarks = g.remarks || [];
   const m = modal('<div id="sdyb"></div>', true), box = $('#sdyb', m);
   g.shots = g.shots || [];
   const draw = () => {
@@ -100,8 +125,21 @@ async function sdyBox(cid, reload) {
           <div class="full"><label for="sdyn">Note (optional)</label><input id="sdyn" maxlength="300" ${SPELL} placeholder="e.g. Inspection fixed for Monday, reason for rejection" value="${changed ? '' : esc(r.note)}"></div></div>
         <div class="bar sdy-act"><button class="btn" id="sdysv">${changed ? 'Save status' : 'Save'}</button><button class="btn sec" id="sdycx">Close</button><span class="sdy-sp"></span><a href="#/customers/${r.customer_id}" id="sdycu">Customer profile</a><a href="#" class="over" id="sdyrm">Remove from list</a></div>`
       : `${r.note ? `<p class="sdy-ro">${esc(r.note)}</p>` : ''}<div class="bar sdy-act"><button class="btn sec" id="sdycx">Close</button><span class="sdy-sp"></span><a href="#/customers/${r.customer_id}" id="sdycu">Customer profile</a></div>`}
+      <h3 class="sdy-hh">Remarks <small id="sdyrmc">${g.remarks.length || ''}</small></h3>
+      ${w ? `<div class="sdy-rmf"><textarea id="sdyrt" rows="2" maxlength="500" ${SPELL} placeholder="Add a remark: follow-up, call with KSEB, what the customer said…">${esc(rmDraft)}</textarea><button type="button" class="btn sec" id="sdyrma" disabled>Add remark</button></div>` : ''}
+      <div class="sdy-rml" id="sdyrml"></div>
       <h3 class="sdy-hh">History</h3><div class="sdy-log">${g.log.map(l => `<div><i class="sdy-dot ${SUBSIDY.cls(l.status)}"></i><span><b>${esc(l.status)}</b> <small class="mut">${dmy(l.date)}${l.by ? ' · ' + esc(l.by) : ''}</small>${l.note ? `<br><small>${esc(l.note)}</small>` : ''}</span></div>`).join('') || '<p class="mut">No changes yet</p>'}</div>`;
     $$('[data-s]', box).forEach(b => b.onclick = () => { sel = b.dataset.s; draw(); });
+    rmDraw();
+    const rt = $('#sdyrt', box), ra = $('#sdyrma', box);
+    if (rt) {
+      rt.oninput = () => { rmDraft = rt.value; ra.disabled = !rt.value.trim(); }; ra.disabled = !rt.value.trim();
+      /* Enter adds the remark, Shift+Enter starts a new line (not while a phone keyboard is still composing a word) */
+      rt.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!ra.disabled) ra.click(); } };
+      ra.onclick = async () => { const text = rt.value.trim(); if (!text) return; ra.disabled = true; rt.disabled = true;
+        try { const res = await api('subsidy', 'remark', { customer_id: cid, text }); g.remarks = res.remarks || []; rmDraft = ''; rt.value = ''; rmDraw(); toast('Remark added'); if (reload) reload(); }
+        catch (x) { ra.disabled = false; } finally { rt.disabled = false; rt.focus(); } };
+    }
     $('#sdycx', box).onclick = () => m.remove(); $('#sdycu', box).onclick = () => m.remove();
     if ($('#sdynx', box)) $('#sdynx', box).onclick = e => { e.preventDefault(); sel = nx; draw(); };
     if ($('#sdysv', box)) $('#sdysv', box).onclick = async () => {
@@ -114,6 +152,14 @@ async function sdyBox(cid, reload) {
     if ($('#sdyup', box)) $('#sdyup', box).onclick = () => sdyShotAsk(r, sh => { g.shots = sh; draw(); });
     if ($('#sdyrm', box)) $('#sdyrm', box).onclick = async e => { e.preventDefault(); if (await sdyRemove(r, reload)) m.remove(); };
   };
+  /* the remarks list only (not the whole box, so a status being changed and its note stay as typed) */
+  function rmDraw() {
+    const L = $('#sdyrml', box); if (!L) return; $('#sdyrmc', box).textContent = g.remarks.length || '';
+    L.innerHTML = g.remarks.map(x => `<div class="sdy-rmi"><p>${esc(x.text)}</p><small class="mut">${esc(x.by || '')}${x.by ? ' · ' : ''}${sdyWhen(x.at)}</small>${w && x.del ? `<button type="button" class="ib sdy-del" data-rmd="${x.id}" title="Delete remark"><i class="i i-trash"></i></button>` : ''}</div>`).join('')
+      || `<p class="mut sdy-rm0">${w ? 'No remarks yet. Add one any time: it is kept apart from the status changes.' : 'No remarks yet'}</p>`;
+    $$('[data-rmd]', L).forEach(b => b.onclick = async () => { if (!await ask('Delete this remark?\n\nIt goes to the Recycle bin.')) return;
+      try { const res = await api('subsidy', 'remark_del', { id: +b.dataset.rmd }); g.remarks = res.remarks || []; rmDraw(); toast('Remark deleted'); if (reload) reload(); } catch (x) { } });
+  }
   draw();
 }
 

@@ -59,7 +59,7 @@ function handle_reset($a) {
 
   $db->beginTransaction();
   try {
-    foreach (['customers', 'projects', 'quotes', 'quote_sign', 'quote_log', 'payments', 'checklist', 'files', 'project_steps', 'stage_data', 'services', 'events', 'notes', 'messages', 'wa_chats', 'wa_msgs', 'plant', 'fees', 'gen_docs', 'commissions', 'cust_cost', 'acc_track', 'subsidy_track', 'subsidy_log', 'referral_rewards'] as $t) $db->exec("DELETE FROM $t"); /* quote_sign / quote_log too: the quotation numbers start again, so a new quotation would take over an old signature */
+    foreach (['customers', 'projects', 'quotes', 'quote_sign', 'quote_log', 'payments', 'checklist', 'files', 'project_steps', 'stage_data', 'services', 'events', 'notes', 'messages', 'wa_chats', 'wa_msgs', 'plant', 'fees', 'gen_docs', 'commissions', 'cust_cost', 'acc_track', 'subsidy_track', 'subsidy_log', 'subsidy_remarks', 'referral_rewards'] as $t) $db->exec("DELETE FROM $t"); /* quote_sign / quote_log too: the quotation numbers start again, so a new quotation would take over an old signature */
     $db->exec('DELETE FROM disc_msgs WHERE discussion_id IN (SELECT id FROM discussions WHERE customer_id IS NOT NULL)'); $db->exec('DELETE FROM disc_reads WHERE discussion_id IN (SELECT id FROM discussions WHERE customer_id IS NOT NULL)');
     $db->exec('DELETE FROM discussions WHERE customer_id IS NOT NULL'); $db->exec('DELETE FROM notifs WHERE customer_id IS NOT NULL OR quote_id IS NOT NULL');
     $db->exec("UPDATE leads SET customer_id=NULL, status=CASE WHEN status='Won' THEN 'Contacted' ELSE status END"); // leads stay; links to deleted customers removed

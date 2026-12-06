@@ -21,6 +21,7 @@ test('filter by status tile and search', () => {
   assert.deepEqual(SUBSIDY.filter(rows, '', '1145').map(r => r.name), ['Test One']);
   assert.deepEqual(SUBSIDY.filter(rows, '', ' np-3 ').map(r => r.name), ['Sample Three']);
   assert.equal(SUBSIDY.filter(rows, 'Subsidy disbursed', 'one').length, 0);
+  assert.deepEqual(SUBSIDY.filter([{ name: 'A', rms: [{ text: 'Called the KSEB AE' }] }, { name: 'B' }], '', 'kseb ae').map(r => r.name), ['A']); /* remarks are searched too */
 });
 test('days at a status', () => {
   assert.equal(SUBSIDY.days('2026-11-20', '2026-11-20'), 0); assert.equal(SUBSIDY.days('2026-11-17', '2026-11-20'), 3);

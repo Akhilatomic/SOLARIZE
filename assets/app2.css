@@ -1346,6 +1346,21 @@ html.touch .rmh-b.n{width:auto;min-width:34px;padding:0 8px}
 .sdy-act{margin:14px 0 0}.sdy-act .sdy-sp{flex:1}.sdy-act a{font-size:13px}.sdy-ro{margin:10px 0 0;font-size:14px}
 .sdy-hh{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);font-weight:500}
 .sdy-log{display:flex;flex-direction:column;gap:9px;max-height:240px;overflow-y:auto}.sdy-log>div{display:flex;gap:9px;align-items:flex-start;font-size:14px}.sdy-log .sdy-dot{margin-top:7px}
+/* subsidy remarks (2026-12-06): list cell (newest, 2 lines) + hover card, and the Remarks section of the window */
+.sdy-rm{display:flex;gap:6px;align-items:flex-start;max-width:280px;font-size:13px;cursor:default}.sdy-rm .i{flex:none;width:14px;height:14px;margin-top:2px;color:var(--faint)}
+.sdy-rmt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;min-width:0}
+.sdy-rmn{flex:none;font-style:normal;font-size:11px;font-weight:600;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--fill);color:var(--text-2);display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.sdy-rmc{position:fixed;z-index:200;width:340px;max-width:calc(100vw - 16px);max-height:60vh;overflow:hidden;padding:10px 12px;border-radius:12px;background:rgba(252,252,254,.98);box-shadow:0 0 0 .5px rgba(0,0,0,.16),0 10px 30px rgba(0,0,0,.18);pointer-events:none;opacity:0;transform:translateY(2px);transition:opacity .12s,transform .12s}
+.sdy-rmc.on{opacity:1;transform:none}.sdy-rmch{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;font-size:13px}
+.sdy-rmi{position:relative;padding:7px 0;border-top:1px solid var(--bd)}.sdy-rmi p{margin:0 0 2px;font-size:13.5px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}.sdy-rmi small{font-size:12px}
+.sdy-rmc .sdy-rmi:last-of-type{padding-bottom:2px}.sdy-rmm{display:block;margin-top:6px;font-size:12px}
+.sdy-hh small{font-size:12px;letter-spacing:0;color:var(--faint)}
+.sdy-rmf{display:flex;gap:8px;align-items:flex-end}.sdy-rmf textarea{flex:1;min-height:44px;resize:vertical;margin:0}.sdy-rmf .btn{flex:none}
+.sdy-rml{max-height:240px;overflow-y:auto;margin-top:6px}.sdy-rml .sdy-rmi{padding-right:34px}.sdy-rml .sdy-rmi:first-child{border-top:0}
+.sdy-rml .sdy-del{position:absolute;top:5px;right:0}.sdy-rm0{margin:6px 0 0;font-size:13px}
+@media(hover:hover){.sdy-rml .sdy-del{opacity:0;transition:opacity .12s}.sdy-rml .sdy-rmi:hover .sdy-del,.sdy-rml .sdy-del:focus-visible{opacity:1}}
+@media(prefers-reduced-motion:reduce){.sdy-rmc{transition:none}}
+@media(max-width:700px){.sdy-rmf{flex-direction:column;align-items:stretch}.sdy-rmf .btn{justify-content:center}}
 @media(max-width:700px){.sdy-steps{grid-template-columns:1fr;gap:8px}.sdy-s{flex-direction:row;text-align:left;padding:0;font-size:14px}.sdy-s::before{display:none}.sdy-f{grid-template-columns:1fr}.sdy-tiles{grid-template-columns:repeat(2,1fr)}.sdy-bar .btn{margin-left:0}.sdy-hr{align-items:flex-start}}
 
 /* UI quick wins (Nov 2026) */

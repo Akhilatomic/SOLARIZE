@@ -112,6 +112,36 @@ if ($le['_code'] === 200 && !$le['write']) chk(upload($eng, 'subsidy', 'shot', [
 if ($le['_code'] === 200) chk(raw($eng, 'subsidy', 'img', "&id=$sid")['_code'] === 200, 'a role that can see the subsidy list can open the screenshot');
 chk(raw($ba, 'subsidy', 'img', "&id=$sid")['_code'] === 403, 'a Business Associate cannot open it');
 
+// remarks (owner, 2026-12-06): follow-up notes any time, apart from the status; the newest few on the list (hover card), all in the window
+chk(call($admin, 'subsidy', 'remark', ['customer_id' => $c1, 'text' => "  \n "])['_code'] === 400, 'an empty remark is refused');
+chk(call($admin, 'subsidy', 'remark', ['customer_id' => $c2, 'text' => 'Hello'])['_code'] === 404, 'a customer not on the list gets no remark');
+foreach (['Called KSEB AE, inspection next week', 'Customer sent the bank passbook', 'Portal still shows pending', "Redeem request sent\nwait for the bank"] as $t) $r = call($admin, 'subsidy', 'remark', ['customer_id' => $c1, 'text' => $t]);
+chk($r['_code'] === 200 && count($r['remarks']) === 4 && $r['remarks'][0]['text'] === "Redeem request sent\nwait for the bank" && $r['remarks'][0]['by'] === 'Boss' && (int)$r['remarks'][0]['del'] === 1, 'remarks saved, newest first, with who wrote them (line breaks kept)');
+$g = call($admin, 'subsidy', 'get', null, "&customer_id=$c1");
+chk($g['row']['status'] === 'Subsidy disbursed' && count($g['log']) === 4 && count($g['remarks']) === 4, 'a remark changes neither the status nor the history; the window has them all');
+$row = by_cid(call($admin, 'subsidy', 'list')['rows'], $c1);
+chk($row && (int)$row['rm_n'] === 4 && count($row['rms']) === 3 && $row['rms'][0]['text'] === "Redeem request sent\nwait for the bank" && $row['rms'][2]['text'] === 'Customer sent the bank passbook', 'the list carries the count and the newest three for the hover card');
+chk(by_cid(call($admin, 'subsidy', 'list')['rows'], $c1) && (int)(by_cid(call($admin, 'subsidy', 'list')['rows'], $c2)['rm_n'] ?? 0) === 0, 'a customer without remarks has none');
+$long = call($admin, 'subsidy', 'remark', ['customer_id' => $c1, 'text' => str_repeat('a', 900)]);
+chk($long['_code'] === 200 && mb_strlen($long['remarks'][0]['text']) === 500, 'a remark is cut at 500 characters');
+call($admin, 'subsidy', 'remark_del', ['id' => (int)$long['remarks'][0]['id']]);
+if ($le['_code'] === 200) {
+  $er = by_cid(call($eng, 'subsidy', 'list')['rows'], $c1); chk($er && (int)$er['rm_n'] === 4, 'a role that can see the list sees the remarks');
+  $ga = call($admin, 'subsidy', 'get', null, "&customer_id=$c1")['remarks'];
+  if ($le['write']) {
+    $e = call($eng, 'subsidy', 'remark', ['customer_id' => $c1, 'text' => 'Engineer visited the site']);
+    chk($e['_code'] === 200 && $e['remarks'][0]['by'] === 'Sdy Engineer' && (int)$e['remarks'][0]['del'] === 1 && (int)$e['remarks'][1]['del'] === 0, 'staff add remarks too; only their own can be deleted by them');
+    chk(call($eng, 'subsidy', 'remark_del', ['id' => (int)$ga[0]['id']])['_code'] === 403, 'staff cannot delete someone else’s remark');
+    chk(call($admin, 'subsidy', 'remark_del', ['id' => (int)$e['remarks'][0]['id']])['_code'] === 200, 'the admin deletes anyone’s remark');
+  } else chk(call($eng, 'subsidy', 'remark', ['customer_id' => $c1, 'text' => 'x'])['_code'] === 403, 'a view-only role cannot add a remark');
+}
+chk(in_array(call($ba, 'subsidy', 'remark', ['customer_id' => $c1, 'text' => 'x'])['_code'], [403, 404], true), 'a Business Associate cannot add a remark');
+$g = call($admin, 'subsidy', 'get', null, "&customer_id=$c1")['remarks'];
+$d1 = call($admin, 'subsidy', 'remark_del', ['id' => (int)$g[3]['id']]);
+chk($d1['_code'] === 200 && count($d1['remarks']) === 3 && $d1['remarks'][2]['text'] === 'Customer sent the bank passbook', 'deleting a remark');
+$tid = 0; foreach ((array)(call($admin, 'trash', 'list')['rows'] ?? []) as $t) if (is_array($t) && ($t['kind'] ?? '') === 'Subsidy remark') $tid = max($tid, (int)$t['id']);
+chk($tid > 0 && call($admin, 'trash', 'restore', ['id' => $tid])['_code'] === 200 && count(call($admin, 'subsidy', 'get', null, "&customer_id=$c1")['remarks']) === 4, 'it goes to the Recycle bin and comes back from there');
+
 // remove → Recycle bin → restore
 chk(call($admin, 'subsidy', 'remove', ['customer_id' => $c1])['_code'] === 200, 'removed from the list');
 chk(call($admin, 'subsidy', 'get', null, "&customer_id=$c1")['row'] === null && by_cid(call($admin, 'subsidy', 'candidates'), $c1) !== null, 'gone from the list, a candidate again');
@@ -122,15 +152,18 @@ if ($tid) {
   chk(call($admin, 'trash', 'restore', ['id' => $tid])['_code'] === 200, 'restored from the Recycle bin');
   $g = call($admin, 'subsidy', 'get', null, "&customer_id=$c1");
   chk(($g['row']['status'] ?? '') === 'Subsidy disbursed' && count($g['log']) === 4, 'status and history are back');
+  chk(count($g['remarks'] ?? []) === 4, 'and so are the remarks');
 }
 
 // deleting the customer takes the subsidy rows along
 call($admin, 'subsidy', 'add', ['customer_id' => $c2, 'status' => 'KSEB doc uploaded']);
 chk(call($admin, 'subsidy', 'get', null, "&customer_id=$c2")['row']['status'] === 'KSEB doc uploaded', 'add with a chosen status');
+call($admin, 'subsidy', 'remark', ['customer_id' => $c2, 'text' => 'Waiting for the net meter']);
 call($admin, 'customers', 'delete', ['id' => $c2, 'confirm' => 1]);
 if ($dbf && is_file($dbf)) {
   $db = new PDO('sqlite:' . $dbf);
-  chk((int)$db->query("SELECT COUNT(*) FROM subsidy_track WHERE customer_id=$c2")->fetchColumn() === 0 && (int)$db->query("SELECT COUNT(*) FROM subsidy_log WHERE customer_id=$c2")->fetchColumn() === 0, 'deleting the customer clears their subsidy rows');
+  chk((int)$db->query("SELECT COUNT(*) FROM subsidy_track WHERE customer_id=$c2")->fetchColumn() === 0 && (int)$db->query("SELECT COUNT(*) FROM subsidy_log WHERE customer_id=$c2")->fetchColumn() === 0
+    && (int)$db->query("SELECT COUNT(*) FROM subsidy_remarks WHERE customer_id=$c2")->fetchColumn() === 0, 'deleting the customer clears their subsidy rows and remarks');
 }
 call($admin, 'subsidy', 'remove', ['customer_id' => $c1]);
 
