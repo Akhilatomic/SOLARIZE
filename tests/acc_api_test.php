@@ -574,6 +574,18 @@ chk($ed['_code'] === 200 && (int)$ed['id'] === $t2 && call($acct, 'acc', 'ac_tpl
 $cl = call($acct, 'acc', 'tpl_put', ['id' => $t2, 'name' => '10 kw solaredge · sheet roof', 'items' => $tplItems()]);
 chk($cl['_code'] === 409 && (int)$cl['dup_id'] === $tid, 'renaming onto another template\'s name is 409');
 chk(call($acct, 'acc', 'tpl_put', ['id' => 99999, 'name' => 'Ghost', 'items' => $tplItems()])['_code'] === 404, 'editing an unknown id is 404');
+/* Update template: &items=1 lists every template with its items; base = the `updated` it was read at, a later change is 409 and writes nothing */
+$wl = call($acct, 'acc', 'ac_tpls', null, '&items=1')['rows'] ?? [];
+$w2 = find_by($wl, 'id', $t2);
+chk(count($wl) === 2 && $w2 && count($w2['items'] ?? []) === 2 && (float)$w2['items'][1]['qty'] === 30.5 && (int)$w2['n'] === 2, 'ac_tpls&items=1: each template with its items');
+$upd = $tplItems(); $upd[] = ['material_id' => 0, 'grp' => 'Monitoring', 'name' => 'Upd Wifi Stick', 'unit' => 'Nos', 'qty' => 1];
+$ok = call($acct, 'acc', 'tpl_put', ['id' => $t2, 'name' => $w2['name'], 'items' => $upd, 'base' => $w2['updated']]);
+chk($ok['_code'] === 200 && count(call($acct, 'acc', 'ac_tpl_get', null, "&id=$t2")['items'] ?? []) === 3, 'tpl_put with the current base updates the template');
+$dbq("UPDATE acc_tpls SET updated='2001-01-01 00:00:00', updated_by='Other Person' WHERE id=$t2");
+$stale = call($acct, 'acc', 'tpl_put', ['id' => $t2, 'name' => $w2['name'], 'items' => $tplItems(), 'base' => $w2['updated']]);
+chk($stale['_code'] === 409 && !empty($stale['changed']) && !empty($stale['quiet']) && strpos($stale['error'] ?? '', 'Other Person') !== false, 'a stale base is 409 {changed, quiet} naming who changed it');
+chk(count(call($acct, 'acc', 'ac_tpl_get', null, "&id=$t2")['items'] ?? []) === 3, 'the stale update wrote nothing');
+chk(call($acct, 'acc', 'tpl_put', ['id' => $t2, 'name' => $w2['name'], 'items' => $tplItems()])['_code'] === 200, 'without base an edit is not checked (Settings editor)');
 /* duplicate */
 $cp = call($acct, 'acc', 'tpl_copy', ['id' => $t2]);
 $cpg = call($acct, 'acc', 'ac_tpl_get', null, '&id=' . (int)($cp['id'] ?? 0));

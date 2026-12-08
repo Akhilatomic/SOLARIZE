@@ -89,6 +89,43 @@ const ACC = {
     });
     return out;
   },
+  /* Update template: what a sheet would change in a template (items = the template's, lines = the sheet's). The sheet's items (no fee
+     lines, no automatic line; one product on two lines counts once, quantities added) are matched to the template's by product (material
+     id) or by group + name in any case; a product the template has twice is matched by its first item, as Load from template uses only
+     that one. Returns {add: [sheet items the template lacks], qty: [{i, from, to, item}] (template item i, another quantity on the
+     sheet), gone: [template indexes not on the sheet], same: matched with the same quantity}. */
+  tplDiff(items, lines) {
+    const key = l => String(l.grp || '').trim().toLowerCase() + '|' + String(l.name || '').trim().toLowerCase();
+    const r3 = n => Math.round(n * 1000) / 1000;
+    const sheet = [];
+    ACC.tplFromLines(lines).forEach(it => {
+      const ex = sheet.find(x => (it.material_id && x.material_id === it.material_id) || key(x) === key(it));
+      if (ex) ex.qty = r3(ex.qty + it.qty); else sheet.push(Object.assign({}, it, { qty: r3(it.qty) }));
+    });
+    const T = items || [], used = new Set(), out = { add: [], qty: [], gone: [], same: 0 };
+    const same = (t, s) => (s.material_id && Number(t.material_id) === s.material_id) || key(t) === key(s);
+    sheet.forEach(s => {
+      let i = s.material_id ? T.findIndex((t, j) => !used.has(j) && Number(t.material_id) === s.material_id) : -1;
+      if (i < 0) i = T.findIndex((t, j) => !used.has(j) && key(t) === key(s));
+      if (i < 0) { out.add.push(s); return; }
+      T.forEach((t, j) => { if (!used.has(j) && same(t, s)) used.add(j); }); /* the product's other copies in the template are left alone */
+      const from = r3(Number(T[i].qty) || 0);
+      if (from !== s.qty) out.qty.push({ i, from, to: s.qty, item: s }); else out.same++;
+    });
+    T.forEach((t, j) => { if (!used.has(j)) out.gone.push(j); });
+    return out;
+  },
+  /* the template's items after Update template: pick = {add, qty, gone}, each a list of positions in that part of the tplDiff answer
+     that were ticked. A new quantity keeps the template's item and takes the sheet's quantity; added items go after the template's own. */
+  tplMerge(items, diff, pick) {
+    const P = k => new Set(((pick || {})[k] || []).map(Number));
+    const T = (items || []).map(t => ({ material_id: Number(t.material_id) || 0, grp: String(t.grp || ''), name: String(t.name || ''), unit: String(t.unit || ''), qty: Number(t.qty) || 0 }));
+    const pq = P('qty'), pg = P('gone'), pa = P('add');
+    (diff.qty || []).forEach((q, k) => { if (pq.has(k) && T[q.i]) T[q.i].qty = q.to; });
+    const drop = new Set((diff.gone || []).filter((j, k) => pg.has(k)));
+    return T.filter((t, j) => !drop.has(j)).concat((diff.add || []).filter((a, k) => pa.has(k))
+      .map(a => ({ material_id: Number(a.material_id) || 0, grp: String(a.grp || ''), name: String(a.name || ''), unit: String(a.unit || ''), qty: Number(a.qty) || 0 })));
+  },
   /* ---- Project cost sheet and price list: dealer price (before GST) + profit % = customer price ---- */
   SVC: 'Services and charges', /* the services group; every other group is a purchase */
   /* short names for the category tabs of the Add item window; any other group keeps its own name */

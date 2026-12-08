@@ -277,6 +277,42 @@ test('template to sheet lines: today\'s prices, add / replace, duplicates, missi
   assert.deepEqual(p.lines.map(l => l.name), ['Test Inverter', 'Test Panel', 'Gone Rail', 'Hidden Panel', 'Test Box']); assert.equal(p.skipped, 1);
   assert.deepEqual(ACC.tplToLines(null, null, null, 'add'), { lines: [], skipped: 0, missing: [] });
 });
+test('update template: what the sheet adds, changes and leaves out', () => {
+  const items = [
+    { material_id: 1, grp: 'Inverter & optimizers', name: 'Test Inverter', unit: 'Nos', qty: 1 },
+    { material_id: 2, grp: 'Solar panels', name: 'Old Panel Name', unit: 'Nos', qty: 6 },
+    { material_id: 0, grp: 'Structure & supports', name: 'Tpl Rail', unit: 'm', qty: 30.5 },
+    { material_id: 7, grp: 'Earthing', name: 'Earth Kit', unit: 'Set', qty: 3 },
+    { material_id: 1, grp: 'Inverter & optimizers', name: 'Test Inverter', unit: 'Nos', qty: 9 }]; /* the product twice: only the first counts */
+  const lines = [
+    { material_id: 1, grp: 'Inverter & optimizers', name: 'Test Inverter', qty: 1, unit: 'Nos', rate: 50000 },
+    { material_id: 2, grp: 'Solar panels', name: 'Test Panel', qty: 4, unit: 'Nos' }, /* renamed on the price list: matched by id */
+    { material_id: 2, grp: 'Solar panels', name: 'Test Panel', qty: 4, unit: 'Nos' }, /* the same product on two lines: 8 */
+    { material_id: 0, grp: 'structure & supports', name: 'TPL RAIL', qty: 30.5, unit: 'm' }, /* by group + name, any case */
+    { material_id: 9, grp: 'Monitoring', name: 'Wifi Stick', qty: 1, unit: 'Nos' },
+    { material_id: 0, grp: 'DC cables & connectors', name: 'MC4 pair', qty: 10.0004, unit: 'Pair' },
+    { material_id: 46, grp: 'Services and charges', name: 'KSEB feasibility', qty: 1, unit: 'Job' }, /* fee line: never in a template */
+    { material_id: 0, grp: 'Services and charges', name: 'Incentive — Asha', qty: 1, unit: 'Job', auto: 'comm' }];
+  const d = ACC.tplDiff(items, lines);
+  assert.deepEqual(d.add.map(a => [a.name, a.qty, a.material_id]), [['Wifi Stick', 1, 9], ['MC4 pair', 10, 0]]);
+  assert.deepEqual(d.qty.map(q => [q.i, q.from, q.to, q.item.name]), [[1, 6, 8, 'Test Panel']]);
+  assert.deepEqual(d.gone, [3], 'Earth Kit is not on the sheet; the inverter\'s second copy is not "gone"');
+  assert.equal(d.same, 2);
+  /* nothing ticked: the template stays as it is */
+  assert.deepEqual(ACC.tplMerge(items, d, {}), items);
+  /* every change ticked */
+  const all = ACC.tplMerge(items, d, { add: [0, 1], qty: [0], gone: [0] });
+  assert.deepEqual(all.map(t => [t.name, t.qty]), [['Test Inverter', 1], ['Old Panel Name', 8], ['Tpl Rail', 30.5], ['Test Inverter', 9], ['Wifi Stick', 1], ['MC4 pair', 10]]);
+  assert.deepEqual(Object.keys(all[4]).sort(), ['grp', 'material_id', 'name', 'qty', 'unit'], 'product + quantity only');
+  /* only one new item */
+  assert.deepEqual(ACC.tplMerge(items, d, { add: [1] }).map(t => t.name).slice(-2), ['Test Inverter', 'MC4 pair']);
+  /* the template is not changed in place */
+  assert.equal(items[1].qty, 6);
+  /* a sheet the same as the template, an empty template, empty input */
+  assert.deepEqual(ACC.tplDiff(items.slice(0, 1), lines.slice(0, 1)), { add: [], qty: [], gone: [], same: 1 });
+  assert.deepEqual(ACC.tplDiff([], lines.slice(0, 1)).add.map(a => a.name), ['Test Inverter']);
+  assert.deepEqual(ACC.tplDiff(null, null), { add: [], qty: [], gone: [], same: 0 });
+});
 test('Add item with several products: pickPlan needs every ticked product to have a quantity above 0', () => {
   const mats = [{ id: 1, name: 'Panel' }, { id: 2, name: 'Cable' }, { id: 3, name: 'Box' }];
   assert.deepEqual(ACC.pickPlan([], mats), { rows: [], ok: false, need: 0 });

@@ -262,3 +262,13 @@ table.acx-mt.stack td.acs-an::before{display:none}
 /* receipt / tax bill status on a payment row: amber while pending, green when done (owner, 2026-11-30) */
 .acx-act .btn.acx-pend{color:var(--orange-text);background:var(--orange-tint);border-color:transparent}
 .acx-act .btn.acx-done{color:var(--green-text);background:var(--green-tint);border-color:transparent}
+/* Update template (app34.js acCsTplUpd): "2 new" on the button, the template header, a heading per kind of change, the result line */
+.acx-unew{display:inline-block;margin-left:2px;padding:0 7px;border-radius:999px;background:var(--pri);color:var(--white);font-size:11px;font-weight:600;line-height:17px}
+.acx-utn{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:10px 12px;border:1px solid var(--bd);border-radius:12px;background:var(--page)}
+.acx-utn>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.acx-utn b{font-size:14px;overflow-wrap:anywhere}.acx-utn small{color:var(--mut);font-size:12px}
+.acx-utn .acx-link{padding:4px 0;white-space:nowrap}
+.acx-uh{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;padding:9px 12px 7px;background:var(--fill-2);border-bottom:1px solid var(--bd);font-size:13px}
+.acx-uh small{flex:1 1 auto;color:var(--mut);font-size:12px}
+.acx-uh .acx-link{padding:0;font-size:12px}
+.acx-uok{margin:0;padding:14px;border-radius:12px;background:var(--green-tint);color:var(--green-text);font-size:13px}
+.acx-usum{margin:10px 0 0;min-height:18px;color:var(--text)}

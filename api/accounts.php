@@ -781,9 +781,14 @@ function handle_acc($a) {
       out(['ok' => true]);
     }
 
-    case 'ac_tpls': { /* material templates: id, name, number of items, last change (no items; ac_tpl_get has them) */
+    case 'ac_tpls': { /* material templates: id, name, number of items, last change (no items; ac_tpl_get has them). &items=1 adds
+                         each template's items (Update template compares every template with the sheet) */
       $rs = rows('SELECT id, name, items, updated, updated_by FROM acc_tpls ORDER BY lower(name), id');
-      out(['rows' => array_map(function ($r) { $it = json_decode((string)$r['items'], true); return ['id' => (int)$r['id'], 'name' => $r['name'], 'n' => is_array($it) ? count($it) : 0, 'updated' => $r['updated'], 'updated_by' => (string)$r['updated_by']]; }, $rs)]);
+      $wi = ($_GET['items'] ?? '') === '1';
+      out(['rows' => array_map(function ($r) use ($wi) { $it = json_decode((string)$r['items'], true); $it = is_array($it) ? $it : [];
+        $o = ['id' => (int)$r['id'], 'name' => $r['name'], 'n' => count($it), 'updated' => $r['updated'], 'updated_by' => (string)$r['updated_by']];
+        if ($wi) $o['items'] = $it;
+        return $o; }, $rs)]);
     }
 
     case 'ac_tpl_get': {
@@ -791,14 +796,18 @@ function handle_acc($a) {
       out(acc_tpl_out($r));
     }
 
-    case 'tpl_put': { /* POST {id?, name, items, replace?}: new template, or edit by id. A name already used (any case): 409 {dup_id, quiet}; replace:1 overwrites that template */
+    case 'tpl_put': { /* POST {id?, name, items, replace?, base?}: new template, or edit by id. A name already used (any case): 409 {dup_id, quiet}; replace:1 overwrites that template.
+                         base = the template's `updated` when it was read (Update template): changed since then = 409 {changed, quiet}, nothing written */
       need('accounts', true);
       $id = (int)($in['id'] ?? 0);
       $name = trim(preg_replace('/\s+/u', ' ', (string)($in['name'] ?? '')));
       if ($name === '') fail('Give the template a name');
       if (mb_strlen($name) > 80) fail('The name is too long (80 characters at most)');
       $items = acc_tpl_items($in['items'] ?? null);
-      if ($id && !row('SELECT 1 FROM acc_tpls WHERE id=?', [$id])) fail('Template not found', 404);
+      $cur = $id ? row('SELECT updated, updated_by FROM acc_tpls WHERE id=?', [$id]) : null;
+      if ($id && !$cur) fail('Template not found', 404);
+      if ($cur && isset($in['base']) && (string)$in['base'] !== (string)$cur['updated'])
+        out(['error' => 'This template was changed' . ($cur['updated_by'] !== '' ? ' by ' . $cur['updated_by'] : '') . ' after you opened it.', 'changed' => 1, 'quiet' => 1], 409);
       $rep = (int)($in['replace'] ?? 0);
       $dup = row('SELECT id FROM acc_tpls WHERE lower(name)=lower(?) AND id<>?', [$name, $id]);
       if ($dup) {

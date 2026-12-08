@@ -7,6 +7,8 @@
                      supplier, bill no., bill date and the price paid per line (ACC.markBought); saved with the sheet. Undo puts a line back to To buy.
    acCsAdd()         Add item: a product from the price list + its quantity, or a new product (saved to the price list at once) + quantity.
    acCsTplSave / acCsTplLoad  Save as template / Load from template (items + quantities; loads at today's price list, ACC.tplFromLines / tplToLines).
+   acCsTplUpd        Update template: tick the sheet's new items / other quantities / items it lacks into a template (ACC.tplDiff / tplMerge);
+                     the button counts the items the sheet's own template lacks ("2 new", ACX_TPLOF = loaded / saved / updated this visit).
    acTemplates(box)  Settings › Material templates: list, New, Edit (acTplEdit, uses the Add item window), Duplicate, Delete.
    acMaterials(box)  the price list (ACCT_TABS.materials, and Settings › Price list): default profit %, dealer price, profit %, customer price;
                      add, edit, hide, delete (Recycle bin).
@@ -70,7 +72,7 @@ function acDirty(on) {
   s.classList.toggle('acx-dirty', on);
 }
 /* lines added, removed or copied: back into group order and drawn again */
-function acChanged() { ACS.lines = acSort(ACS.lines); acCsTable(); acCsTiles(); acDirty(true); }
+function acChanged() { ACS.lines = acSort(ACS.lines); acCsTable(); acCsTiles(); acDirty(true); acTplBadge(); }
 /* the status cell text for a purchased line: date · supplier · bill no. */
 const acBSum = l => [l.bought_on ? fdt(l.bought_on) : '', l.supplier, l.bill_no && 'Bill ' + l.bill_no].filter(Boolean).join(' · ');
 
@@ -94,7 +96,7 @@ async function acCostSheet(pid, emb) {
       <span class="sp"></span><span class="acx-st" id="acx_st" aria-live="polite"></span>
       <button type="button" class="btn sec" id="acx_pdf"><i class="i i-download"></i> Download material list</button>${w ? '<button type="button" class="btn" id="acx_save"><i class="i i-check"></i> Save</button>' : ''}</div>
     <div class="acx-tiles" id="acx_tiles"></div>
-    <div class="acx-ch"><h3>Purchases and services</h3><span class="sp"></span>${w ? '<button type="button" class="btn sec" id="acx_copy"><i class="i i-copy"></i> Copy from another project</button><button type="button" class="btn sec" id="acx_tload"><i class="i i-folder"></i> Load from template</button><button type="button" class="btn sec" id="acx_tsave"><i class="i i-file"></i> Save as template</button><button type="button" class="btn" id="acx_add"><i class="i i-plus"></i> Add item</button>' : ''}</div>
+    <div class="acx-ch"><h3>Purchases and services</h3><span class="sp"></span>${w ? '<button type="button" class="btn sec" id="acx_copy"><i class="i i-copy"></i> Copy from another project</button><button type="button" class="btn sec" id="acx_tload"><i class="i i-folder"></i> Load from template</button><button type="button" class="btn sec" id="acx_tsave"><i class="i i-file"></i> Save as template</button><button type="button" class="btn sec" id="acx_tupd"><i class="i i-refresh"></i> Update template</button><button type="button" class="btn" id="acx_add"><i class="i i-plus"></i> Add item</button>' : ''}</div>
     <div class="acx-bsel" id="acx_bsel" aria-live="polite"></div>
     <div class="card tw"><table class="acx-cst" id="acx_tb" data-min="1460"></table></div>
     <div id="acx_fee"></div>
@@ -188,6 +190,8 @@ async function acCostSheet(pid, emb) {
     $('#acx_copy').onclick = () => acCsCopy();
     $('#acx_tload').onclick = () => acCsTplLoad();
     $('#acx_tsave').onclick = () => acCsTplSave();
+    $('#acx_tupd').onclick = () => acCsTplUpd();
+    acTplBadge();
   }
 }
 
@@ -650,18 +654,33 @@ async function acCsCopy() {
    A template is a name + items (product and quantity only). Loading takes today's price list (ACC.tplToLines). */
 const acTplWhen = t => t.updated ? `${fdt(String(t.updated).slice(0, 10))}${t.updated_by ? ' · ' + t.updated_by : ''}` : '';
 
-/* Save as template: this sheet's items and quantities under a name; a name already used asks before it is replaced */
-async function acCsTplSave() {
-  if (!ACS.w || ACS.busy || !$('#acx_cs')) return;
+/* the template this sheet was loaded from, saved as or last updated, per project, for this visit: {id, name, items}. Update template opens
+   it straight away, and its button counts the sheet's items that template does not have yet ("2 new") */
+const ACX_TPLOF = {};
+const acTplRemember = t => { if (ACS.pid && t && +t.id) ACX_TPLOF[ACS.pid] = { id: +t.id, name: String(t.name || ''), items: t.items || [] }; acTplBadge(); };
+function acTplBadge() {
+  const b = $('#acx_tupd'); if (!b) return;
+  const t = ACX_TPLOF[ACS.pid], n = t ? ACC.tplDiff(t.items, ACS.lines).add.length : 0;
+  b.innerHTML = `<i class="i i-refresh"></i> Update template${n ? ` <span class="acx-unew">${n} new</span>` : ''}`;
+  b.title = n ? `${acPl(n, 'item')} on this sheet ${n === 1 ? 'is' : 'are'} not in “${t.name}” yet` : 'Refine a template with this sheet: add its new items, change quantities';
+}
+/* this sheet's items for a template (product + quantity), or null when a quantity, price or % is not valid (the box is focused) */
+function acTplItems() {
   const bad = $('#acx_tb .acx-bad');
-  if (bad) { toast('A quantity, dealer price or profit % is not valid (marked in red)', true); bad.focus(); return; }
+  if (bad) { toast('A quantity, dealer price or profit % is not valid (marked in red)', true); bad.focus(); return null; }
   const nq = ACS.lines.findIndex(l => !ACC.isFee(l) && !(l.qty > 0));
   if (nq >= 0) {
     toast(`Enter the quantity for ${ACS.lines[nq].name}`, true);
     const q = $(`#acx_tb tr[data-i="${nq}"] input[data-f="qty"]`); if (q) { q.scrollIntoView({ block: 'center' }); q.focus(); }
-    return;
+    return null;
   }
-  const items = ACC.tplFromLines(ACS.lines);
+  return ACC.tplFromLines(ACS.lines);
+}
+
+/* Save as template: this sheet's items and quantities under a name; a name already used asks before it is replaced */
+async function acCsTplSave() {
+  if (!ACS.w || ACS.busy || !$('#acx_cs')) return;
+  const items = acTplItems(); if (!items) return;
   if (!items.length) { toast('There is nothing to save yet: add some items first (KSEB / stamp paper fee lines are not part of a template)', true); return; }
   const m = modal(`<div class="mh"><h3>Save as template</h3><button type="button" class="ib" data-x title="Close" aria-label="Close"><i class="i i-x"></i></button></div>
     <p class="mut acx-small acx-top0">Saves the ${acPl(items.length, 'item')} on this sheet with their quantities, so the next similar plant starts from them. Prices, profit %, GST, supplier and bill details are not saved: a template always loads with the price list as it is that day. KSEB / stamp paper fee lines and the commission / incentive line are left out.</p>
@@ -680,6 +699,7 @@ async function acCsTplSave() {
         if (!await ask(`Replace the template '${name}'?\n\nIts items are overwritten with the ${acPl(items.length, 'item')} on this sheet.`)) return;
         r = await api('acc', 'tpl_put', { name, items, replace: +er.dup_id });
       }
+      acTplRemember({ id: r && r.id, name, items });
       m.remove(); toast(`Template “${name}” saved (${acPl(items.length, 'item')})`);
     } catch (er) { } finally { if (go.isConnected) go.disabled = false; }
   };
@@ -710,11 +730,95 @@ async function acCsTplLoad() {
     const keep = mode === 'replace' ? ACS.lines.filter(l => ACC.isFee(l)) : ACS.lines, res = ACC.tplToLines(t, mats, keep, mode, ACS.mdef), nl = res.lines.map(acIn);
     if (!nl.length) { toast(`Nothing to load from “${t.name}”${res.skipped ? `: ${acPl(res.skipped, 'item')} already on this sheet` : ''}.`, true); return; }
     ACS.lines = keep.concat(nl);
-    m.remove(); acChanged();
+    m.remove(); acChanged(); acTplRemember(t);
     toast(`${acPl(nl.length, 'line')} loaded from “${t.name}” at today's prices${res.skipped ? `; ${acPl(res.skipped, 'item')} already on this sheet left out` : ''}. Check the quantities, then save.`);
     if (res.missing.length) toast(`${acPl(res.missing.length, 'item')} ${res.missing.length === 1 ? 'is' : 'are'} no longer on the price list (${res.missing.join(', ')}): added with dealer price 0. Enter the price before saving.`, true);
   };
   $$('[data-x]', m).forEach(b => b.onclick = () => m.remove());
+}
+
+/* Update template: refine a template with this sheet. The template this sheet came from (ACX_TPLOF) opens straight away, else the list:
+   closest match first (most items in common), each saying what would change. Then tick the changes: items new on this sheet (ticked),
+   quantities that differ (not ticked: they are often this plant's own) and items not on this sheet (not ticked; ticked = taken out).
+   Prices are never kept in a template. Someone else's change since it was opened is refused (tpl_put base) and the window reloads it. */
+async function acCsTplUpd() {
+  if (!ACS.w || ACS.busy || !$('#acx_cs')) return;
+  const items = acTplItems(); if (!items) return;
+  if (!items.length) { toast('There is nothing on this sheet to put in a template yet: add some items first', true); return; }
+  const load = async () => (await api('acc', 'ac_tpls', undefined, '&items=1')).rows || [];
+  let tp; try { tp = await load(); } catch (e) { return; }
+  if (!tp.length) { toast('No templates yet: use Save as template to make the first one', true); return; }
+  const m = modal(`<div class="mh"><h3>Update template</h3><button type="button" class="ib" data-x title="Close" aria-label="Close"><i class="i i-x"></i></button></div><div id="acx_ub"></div>`);
+  const box = $('#acx_ub', m), close = () => m.remove();
+  $('.mh [data-x]', m).onclick = close;
+  const sumTxt = d => [d.add.length && acPl(d.add.length, 'new item'), d.qty.length && `${acPl(d.qty.length, 'quantity', 'quantities')} different`,
+    d.gone.length && `${d.gone.length} not on this sheet`].filter(Boolean).join(' · ') || 'Same as this sheet';
+  const unitQ = (q, u) => `${acV(q) || 0}${u ? ' ' + u : ''}`;
+  /* the list of templates */
+  const pick = () => {
+    const mine = (ACX_TPLOF[ACS.pid] || {}).id;
+    const L = tp.map(t => { const d = ACC.tplDiff(t.items, ACS.lines); return { t, d, common: d.same + d.qty.length }; })
+      .sort((a, b) => (b.t.id === mine) - (a.t.id === mine) || b.common - a.common || a.t.name.localeCompare(b.t.name));
+    const best = L.some(x => x.t.id === mine) ? null : L.find(x => x.common > 0);
+    box.innerHTML = `<p class="mut acx-small acx-top0">Pick the template to refine with this sheet. Next you tick what it takes: new items, quantities, items to take out. Prices are never kept in a template.</p>
+      <div class="acx-pick" id="acx_utl">${L.map(x => `<button type="button" class="acx-pi" data-tid="${+x.t.id}"><span>${esc(x.t.name)}${x.t.id === mine ? ' <span class="pill acx-tag">On this sheet</span>' : x === best ? ' <span class="pill acx-tag">Closest match</span>' : ''}</span>
+        <small>${x.d.add.length || x.d.qty.length || x.d.gone.length ? `<b>${esc(sumTxt(x.d))}</b>` : esc(sumTxt(x.d))} · ${esc(acPl(x.t.n, 'item'))} · changed ${esc(acTplWhen(x.t))}</small></button>`).join('')}</div>
+      <div class="bar acx-mft"><span class="sp"></span><button type="button" class="btn sec" data-x>Cancel</button></div>`;
+    $('#acx_utl', box).onclick = e => { const b = e.target.closest('[data-tid]'); if (b) show(tp.find(t => t.id === +b.dataset.tid)); };
+    $$('[data-x]', box).forEach(b => b.onclick = close);
+  };
+  /* one template: its changes to tick */
+  const show = t => {
+    if (!t) { pick(); return; }
+    const d = ACC.tplDiff(t.items, ACS.lines), T = t.items || [];
+    const row = (k, n, nm, sub, on) => `<label class="acx-pi acx-pc"><input type="checkbox" data-k="${k}" data-n="${n}"${on ? ' checked' : ''}><span>${esc(nm)}</span><small>${sub}</small></label>`;
+    const sec = (k, list, head, hint) => list.length ? `<div class="acx-uh"><span><b>${head}</b> <span class="mut">${list.length}</span></span><small>${hint}</small>${list.length > 1 ? `<button type="button" class="acx-link acx-small" data-all="${k}"></button>` : ''}</div>` : '';
+    const parts = sec('add', d.add, 'New on this sheet', 'ticked = added to the template')
+      + d.add.map((a, n) => row('add', n, a.name, `${esc(a.grp || 'Other')} · ${esc(unitQ(a.qty, a.unit))}`, true)).join('')
+      + sec('qty', d.qty, 'Different quantity', 'ticked = the template takes this sheet’s quantity')
+      + d.qty.map((q, n) => row('qty', n, T[q.i].name, `${esc(T[q.i].grp || 'Other')} · template ${esc(unitQ(q.from, T[q.i].unit))} → this sheet <b>${esc(unitQ(q.to, T[q.i].unit))}</b>`, false)).join('')
+      + sec('gone', d.gone, 'In the template, not on this sheet', 'ticked = taken out of the template')
+      + d.gone.map((j, n) => row('gone', n, T[j].name, `${esc(T[j].grp || 'Other')} · ${esc(unitQ(T[j].qty, T[j].unit))}`, false)).join('');
+    box.innerHTML = `<div class="acx-utn"><div><b>${esc(t.name)}</b><small>${esc(acPl(T.length, 'item'))} · changed ${esc(acTplWhen(t))}</small></div>${tp.length > 1 ? '<button type="button" class="acx-link acx-small" id="acx_uot">Other template</button>' : ''}</div>
+      ${parts ? `<p class="mut acx-small acx-top0">Tick what this template takes from the sheet. Only products and quantities are kept, never prices.</p><div class="acx-pick" id="acx_ul">${parts}</div>`
+        : '<p class="acx-uok">Nothing to update: this template already has every item on this sheet, with the same quantities.</p>'}
+      ${parts ? '<p class="acx-small acx-usum" id="acx_us" aria-live="polite"></p>' : ''}
+      <div class="bar acx-mft"><span class="sp"></span><button type="button" class="btn sec" data-x>${parts ? 'Cancel' : 'Close'}</button>${parts ? '<button type="button" class="btn" id="acx_ugo"><i class="i i-refresh"></i> Update template</button>' : ''}</div>`;
+    $$('[data-x]', box).forEach(b => b.onclick = close);
+    const ot = $('#acx_uot', box); if (ot) ot.onclick = pick;
+    if (!parts) return;
+    const ticked = k => $$(`input[data-k="${k}"]:checked`, box).map(c => +c.dataset.n);
+    const sel = () => ({ add: ticked('add'), qty: ticked('qty'), gone: ticked('gone') });
+    const go = $('#acx_ugo', box);
+    const sync = () => {
+      const p = sel(), n = p.add.length + p.qty.length + p.gone.length, after = T.length + p.add.length - p.gone.length;
+      $$('[data-all]', box).forEach(b => { const k = b.dataset.all, all = $$(`input[data-k="${k}"]`, box); b.textContent = all.every(c => c.checked) ? 'Untick all' : 'Tick all'; });
+      $('#acx_us', box).innerHTML = n ? `The template will have <b>${esc(acPl(after, 'item'))}</b>: ${esc([p.add.length && `${p.add.length} added`, p.qty.length && acPl(p.qty.length, 'quantity', 'quantities') + ' changed', p.gone.length && `${p.gone.length} taken out`].filter(Boolean).join(', '))}.`
+        : 'Nothing ticked yet.';
+      go.disabled = !n;
+    };
+    box.addEventListener('change', e => { if (e.target.matches('input[data-k]')) sync(); });
+    $$('[data-all]', box).forEach(b => b.onclick = () => { const all = $$(`input[data-k="${b.dataset.all}"]`, box), on = !all.every(c => c.checked); all.forEach(c => { c.checked = on; }); sync(); });
+    sync();
+    go.onclick = async () => {
+      const p = sel(), next = acSort(ACC.tplMerge(T, d, p));
+      if (!next.length) { toast('A template needs at least one item: untick something to take out', true); return; }
+      go.disabled = true;
+      try {
+        await api('acc', 'tpl_put', { id: t.id, name: t.name, items: next, base: t.updated });
+        acTplRemember({ id: t.id, name: t.name, items: next });
+        close();
+        toast(`Template “${t.name}” updated: ${[p.add.length && `${acPl(p.add.length, 'item')} added`, p.qty.length && acPl(p.qty.length, 'quantity', 'quantities') + ' changed', p.gone.length && `${p.gone.length} taken out`].filter(Boolean).join(', ')}. It now has ${acPl(next.length, 'item')}.`);
+      } catch (er) {
+        if (er && er.changed) { /* someone changed it meanwhile: show it as it is now */
+          toast(`${er.error} Here it is as it is now: check the ticks, then update again.`, true);
+          try { tp = await load(); } catch (x) { close(); return; }
+          if (m.isConnected) show(tp.find(x => x.id === t.id));
+        }
+      } finally { if (go.isConnected) sync(); }
+    };
+  };
+  show(tp.find(t => t.id === (ACX_TPLOF[ACS.pid] || {}).id));
 }
 
 /* New / edit / view a template (Settings): name and items; the same product + quantity window as the Project cost sheet's Add item */
@@ -785,7 +889,7 @@ async function acTemplates(box) {
         <tbody>${rows.map(t => `<tr data-id="${+t.id}"><td class="acx-nm">${esc(t.name)}</td><td class="num">${+t.n}</td><td>${esc(acTplWhen(t))}</td><td class="acx-act">${w
           ? `<button type="button" class="ib" data-acx-t="edit" title="Edit" aria-label="Edit ${esc(t.name)}"><i class="i i-pencil"></i></button><button type="button" class="ib" data-acx-t="copy" title="Duplicate" aria-label="Duplicate ${esc(t.name)}"><i class="i i-copy"></i></button><button type="button" class="ib" data-acx-t="del" title="Delete" aria-label="Delete ${esc(t.name)}"><i class="i i-trash"></i></button>`
           : `<button type="button" class="ib" data-acx-t="view" title="View" aria-label="View ${esc(t.name)}"><i class="i i-eye"></i></button>`}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">No templates yet.</td></tr>'}</tbody></table></div>
-      <p class="acx-note">A template is a list of products with quantities for one kind of plant. On a Project cost sheet, <b>Load from template</b> puts it there with the dealer prices, profit % and GST of the price list that day. <b>Save as template</b> on a Project cost sheet makes one from a finished sheet. A deleted template goes to the Recycle bin.</p>`;
+      <p class="acx-note">A template is a list of products with quantities for one kind of plant. On a Project cost sheet, <b>Load from template</b> puts it there with the dealer prices, profit % and GST of the price list that day. <b>Save as template</b> on a Project cost sheet makes one from a finished sheet, and <b>Update template</b> there adds a sheet’s new items (or its quantities) to one. A deleted template goes to the Recycle bin.</p>`;
     if (typeof fitSoon === 'function') fitSoon();
     if (w) $('#acx_tpnew', box).onclick = () => acTplEdit({ items: [] }, draw);
     $('#acx_tpl', box).onclick = async e => {
