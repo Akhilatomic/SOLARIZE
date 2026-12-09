@@ -1,0 +1,148 @@
+<?php
+// Owner's rules (2026-12-09) for leads and customers. Usage: php tests/lead_rules_api_test.php http://localhost:8094 <path to crm.sqlite>
+// - a lead typed in by hand is its holder's alone: nobody else, the admin included, can release or reassign it;
+// - a lead with an appointment or a call back stays with its holder until 24 hours after it, the admin included;
+// - when the holder's account is switched off, the admin (only) can release or reassign their leads;
+// - a duplicate number (another open lead or a customer) rings a Duplicate bell and shows a Duplicate tag;
+// - the customer's owner can assign someone to carry out the project; the owner stays the owner.
+$base = rtrim($argv[1] ?? 'http://localhost:8094', '/');
+$dbPath = $argv[2] ?? '';
+$pass = 0; $fail = 0;
+function chk($ok, $label) { global $pass, $fail; if ($ok) { $pass++; echo "  ok   $label\n"; } else { $fail++; echo "  FAIL $label\n"; } }
+function actor($name) { return ['jar' => sys_get_temp_dir() . '/lrjar_' . $name . '_' . getmypid() . '.txt']; }
+function call($who, $m, $a, $body = null, $qs = '') {
+  global $base;
+  $ch = curl_init("$base/api.php?m=$m&a=$a$qs");
+  $h = ['X-Solarize: 1'];
+  curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $who['jar'], CURLOPT_COOKIEFILE => $who['jar']]);
+  if ($body !== null) { curl_setopt($ch, CURLOPT_POST, true); $h[] = 'Content-Type: application/json'; curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body)); }
+  curl_setopt($ch, CURLOPT_HTTPHEADER, $h);
+  $txt = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  $j = json_decode((string)$txt, true); if (!is_array($j)) $j = ['_text' => $txt];
+  $j['_code'] = $code; return $j;
+}
+
+echo "Leads: sole ownership, appointment / call-back lock, duplicates; customers: project execution\n";
+$admin = actor('admin'); $a = actor('a'); $b = actor('b'); $e = actor('e'); $m = actor('m');
+$pw = 'Sunny2026pass';
+$r = call($admin, 'auth', 'setup', ['name' => 'Boss', 'username' => 'boss', 'password' => $pw]);
+if ($r['_code'] !== 200) $r = call($admin, 'auth', 'login', ['username' => 'boss', 'password' => $pw]);
+chk($r['_code'] === 200, 'admin signed in');
+if ($dbPath === '' || !is_file($dbPath)) { echo "  FAIL needs the sqlite path\n"; exit(1); }
+$U = []; $spec = ['a' => ['Lena Alpha', 'lralpha', 'sales'], 'b' => ['Lena Beta', 'lrbeta', 'sales'], 'e' => ['Lena Eng', 'lreng', 'engineer'], 'm' => ['Lena Manager', 'lrmgr', 'assistant_manager']];
+foreach ($spec as $k => [$n, $un, $role]) $U[$k] = (int)(call($admin, 'admin', 'user_save', ['name' => $n, 'username' => $un, 'role' => $role, 'active' => 1, 'can_claim' => 1, 'password' => $pw])['id'] ?? 0);
+foreach (['a' => $a, 'b' => $b, 'e' => $e, 'm' => $m] as $k => $who) call($who, 'auth', 'login', ['username' => $spec[$k][1], 'password' => $pw]);
+chk($U['a'] && $U['b'] && $U['e'] && $U['m'], 'two sales users, an engineer and an assistant manager');
+
+$db = new PDO('sqlite:' . $dbPath); $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); $db->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+$db->exec('PRAGMA busy_timeout=5000');
+$holder = fn($id) => (int)$db->query('SELECT COALESCE(assigned_to,0) FROM leads WHERE id=' . (int)$id)->fetchColumn();
+$rowOf = function ($who, $id) { foreach (call($who, 'leads', 'list') as $l) if (is_array($l) && (int)($l['id'] ?? 0) === (int)$id) return $l; return null; };
+$err = fn($r) => (string)($r['error'] ?? '');
+
+// ---- 1. a typed-in lead is its holder's alone ----
+$la = (int)(call($a, 'leads', 'save', ['name' => 'Rules Own Lead', 'phone' => '9811100001', 'status' => 'New'])['id'] ?? 0);
+chk($la && $holder($la) === $U['a'], 'a sales user types in a lead: it is theirs');
+$r = call($admin, 'leads', 'unclaim', ['id' => $la]);
+chk($r['_code'] === 403 && strpos($err($r), "Lena Alpha's own lead") !== false && $holder($la) === $U['a'], 'the admin cannot release it');
+$r = call($admin, 'leads', 'assign', ['id' => $la, 'user_id' => $U['b']]);
+chk($r['_code'] === 403 && $holder($la) === $U['a'], 'the admin cannot reassign it');
+chk(call($m, 'leads', 'assign', ['id' => $la, 'user_id' => $U['b']])['_code'] >= 403 && $holder($la) === $U['a'], 'the assistant manager cannot reassign it');
+chk(call($b, 'leads', 'claim', ['id' => $la])['_code'] === 409 && $holder($la) === $U['a'], 'another user cannot claim it');
+$row = $rowOf($admin, $la);
+chk($row && strpos((string)($row['move_block'] ?? ''), 'own lead') !== false, 'the admin\'s list says why it cannot be moved');
+$row = $rowOf($a, $la);
+chk($row && ($row['move_block'] ?? 'x') === '', 'its holder sees no block');
+$g = call($admin, 'leads', 'get', null, '&id=' . $la);
+chk(strpos((string)($g['move_block'] ?? ''), 'own lead') !== false, 'leads/get carries the same reason');
+chk(call($admin, 'leads', 'save', ['id' => $la, 'name' => 'Rules Own Lead', 'phone' => '9811100001', 'status' => 'Contacted', 'remark' => 'admin fixed a typo'])['_code'] === 200 && $holder($la) === $U['a'], 'the admin can still edit it; it stays with its holder');
+chk(call($a, 'leads', 'assign', ['id' => $la, 'user_id' => $U['b']])['_code'] === 200 && $holder($la) === $U['b'], 'its holder hands it to someone else');
+chk(call($a, 'leads', 'assign', ['id' => $la, 'user_id' => $U['a']])['_code'] >= 403 && $holder($la) === $U['b'], 'the old holder cannot take it back');
+chk(call($b, 'leads', 'unclaim', ['id' => $la])['_code'] === 200 && $holder($la) === 0, 'the new holder can release it');
+
+// ---- 2. appointment / call-back lock on a pool lead (Meta) ----
+$mkPool = function ($name, $uid, $appt = '', $cb = '') use ($db) {
+  $db->prepare("INSERT INTO leads(name,phone,source,status,notify,assigned_to,claimed_at,added_by,meta_id,appt,callback_at,lead_type) VALUES(?,?,'Meta Ads','Contacted',0,?,?,'Meta Ads',?,?,?,'meta')")
+     ->execute([$name, '98444' . random_int(10000, 99999), $uid, gmdate('Y-m-d H:i:s'), 'mx' . random_int(1, 1e9), $appt, $cb]);
+  return (int)$db->lastInsertId(); };
+$tz = new DateTimeZone('Asia/Kolkata');
+$cbLead = $mkPool('Rules Callback Lead', $U['a'], '', (new DateTime('tomorrow 11:00', $tz))->format('Y-m-d H:i'));
+$r = call($admin, 'leads', 'unclaim', ['id' => $cbLead]);
+chk($r['_code'] === 403 && strpos($err($r), 'call back') !== false && $holder($cbLead) === $U['a'], 'call back set: the admin cannot release it');
+$r = call($admin, 'leads', 'assign', ['id' => $cbLead, 'user_id' => $U['b']]);
+chk($r['_code'] === 403 && strpos($err($r), 'Locked to Lena Alpha until') !== false && $holder($cbLead) === $U['a'], 'call back set: the admin cannot reassign it (says until when)');
+$apLead = $mkPool('Rules Appointment Lead', $U['a'], (new DateTime('today', $tz))->format('Y-m-d'));
+$r = call($m, 'leads', 'assign', ['id' => $apLead, 'user_id' => $U['b']]);
+chk($r['_code'] >= 403 && $holder($apLead) === $U['a'], 'appointment today: the assistant manager cannot reassign it');
+$r = call($admin, 'leads', 'unclaim', ['id' => $apLead]);
+chk($r['_code'] === 403 && strpos($err($r), 'because of the appointment') !== false && $holder($apLead) === $U['a'], 'appointment today: the admin cannot release it');
+$oldLead = $mkPool('Rules Old Callback Lead', $U['a'], '', (new DateTime('-3 days', $tz))->format('Y-m-d H:i'));
+chk(call($admin, 'leads', 'assign', ['id' => $oldLead, 'user_id' => $U['b']])['_code'] === 200 && $holder($oldLead) === $U['b'], 'once the lock has run out, the admin can reassign a pool lead again');
+$free = $mkPool('Rules Plain Pool Lead', $U['a']);
+chk(call($admin, 'leads', 'unclaim', ['id' => $free])['_code'] === 200 && $holder($free) === 0, 'a pool lead without a call back: the admin can still release it');
+chk(call($a, 'leads', 'unclaim', ['id' => $cbLead])['_code'] === 200 && $holder($cbLead) === 0, 'its holder can still release a locked lead');
+
+// ---- 3. a switched-off account: the admin (only) can move its leads ----
+$lc = (int)(call($a, 'leads', 'save', ['name' => 'Rules Leaver Lead', 'phone' => '9811100003', 'status' => 'New'])['id'] ?? 0);
+$ld = (int)(call($a, 'leads', 'save', ['name' => 'Rules Leaver Lead Two', 'phone' => '9811100004', 'status' => 'New'])['id'] ?? 0);
+$lockA = $mkPool('Rules Leaver Callback', $U['a'], '', (new DateTime('tomorrow 10:00', $tz))->format('Y-m-d H:i'));
+chk(call($admin, 'admin', 'user_save', ['id' => $U['a'], 'name' => 'Lena Alpha', 'username' => 'lralpha', 'role' => 'sales', 'active' => 0, 'can_claim' => 1])['_code'] === 200, 'the admin switches Lena Alpha off');
+$r = call($m, 'leads', 'assign', ['id' => $lc, 'user_id' => $U['b']]);
+chk($r['_code'] >= 403 && $holder($lc) === $U['a'], 'the assistant manager still cannot move it');
+chk(call($admin, 'leads', 'assign', ['id' => $lc, 'user_id' => $U['b']])['_code'] === 200 && $holder($lc) === $U['b'], 'the admin reassigns the switched-off user\'s own lead');
+chk(call($admin, 'leads', 'unclaim', ['id' => $ld])['_code'] === 200 && $holder($ld) === 0, 'the admin releases another of their leads');
+chk(call($admin, 'leads', 'assign', ['id' => $lockA, 'user_id' => $U['b']])['_code'] === 200 && $holder($lockA) === $U['b'], 'the call-back lock does not hold a switched-off user\'s lead');
+call($admin, 'admin', 'user_save', ['id' => $U['a'], 'name' => 'Lena Alpha', 'username' => 'lralpha', 'role' => 'sales', 'active' => 1, 'can_claim' => 1]);
+$a = actor('a2'); call($a, 'auth', 'login', ['username' => 'lralpha', 'password' => $pw]); /* switched off = signed out: a fresh session */
+
+// ---- 4. duplicates ----
+$notes = fn($uid, $kind = 'dup') => $db->query("SELECT * FROM notifs WHERE user_id=$uid AND kind='$kind' ORDER BY id")->fetchAll();
+$cu = (int)(call($admin, 'customers', 'save', ['name' => 'Rules Dup Customer', 'phone' => '98222 00001'])['id'] ?? 0);
+chk($cu && call($admin, 'customers', 'reassign', ['id' => $cu, 'user_id' => $U['b']])['_code'] === 200, 'a customer owned by Lena Beta');
+$nA = count($notes($U['a'])); $nB = count($notes($U['b']));
+$dl = (int)(call($a, 'leads', 'save', ['name' => 'Rules Dup Lead', 'phone' => '+91 98222-00001', 'status' => 'New'])['id'] ?? 0);
+$na = $notes($U['a']); $nb = $notes($U['b']);
+chk($dl && count($na) === $nA + 1 && (int)end($na)['lead_id'] === $dl && strpos(end($na)['text'], 'same number as the customer Rules Dup Customer, with Lena Beta') !== false, 'Duplicate bell for whoever added it, about the new lead');
+chk(count($nb) === $nB + 1 && (int)end($nb)['customer_id'] === $cu && strpos(end($nb)['text'], 'Rules Dup Lead added by Lena Alpha has the same number as your customer Rules Dup Customer') !== false, 'Duplicate bell for the customer\'s owner, about their customer');
+$row = $rowOf($a, $dl);
+chk(($row['dup']['t'] ?? '') === 'customer' && ($row['dup']['name'] ?? '') === 'Rules Dup Customer' && ($row['dup']['owner'] ?? '') === 'Lena Beta' && (int)($row['dup']['n'] ?? 0) === 1, 'the list tags the lead Duplicate: the customer and who has it');
+chk(array_key_exists('dup', call($a, 'leads', 'get', null, '&id=' . $dl)) && (call($a, 'leads', 'get', null, '&id=' . $dl)['dup']['t'] ?? '') === 'customer', 'leads/get carries the tag too');
+$x1 = (int)(call($admin, 'leads', 'save', ['name' => 'Rules Twin One', 'phone' => '9833300001', 'status' => 'New'])['id'] ?? 0);
+$nAdm = count($notes((int)$db->query("SELECT id FROM users WHERE username='boss'")->fetchColumn()));
+$x2 = (int)(call($admin, 'leads', 'save', ['name' => 'Rules Twin Two', 'phone' => '9833300001', 'status' => 'New'])['id'] ?? 0);
+chk(count($notes((int)$db->query("SELECT id FROM users WHERE username='boss'")->fetchColumn())) === $nAdm + 1, 'the admin adding a second lead with the same number is told');
+$t1 = $rowOf($admin, $x1); $t2 = $rowOf($admin, $x2);
+chk(($t1['dup']['name'] ?? '') === 'Rules Twin Two' && ($t2['dup']['name'] ?? '') === 'Rules Twin One', 'both leads with the same number carry the tag');
+$solo = (int)(call($b, 'leads', 'save', ['name' => 'Rules Unique Lead', 'phone' => '9855500001', 'status' => 'New'])['id'] ?? 0);
+$x = $rowOf($b, $solo); chk($x && array_key_exists('dup', $x) && $x['dup'] === null, 'a lead with a number nobody else has: no tag');
+$nB = count($notes($U['b']));
+chk(call($b, 'leads', 'save', ['id' => $solo, 'name' => 'Rules Unique Lead', 'phone' => '9855500001', 'status' => 'Contacted'])['_code'] === 200 && count($notes($U['b'])) === $nB, 'saving without changing the number: no bell');
+call($b, 'leads', 'save', ['id' => $solo, 'name' => 'Rules Unique Lead', 'phone' => '9833300001', 'status' => 'Contacted']);
+chk(count($notes($U['b'])) === $nB + 1, 'changing the number to one already in the CRM rings the bell');
+$db->exec("UPDATE leads SET customer_id=$cu WHERE id=$dl");
+$x = $rowOf($a, $dl); chk($x && array_key_exists('dup', $x) && $x['dup'] === null, 'a lead that is already the customer is not tagged');
+
+// ---- 5. project execution ----
+$ex = call($b, 'customers', 'execs');
+chk(in_array($U['e'], array_map('intval', array_column($ex, 'id'))) && !in_array('ba', array_column($ex, 'role')), 'execs: staff who can work on projects');
+chk(call($a, 'customers', 'exec', ['id' => $cu, 'user_id' => $U['e']])['_code'] === 403, 'someone who does not own the customer cannot assign it');
+$r = call($b, 'customers', 'exec', ['id' => $cu, 'user_id' => $U['e']]);
+chk($r['_code'] === 200 && ($r['exec_name'] ?? '') === 'Lena Eng', 'its owner assigns the project execution to the engineer');
+$c = call($e, 'customers', 'get', null, '&id=' . $cu);
+chk((int)($c['exec_id'] ?? 0) === $U['e'] && ($c['exec_name'] ?? '') === 'Lena Eng' && (int)$c['owner_id'] === $U['b'], 'customers/get: the engineer is on it, Lena Beta is still the owner');
+$ne = $notes($U['e'], 'exec');
+chk(count($ne) === 1 && (int)$ne[0]['customer_id'] === $cu && strpos($ne[0]['text'], 'Lena Beta assigned you the project execution of Rules Dup Customer') !== false, 'the engineer is told');
+call($admin, 'customers', 'save', ['id' => $cu, 'name' => 'Rules Dup Customer', 'phone' => '98222 00001', 'exec_id' => $U['a'], 'owner_id' => $U['a']]);
+$c = call($admin, 'customers', 'get', null, '&id=' . $cu);
+chk((int)$c['exec_id'] === $U['e'] && (int)$c['owner_id'] === $U['b'], 'saving the customer cannot change who executes it or who owns it');
+chk(call($b, 'customers', 'exec', ['id' => $cu, 'user_id' => $U['e']])['unchanged'] ?? 0, 'the same person again: nothing changes');
+chk(count($notes($U['e'], 'exec')) === 1, '…and no second bell');
+chk(call($admin, 'customers', 'exec', ['id' => $cu, 'user_id' => $U['a']])['_code'] === 200, 'the admin can change it');
+chk(call($b, 'customers', 'exec', ['id' => $cu, 'user_id' => 0])['_code'] === 200 && call($b, 'customers', 'get', null, '&id=' . $cu)['exec_id'] === null, 'the owner can clear it');
+$au = $db->query("SELECT detail FROM audit_log WHERE action='exec' AND entity_id=$cu ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+chk(count($au) === 3 && $au[0] === 'Project execution: nobody → Lena Eng' && $au[2] === 'Project execution: Lena Alpha → nobody', 'the audit log says from whom to whom');
+$pp = call($e, 'pipeline', 'board');
+chk($pp['_code'] === 200, 'the project pipeline still loads');
+
+echo "\n$pass passed, $fail failed\n";
+exit($fail ? 1 : 0);

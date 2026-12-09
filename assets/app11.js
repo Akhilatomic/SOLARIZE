@@ -136,6 +136,8 @@ async function pgCustomer(id) {
   /* header (redesign 2026-11-24): identity + status line (stage, capacity, customer since) · actions · key facts as label-over-value
      columns (click a value to copy) · the four group tabs at the card's foot; the group's own views sit under the card */
   const own = `<span class="own${+c.owner_id === +ME.id ? ' me' : ''}" title="Customer owner"><i class="i i-user"></i>${+c.owner_id ? esc(ownLabel(c.owner_id, c.owner_name)) : 'No owner'}</span>${canOwn ? `<button class="owbtn" id="pfown">${+c.owner_id ? 'Reassign' : 'Set owner'}</button>` : ''}`;
+  /* Project execution (2026-12-09): who carries out the project; the owner (or admin / assistant manager) assigns it (execBox, app26.js) */
+  const exe = `<span class="own exo${+c.exec_id === +ME.id ? ' me' : ''}" title="Carries out the project"><i class="i i-project"></i>${+c.exec_id ? esc(ownLabel(c.exec_id, c.exec_name)) : 'Not assigned'}</span>${canOwn ? `<button class="owbtn" id="pfexe">${+c.exec_id ? 'Change' : 'Assign'}</button>` : ''}`;
   const fact = (lbl, inner) => `<div class="cuh-f"><span class="cuh-fl">${lbl}</span><div class="cuh-fv">${inner}</div></div>`;
   const cpv = (v, l) => `<button class="pfv inl" data-cp="${esc(v)}" data-l="${l}" title="Click to copy">${esc(v)}<i class="i i-copy"></i></button>`;
   const kw = p0 && +p0.kw ? +p0.kw : +((c.projects || []).find(j => +j.kw) || {}).kw || 0, since = val('created', 'date');
@@ -145,7 +147,7 @@ async function pgCustomer(id) {
    <div class="card cuh"><div class="cuh-top"><div class="cuh-av" aria-hidden="true">${esc(initials)}</div>
      <div class="cuh-id"><h2>${esc(c.name)}</h2><div class="cuh-meta">${p0 ? pill(p0.stage, typeof stepCls === 'function' ? stepCls(p0.stage) : '') : pill('No project yet')}${typeof feasSpot === 'function' ? feasSpot(c.id) : ''}${meta}</div></div>
      <div class="cuh-act">${c.phone ? `<a class="btn call" href="tel:${esc(c.phone)}"><i class="i i-phone"></i> Call</a>${BA() ? '' : `<button class="btn sec" id="wa"><i class="i i-whatsapp"></i> WhatsApp</button>`}` : ''}<button class="btn sec" id="dsc">${discBtnLabel(id)}</button><button class="btn sec cuh-more" id="pfmore" title="More: edit, project cost, KYC PDF…" aria-label="More actions"><i class="i i-dots"></i></button></div></div>
-    <div class="cuh-facts">${c.phone ? fact('Phone', cpv(c.phone, 'phone')) : ''}${c.consumer_no ? fact('Consumer no.', cpv(c.consumer_no, 'consumer no.')) : ''}${c.kseb_section ? fact('KSEB section', esc(c.kseb_section)) : ''}${c.district ? fact('District', esc(c.district)) : ''}${fact('Owner', own)}${typeof refField === 'function' && (c.referrer || w) ? fact('Referred by', '<span id="pfrefby"></span>') : ''}${c.ref_as && typeof REF !== 'undefined' ? fact('Referrals', typeof refNavOk === 'function' && refNavOk() ? `<a href="#/referrals/${+c.ref_as.id}" id="pfrefas">${esc(REF.asTxt(c.ref_as))}</a>` : `<span id="pfrefas">${esc(REF.asTxt(c.ref_as))}</span>`) : ''}</div>
+    <div class="cuh-facts">${c.phone ? fact('Phone', cpv(c.phone, 'phone')) : ''}${c.consumer_no ? fact('Consumer no.', cpv(c.consumer_no, 'consumer no.')) : ''}${c.kseb_section ? fact('KSEB section', esc(c.kseb_section)) : ''}${c.district ? fact('District', esc(c.district)) : ''}${fact('Owner', own)}${+c.exec_id || canOwn ? fact('Project execution', exe) : ''}${typeof refField === 'function' && (c.referrer || w) ? fact('Referred by', '<span id="pfrefby"></span>') : ''}${c.ref_as && typeof REF !== 'undefined' ? fact('Referrals', typeof refNavOk === 'function' && refNavOk() ? `<a href="#/referrals/${+c.ref_as.id}" id="pfrefas">${esc(REF.asTxt(c.ref_as))}</a>` : `<span id="pfrefas">${esc(REF.asTxt(c.ref_as))}</span>`) : ''}</div>
     ${tabsH.tabs}${tabsH.subs}</div>
    <div id="pfbody"></div>
    <div class="pfgrid" ${PFT === 'overview' ? '' : 'hidden'}>
@@ -204,9 +206,10 @@ async function pgCustomer(id) {
   if (PFT !== 'overview') showTab(PFT, openEdit === PFT);
   feeMembers(id);
   if ($('#pfown')) $('#pfown').onclick = async () => { if (acLeaveOk() && await reassignBox('customers', c)) { acLeft(); route(); } };
+  if ($('#pfexe')) $('#pfexe').onclick = async () => { if (acLeaveOk() && await execBox(c)) { acLeft(); route(); } };
   /* KYC PDF, Edit and Project cost are in the ⋯ menu (kycDownload in app45.js) */
   $('#pfmore').onclick = e => { e.stopPropagation(); const old = $('#lmenu'); if (old) { old.remove(); return; }
-    const items = [w ? ['ed', 'pencil', 'Edit details'] : null, canR('accounts') ? ['exp', 'coin', 'Project cost'] : null, ['kyc', 'download', 'KYC PDF (every detail)'], canW('projects') && tl.progress.length ? ['np2', 'project', '+ New project'] : null, canOwn ? ['own', 'users', +c.owner_id ? 'Reassign owner' : 'Set owner'] : null, w && canW('leads') && !BA() ? ['rv', 'refresh', 'Revert to lead'] : null, ...feeMenuItems(id), w && !BA() ? ['dl', 'trash', 'Delete customer'] : null].filter(Boolean);
+    const items = [w ? ['ed', 'pencil', 'Edit details'] : null, canR('accounts') ? ['exp', 'coin', 'Project cost'] : null, ['kyc', 'download', 'KYC PDF (every detail)'], canW('projects') && tl.progress.length ? ['np2', 'project', '+ New project'] : null, canOwn ? ['own', 'users', +c.owner_id ? 'Reassign owner' : 'Set owner'] : null, canOwn ? ['exe', 'project', 'Project execution…'] : null, w && canW('leads') && !BA() ? ['rv', 'refresh', 'Revert to lead'] : null, ...feeMenuItems(id), w && !BA() ? ['dl', 'trash', 'Delete customer'] : null].filter(Boolean);
     const m = document.createElement('div'); m.id = 'lmenu'; m.className = 'card menu'; m.innerHTML = items.map(([a, i, t]) => `<button data-m="${a}"><i class="i i-${i}"></i>${t}</button>`).join('') || '<p class="mut" style="margin:6px">No actions</p>';
     document.body.appendChild(m); const r = e.currentTarget.getBoundingClientRect(); m.style.top = (r.bottom + 6 + scrollY) + 'px'; m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px';
     $$('[data-m]', m).forEach(b => b.onclick = async () => { m.remove(); const a = b.dataset.m; if (await feeMenuRun(a, { id, name: c.name })) return;
@@ -215,6 +218,7 @@ async function pgCustomer(id) {
       if (a === 'kyc') return kycDownload(st, tl, $('#pfmore'));
       if (a === 'np2') startModal({ customer_id: id });
       if (a === 'own' && acLeaveOk() && await reassignBox('customers', c)) { acLeft(); route(); }
+      if (a === 'exe' && acLeaveOk() && await execBox(c)) { acLeft(); route(); }
       if (a === 'rv') revertToLead(id, c.name);
       if (a === 'dl' && await ask('Delete this customer and all their projects, quotes and files?\n\nIt goes to the Recycle bin and can be restored for ' + RULE('trash_hours') + ' hours.')) { await api('customers', 'delete', { id }); toast('Moved to Recycle bin'); location.hash = '#/customers'; } });
     setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }));

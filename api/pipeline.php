@@ -120,7 +120,7 @@ function handle_pipeline($a) {
   switch ($a) {
     case 'board':
       need('projects');
-      $ps = rows("SELECT p.id,p.title,p.kw,p.stage,p.pending,p.cost,p.loan,p.engineer,p.customer_id,p.amc_start,p.amc_end,p.amc_interval,p.updated,c.name customer,c.phone,c.district,c.owner_id,
+      $ps = rows("SELECT p.id,p.title,p.kw,p.stage,p.pending,p.cost,p.loan,p.engineer,p.customer_id,p.amc_start,p.amc_end,p.amc_interval,p.updated,c.name customer,c.phone,c.district,c.owner_id,c.exec_id,
         (SELECT MAX(created) FROM project_steps s WHERE s.project_id=p.id) since FROM projects p LEFT JOIN customers c ON c.id=p.customer_id WHERE " . cust_scope('c') . " ORDER BY p.updated DESC");
       $rec = []; foreach (rows("SELECT project_id,stage FROM stage_data WHERE file_id IS NOT NULL") as $r) $rec[$r['project_id']][$r['stage']] = true;
       $fee = []; foreach (rows("SELECT customer_id, kind FROM fees WHERE paid=1 AND kind IN ('feasibility','registration')") as $r) $fee[$r['customer_id']][$r['kind']] = true; /* paid in Finance counts as paid here */

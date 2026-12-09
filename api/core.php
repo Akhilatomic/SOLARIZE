@@ -80,7 +80,7 @@ function handle_crud($t, $a) {
     case 'get':
       $r = row("SELECT * FROM $t WHERE id=?", [(int)($_GET['id'] ?? 0)]); if (!$r) fail('Not found', 404);
       $r = in_array($t, ['projects', 'customers', 'leads']) ? strip_fin(detail($t, $r)) : detail($t, $r);
-      if ($t === 'customers') { $r['owner_name'] = owner_name($r['owner_id'] ?? 0); if (!can('quotes')) $r['quotes'] = []; if (!can('files')) $r['files'] = []; }
+      if ($t === 'customers') { $r['owner_name'] = owner_name($r['owner_id'] ?? 0); $r['exec_name'] = owner_name($r['exec_id'] ?? 0); if (!can('quotes')) $r['quotes'] = []; if (!can('files')) $r['files'] = []; }
       if (!empty($_GET['open']) && $t === 'customers') alog_open($t, (int)$r['id'], (string)($r['name'] ?? '')); /* Audit log: who opened it (api/auditlog.php) */
       out($t === 'customers' ? mask_customer($r) : $r);
     case 'save':
@@ -119,10 +119,11 @@ function handle_crud($t, $a) {
         if ($t === 'leads') { $keep = ['added_by','meta_id','meta_form','meta_ad','meta_campaign','notify','assigned_to','claimed_at']; foreach ($keep as $k) unset($v[$k]); $cols = array_values(array_diff($cols, $keep)); }
         $set = implode(',', array_map(fn($c) => "$c=:$c", $cols));
         $v['id'] = $id;
-        $oldRm = $t === 'leads' ? (string)(row('SELECT remark FROM leads WHERE id=?', [$id])['remark'] ?? '') : '';
+        $oldL = $t === 'leads' ? (row('SELECT remark, phone FROM leads WHERE id=?', [$id]) ?: []) : []; $oldRm = (string)($oldL['remark'] ?? '');
         q("UPDATE $t SET $set, updated=CURRENT_TIMESTAMP WHERE id=:id", $v);
         if ($t === 'leads' && array_key_exists('remark', $v)) lead_remark_log($id, $oldRm, (string)$v['remark']); /* remark history */
         if ($t === 'leads') q('UPDATE leads SET notify=0 WHERE id=? AND notify=1', [$id]); // edited → no longer a "new lead to contact"
+        if ($t === 'leads' && array_key_exists('phone', $v) && lead_p10($v['phone']) !== lead_p10($oldL['phone'] ?? '')) lead_dup_alert($id); /* a number changed to one already in the CRM */
         audit('update', $t, $id, $v['name'] ?? ($v['title'] ?? ''));
         if ($reuse) { sv_on_pipeline($v['customer_id'], $id); cust_cost_to_project($v['customer_id'], $id); }
         if ($t === 'quotes') q('UPDATE quotes SET edit_by=? WHERE id=?', [uid(), $id]);
@@ -135,7 +136,7 @@ function handle_crud($t, $a) {
         q("INSERT INTO $t(" . implode(',', $cols) . ') VALUES(' . implode(',', array_map(fn($c) => ":$c", $cols)) . ')', $v);
         $id = (int)db()->lastInsertId(); audit('create', $t, $id, $v['name'] ?? ($v['title'] ?? ''));
         if ($t === 'customers') q('UPDATE customers SET owner_id=? WHERE id=?', [uid(), $id]); // whoever adds a customer owns it
-        if ($t === 'leads') lead_remark_log($id, '', (string)($v['remark'] ?? ''));
+        if ($t === 'leads') { lead_remark_log($id, '', (string)($v['remark'] ?? '')); lead_dup_alert($id); } /* same number already a lead or customer: Duplicate bell */
         if ($t === 'customers') onboard_store($id, $onb);
         if (($t === 'leads' || $t === 'customers') && (int)($in['referrer_id'] ?? 0)) $refWhy = ref_set($t, $id, (int)$in['referrer_id'], (string)($in['referrer_phone'] ?? '')); /* "Referred by" chosen on the new-lead / new-customer form */
         if ($t === 'projects') { step_log($id, 'Customer', 'Project created'); sv_on_pipeline($v['customer_id'], $id); /* on the pipeline → on the site survey list */ }

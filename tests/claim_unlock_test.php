@@ -71,7 +71,7 @@ chk((int)$get($given)['assigned_to'] === $u1 && $g && (int)$g['unlock_at'] === 0
 chk((int)$get($renamed)['assigned_to'] === $u1, 'a typed-in lead stays although the name of who added it is no longer a user name');
 chk(empty($get($wa)['assigned_to']) && empty($get($ma)['assigned_to']), 'WhatsApp and Meta leads still unlock after 36 hours');
 $typed = (int)(call($s2, 'leads', 'save', ['name' => 'Typed By Two Test', 'phone' => '9000000771', 'status' => 'New'])['id'] ?? 0);
-$db->exec("UPDATE leads SET claimed_at='" . $ago(60) . "' WHERE id=$typed"); call($admin, 'leads', 'assign', ['id' => $typed, 'user_id' => $u1]);
+$db->exec("UPDATE leads SET claimed_at='" . $ago(60) . "' WHERE id=$typed"); call($s2, 'leads', 'assign', ['id' => $typed, 'user_id' => $u1]); /* the holder hands it on (2026-12-09: nobody else can) */
 $db->exec("UPDATE leads SET claimed_at='" . $ago(60) . "' WHERE id=$typed"); call($admin, 'leads', 'list');
 chk((int)$get($typed)['assigned_to'] === $u1, 'a typed-in lead handed to someone else stays with the new holder');
 /* once, when the rule came in: typed-in leads the clock had already unlocked go back to who held them */

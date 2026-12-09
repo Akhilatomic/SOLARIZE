@@ -107,6 +107,69 @@ function phone_same($in) {
   if (is_ba()) $out = array_map(fn($r) => $r['open'] ? $r : ['type' => $r['type'], 'id' => 0, 'name' => '', 'owner' => '', 'open' => 0], $out);
   out(['rows' => $out]);
 }
+/* Owner's rules (2026-12-09): who may release (unclaim) or reassign a lead that someone else holds.
+   - A lead typed in by hand (lead_by_hand) belongs to its holder alone: nobody else, the admin included, can release or reassign it.
+   - A lead with an appointment or a call back (claim_hold: until 24 hours after it) stays with its holder until then; nobody else can
+     release or reassign it, the admin included.
+   - When the holder's account is switched off, the admin (only) can release or reassign it, so the leads of someone who left are not stuck.
+   - The holder can always release their own lead or hand it to someone else.
+   Returns '' when the signed-in user may move it (the usual checks still apply), else the reason. $l may carry owner_name and owner_active. */
+function lead_move_block($l) {
+  $h = (int)($l['assigned_to'] ?? 0); if (!$h || $h === uid()) return '';
+  $who = (string)($l['owner_name'] ?? '') !== '' ? (string)$l['owner_name'] : owner_name($h);
+  $on = array_key_exists('owner_active', $l) ? (int)$l['owner_active'] : (int)(row('SELECT active FROM users WHERE id=?', [$h])['active'] ?? 0);
+  if (!$on) return is_admin() ? '' : "$who's account is switched off: only the admin can release or reassign this lead";
+  if (lead_by_hand($l)) return "$who's own lead: only $who can release it or hand it to someone else";
+  [$at, $why] = claim_hold($l);
+  if ($at > time()) return "Locked to $who until " . (new DateTime('@' . $at))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('j M, g:i a') . ' because of the ' . ($why === 'appt' ? 'appointment' : 'call back');
+  return '';
+}
+
+/* Duplicates (owner's rule, 2026-12-09): a lead whose phone number is already another open lead or a customer.
+   Numbers compare by their last 10 digits. lead_p10 = that key ('' when shorter). phone_hits(keys) = key => the leads not yet
+   customers and the customers with that number (phone or alt phone), with who has them. */
+function lead_p10($p) { $d = preg_replace('/\D/', '', (string)$p); return strlen($d) >= 10 ? substr($d, -10) : ''; }
+function phone_hits(array $want) {
+  $hit = []; if (!$want) return $hit;
+  foreach (rows("SELECT l.id, l.name, l.phone, l.assigned_to oid, u.name owner FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE COALESCE(l.customer_id,0)=0 AND COALESCE(l.phone,'')<>''") as $x)
+    if (isset($want[$k = lead_p10($x['phone'])])) $hit[$k][] = ['t' => 'lead', 'id' => (int)$x['id'], 'name' => (string)$x['name'], 'owner' => (string)($x['owner'] ?? ''), 'oid' => (int)$x['oid']];
+  foreach (rows("SELECT c.id, c.name, c.phone, c.alt_phone, c.owner_id oid, u.name owner FROM customers c LEFT JOIN users u ON u.id=c.owner_id WHERE COALESCE(c.phone,'')<>'' OR COALESCE(c.alt_phone,'')<>''") as $x)
+    foreach (array_unique(array_filter([lead_p10($x['phone']), lead_p10($x['alt_phone'] ?? '')])) as $k) if (isset($want[$k])) $hit[$k][] = ['t' => 'customer', 'id' => (int)$x['id'], 'name' => (string)$x['name'], 'owner' => (string)($x['owner'] ?? ''), 'oid' => (int)$x['oid']];
+  return $hit;
+}
+/* the Duplicate tag on the Leads list and the lead popup: dup = {n, t, name, owner} (a customer first, then the newest lead); none
+   on a lead that is already a customer. A Business Associate is only told that the number is already with the company. */
+function lead_dup_tags(array $rs) {
+  $want = []; foreach ($rs as $r) if (empty($r['customer_id']) && ($k = lead_p10($r['phone'] ?? '')) !== '') $want[$k] = 1;
+  $hit = phone_hits($want);
+  foreach ($rs as &$r) {
+    $k = empty($r['customer_id']) ? lead_p10($r['phone'] ?? '') : ''; $o = $k === '' ? [] : array_values(array_filter($hit[$k] ?? [], fn($m) => !($m['t'] === 'lead' && $m['id'] === (int)$r['id'])));
+    if (!$o) { $r['dup'] = null; continue; }
+    usort($o, fn($a, $b) => [$a['t'] === 'customer' ? 0 : 1, -$a['id']] <=> [$b['t'] === 'customer' ? 0 : 1, -$b['id']]);
+    $r['dup'] = is_ba() ? ['n' => count($o), 't' => '', 'name' => '', 'owner' => ''] : ['n' => count($o), 't' => $o[0]['t'], 'name' => $o[0]['name'], 'owner' => $o[0]['owner']];
+  }
+  return $rs;
+}
+/* A duplicate came in (typed in, imported, a Meta form or a WhatsApp chat; $via = 'Meta' | 'WhatsApp' | ''): a bell for whoever added
+   it (about the new lead) and for whoever has the matching lead or customer (about their own record). When nobody is told that way
+   (a Meta or WhatsApp lead matching records nobody holds), the admins are. */
+function lead_dup_alert($lid, $via = '') {
+  $l = row('SELECT id, name, phone, customer_id FROM leads WHERE id=?', [(int)$lid]); if (!$l || !empty($l['customer_id'])) return;
+  $k = lead_p10($l['phone']); if ($k === '') return;
+  $o = array_values(array_filter(phone_hits([$k => 1])[$k] ?? [], fn($m) => !($m['t'] === 'lead' && $m['id'] === (int)$l['id']))); if (!$o) return;
+  usort($o, fn($a, $b) => [$a['t'] === 'customer' ? 0 : 1, -$a['id']] <=> [$b['t'] === 'customer' ? 0 : 1, -$b['id']]);
+  $m = $o[0]; $more = count($o) > 1 ? ' (+' . (count($o) - 1) . ' more)' : '';
+  $new = (string)($l['name'] ?: 'A new lead'); $by = $via !== '' ? " from $via" : (uid() ? ' added by ' . ($_SESSION['name'] ?? '') : '');
+  $told = []; $me = uid();
+  if ($me) { $told[$me] = 1;
+    $txt = is_ba() ? "Duplicate: the number of $new is already with the company" : "Duplicate: $new has the same number as the {$m['t']} {$m['name']}" . ($m['owner'] !== '' ? ', with ' . ($m['oid'] === $me ? 'you' : $m['owner']) : '') . $more;
+    notif_add($me, 'dup', mb_substr($txt, 0, 200), ['lead_id' => $l['id']]); }
+  foreach ($o as $x) { if (!$x['oid'] || isset($told[$x['oid']])) continue; $told[$x['oid']] = 1;
+    notif_add($x['oid'], 'dup', mb_substr("Duplicate: a new lead $new$by has the same number as your {$x['t']} {$x['name']}", 0, 200), [$x['t'] === 'lead' ? 'lead_id' : 'customer_id' => $x['id']], $me ?: null); }
+  if (!$told) foreach (rows("SELECT id FROM users WHERE role='admin' AND active=1") as $a)
+    notif_add((int)$a['id'], 'dup', mb_substr("Duplicate: a new lead $new$by has the same number as the {$m['t']} {$m['name']}" . ($m['owner'] !== '' ? ", with {$m['owner']}" : '') . $more, 0, 200), ['lead_id' => $l['id']]);
+}
+
 function cust_guard($a, $in) {
   switch ($a) {
     case 'same': phone_same($in);
@@ -122,6 +185,22 @@ function cust_guard($a, $in) {
       audit('reassign', 'customers', $c['id'], (owner_name($c['owner_id']) ?: 'No owner') . ' → ' . $u['name']);
       owner_notify($u['id'], 'customer_id', $c['id'], ($_SESSION['name'] ?? 'Someone') . ' made you the owner of customer ' . $c['name']);
       out(['ok' => true, 'owner_id' => (int)$u['id'], 'owner_name' => $u['name']]);
+    /* Project execution (owner's rule, 2026-12-09): the customer's owner (or the admin / assistant manager) picks who carries out the
+       project. That person is told and finds the customer and its projects under Me; the customer, its owner and the incentive
+       stay as they are. GET customers/execs = who can take it (staff who can work on projects); POST customers/exec {id, user_id | 0}. */
+    case 'execs':
+      need('customers'); out(array_values(array_filter(owner_candidates('projects'), fn($u) => $u['role'] !== 'ba')));
+    case 'exec':
+      need('customers', true);
+      $c = row('SELECT id,name,owner_id,exec_id FROM customers WHERE id=?', [(int)($in['id'] ?? 0)]); if (!$c) fail('Customer not found', 404);
+      if (!can_reassign($c['owner_id'])) fail('Only the customer owner, an admin or the assistant manager can assign the project execution', 403);
+      $to = (int)($in['user_id'] ?? 0); $u = null;
+      if ($to) { $u = owner_target($in, 'projects'); if ($u['role'] === 'ba') fail('A Business Associate cannot carry out a project'); }
+      if ((int)$c['exec_id'] === $to) out(['ok' => true, 'unchanged' => 1, 'exec_id' => $to ?: null, 'exec_name' => $u['name'] ?? '']);
+      q('UPDATE customers SET exec_id=? WHERE id=?', [$to ?: null, $c['id']]);
+      audit('exec', 'customers', $c['id'], 'Project execution: ' . ((int)$c['exec_id'] ? owner_name($c['exec_id']) : 'nobody') . ' → ' . ($u['name'] ?? 'nobody'));
+      if ($u) notif_from_me($u['id'], 'exec', ($_SESSION['name'] ?? 'Someone') . ' assigned you the project execution of ' . $c['name'], ['customer_id' => $c['id']]);
+      out(['ok' => true, 'exec_id' => $to ?: null, 'exec_name' => $u['name'] ?? '']);
   }
 }
 
@@ -258,12 +337,13 @@ function lead_guard($a, $in) {
     case 'list':
       need('leads');
       try { claim_release(); } catch (Throwable $e) { } /* claims that ran out are open again before the list is read */
-      out(array_map(fn($x) => strip_fin(lead_mask($x + ['unlock_at' => claim_unlock_at($x), 'hold' => claim_held_by($x), 'grace_used' => claim_ext_used($x), 'grace_max' => CLAIM_GRACE_MAX])), rows('SELECT l.*, u.name owner_name, u.avatar owner_av, COALESCE(rc.n,0) rm_n, COALESCE(qq.ids,\'\') q_ids, (SELECT f.paid FROM fees f WHERE f.lead_id=l.id AND f.kind=\'feasibility\' LIMIT 1) feas, rf.name referrer_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to LEFT JOIN referrers rf ON rf.id=l.referrer_id LEFT JOIN (SELECT lead_id, COUNT(*) n FROM lead_remarks GROUP BY lead_id) rc ON rc.lead_id=l.id LEFT JOIN (SELECT lead_id, GROUP_CONCAT(id) ids FROM (SELECT id, lead_id FROM quotes WHERE lead_id>0 ORDER BY id DESC) GROUP BY lead_id) qq ON qq.lead_id=l.id WHERE ' . lead_scope() . ' ORDER BY l.updated DESC, l.id DESC'))); /* rm_n: entries in the remark history (the number on the history button); q_ids: the lead's saved quotations, newest first (Show quotation) */
+      out(array_map(fn($x) => strip_fin(lead_mask($x + ['unlock_at' => claim_unlock_at($x), 'hold' => claim_held_by($x), 'grace_used' => claim_ext_used($x), 'grace_max' => CLAIM_GRACE_MAX, 'move_block' => lead_move_block($x)])), lead_dup_tags(rows('SELECT l.*, u.name owner_name, u.avatar owner_av, u.active owner_active, COALESCE(rc.n,0) rm_n, COALESCE(qq.ids,\'\') q_ids, (SELECT f.paid FROM fees f WHERE f.lead_id=l.id AND f.kind=\'feasibility\' LIMIT 1) feas, rf.name referrer_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to LEFT JOIN referrers rf ON rf.id=l.referrer_id LEFT JOIN (SELECT lead_id, COUNT(*) n FROM lead_remarks GROUP BY lead_id) rc ON rc.lead_id=l.id LEFT JOIN (SELECT lead_id, GROUP_CONCAT(id) ids FROM (SELECT id, lead_id FROM quotes WHERE lead_id>0 ORDER BY id DESC) GROUP BY lead_id) qq ON qq.lead_id=l.id WHERE ' . lead_scope() . ' ORDER BY l.updated DESC, l.id DESC')))); /* move_block: why this user may not release / reassign it (lead_move_block); dup: the Duplicate tag (lead_dup_tags); rm_n: entries in the remark history (the number on the history button); q_ids: the lead's saved quotations, newest first (Show quotation) */
     case 'get':
       need('leads');
       $l = lead_or_404($_GET['id'] ?? 0);
       if ((int)$l['notify'] && lead_can_write($l)) { q('UPDATE leads SET notify=0 WHERE id=?', [$l['id']]); $l['notify'] = 0; audit('ack', 'leads', $l['id'], 'viewed'); } // opened by its owner / admin → off the dashboard's "new leads"
       $r = strip_fin(lead_mask(detail('leads', $l))); $r['owner_name'] = owner_name($l['assigned_to']);
+      $r['move_block'] = lead_move_block(['owner_name' => $r['owner_name']] + $l); $r['dup'] = lead_dup_tags([$l])[0]['dup'];
       $r['unlock_at'] = claim_unlock_at(['owner_name' => $r['owner_name']] + $l); $r['hold'] = claim_held_by(['owner_name' => $r['owner_name']] + $l); $r['grace_used'] = claim_ext_used($l); $r['grace_max'] = CLAIM_GRACE_MAX;
       if (!empty($r['masked'])) { $r['messages'] = []; if (!empty($r['referrer'])) $r['referrer']['phone'] = ''; } /* an unclaimed lead: no way round the hidden number through its referrer */
       if (!empty($_GET['open'])) alog_open('leads', (int)$l['id'], (string)($l['name'] ?? '')); /* Audit log: who opened it (api/auditlog.php) */
@@ -295,6 +375,7 @@ function lead_guard($a, $in) {
       $l = lead_or_404($in['id'] ?? 0); $id = (int)$l['id'];
       if (empty($l['assigned_to'])) out(['ok' => true]);
       if (!is_admin() && (int)$l['assigned_to'] !== uid()) fail('Only the owner or the admin can unclaim this lead', 403);
+      if (($b = lead_move_block($l)) !== '') fail($b, 403);
       $prev = owner_name($l['assigned_to']);
       q("UPDATE leads SET assigned_to=NULL, claimed_at='', updated=CURRENT_TIMESTAMP WHERE id=?", [$id]);
       audit('unclaim', 'leads', $id, 'released by ' . ($_SESSION['name'] ?? '') . ' (was ' . $prev . ')'); out(['ok' => true]);
@@ -304,6 +385,7 @@ function lead_guard($a, $in) {
       need('leads', true);
       $l = lead_or_404($in['id'] ?? 0);
       if (!can_reassign($l['assigned_to'])) fail('Only the lead owner, an admin or the assistant manager can reassign this lead', 403);
+      if (($b = lead_move_block($l)) !== '') fail($b, 403);
       $u = owner_target($in, 'leads');
       if ((int)$l['assigned_to'] === (int)$u['id']) out(['ok' => true, 'unchanged' => 1, 'owner_id' => (int)$u['id'], 'owner_name' => $u['name']]);
       q('UPDATE leads SET assigned_to=?, claimed_at=?, updated=CURRENT_TIMESTAMP WHERE id=?', [$u['id'], gmdate('Y-m-d H:i:s'), $l['id']]);

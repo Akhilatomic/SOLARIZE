@@ -481,7 +481,9 @@ $l2 = (int)(call($admin, 'leads', 'save', ['name' => 'Pool Lead', 'phone' => '98
 chk(call($asha, 'leads', 'assign', ['id' => $l2, 'user_id' => $asha['id']])['_code'] === 403, 'reassign lead: a sales user cannot hand out an unclaimed lead (claim it instead)');
 $miraC = $mk('Mira Claims', 'mira2', 'assistant_manager', 1);
 chk(call($miraC, 'leads', 'assign', ['id' => $l2, 'user_id' => $asha['id']])['_code'] === 200 && $seen($asha, $l2), 'reassign lead: the assistant manager assigns an unclaimed lead');
-chk(call($admin, 'leads', 'assign', ['id' => $l2, 'user_id' => $ravi['id']])['_code'] === 200 && $seen($ravi, $l2) && !$seen($asha, $l2), 'reassign lead: the admin reassigns anyone\'s lead');
+$r = call($admin, 'leads', 'assign', ['id' => $l2, 'user_id' => $ravi['id']]); /* owner's rule 2026-12-09: a typed-in lead is its holder's alone */
+chk($r['_code'] === 403 && strpos($r['error'] ?? '', 'own lead') !== false && $seen($asha, $l2) && !$seen($ravi, $l2), 'reassign lead: not even the admin can take a typed-in lead from its holder');
+chk(call($asha, 'leads', 'assign', ['id' => $l2, 'user_id' => $ravi['id']])['_code'] === 200 && $seen($ravi, $l2) && !$seen($asha, $l2), 'reassign lead: its holder hands it to Ravi');
 $la = array_values(array_filter(call($admin, 'admin', 'audit'), fn($a) => is_array($a) && ($a['action'] ?? '') === 'assign' && (int)$a['entity_id'] === $l1));
 chk(count($la) === 1 && ($la[0]['detail'] ?? '') === 'Asha → Ravi', 'reassign lead: audit says from whom to whom');
 

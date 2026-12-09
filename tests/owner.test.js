@@ -62,3 +62,13 @@ test('filter: All keeps every row, Me keeps mine', () => {
   assert.deepEqual(OWN.filter('customers', rows, 'me', asha).map(r => r.id), [1]);
   assert.deepEqual(OWN.filter('customers', rows, 'me', ravi).map(r => r.id), [2]);
 });
+
+test('Me also counts customers and projects I carry out (project execution, owner 2026-12-09)', () => {
+  const me = { id: 5, name: 'Eno' };
+  assert.equal(OWN.mine.customers({ owner_id: 2, exec_id: 5 }, me), true);
+  assert.equal(OWN.mine.customers({ owner_id: 2, exec_id: 7 }, me), false);
+  assert.equal(OWN.mine.customers({ owner_id: 2, exec_id: null }, me), false);
+  assert.equal(OWN.mine.projects({ owner_id: 2, exec_id: '5', engineer: '' }, me), true);
+  assert.equal(OWN.mine.projects({ owner_id: 2, exec_id: 0, engineer: '' }, me), false);
+  assert.deepEqual(OWN.filter('customers', [{ id: 1, owner_id: 5 }, { id: 2, owner_id: 2, exec_id: 5 }, { id: 3, owner_id: 2 }], 'me', me).map(c => c.id), [1, 2]);
+});

@@ -142,6 +142,7 @@ function meta_ingest($L, $form) {
   $ts = strtotime($L['created_time'] ?? '') ?: time();
   q("INSERT INTO leads(name,phone,email,city,location,address,source,campaign_id,status,added_by,notes,meta_id,meta_form,meta_ad,meta_campaign,notify,created,updated,lead_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,'meta')",
     [$name, $phone, $f['email'] ?? '', $f['city'] ?? '', $f['city'] ?? '', $f['addr'] ?? '', 'Meta Ads', $cid, 'New', 'Meta Ads', implode("\n", $notes), $mid, $form['name'] ?? '', (string)($L['ad_name'] ?? ''), $camp, gmdate('Y-m-d H:i:s', $ts), gmdate('Y-m-d H:i:s')]);
+  if (function_exists('lead_dup_alert')) lead_dup_alert((int)db()->lastInsertId(), 'Meta'); /* same number already a lead or customer: Duplicate bell (api/claims.php) */
   return 1;
 }
 

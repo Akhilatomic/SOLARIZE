@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 97; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 98; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -602,6 +602,10 @@ function migrate($db) {
         ->execute(['Milestone scheme', INC_SEED_START, INC_SEED_OWN, json_encode(INC_SEED_TIERS)]);
     $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('inc_schemes_v1','1')");
   }
+  /* v98: project execution (customers/exec in api/claims.php): the user the customer's owner picks to carry out the project.
+     The customer, its owner and the incentive stay as they are; changed only through customers/exec, never by a save. */
+  if (!in_array('exec_id', array_column($db->query('PRAGMA table_info(customers)')->fetchAll(), 'name'))) { try { $db->exec('ALTER TABLE customers ADD COLUMN exec_id INTEGER'); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  $db->exec('CREATE INDEX IF NOT EXISTS cust_exec ON customers(exec_id)');
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 

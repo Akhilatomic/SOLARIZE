@@ -2087,3 +2087,13 @@ tr.adt-x>td{background:var(--fill-2)!important;padding-top:8px;padding-bottom:12
 .dinc-e .dinc-q{font-style:italic;color:var(--muted)}
 .dinc-e .dinc-w{justify-content:center}
 .dinc-e .btn{margin-top:4px}
+/* Leads: Duplicate tag and line (same number as another open lead or a customer), why a lead cannot be moved (2026-12-09) */
+.pill.dupt{background:var(--orange-tint);color:var(--orange-text);display:inline-flex;align-items:center;gap:3px;cursor:help}
+.pill.dupt .i{width:11px;height:11px}
+.dupbar{display:flex;gap:9px;align-items:center;background:var(--orange-tint);color:var(--orange-text);border-radius:12px;padding:9px 12px;margin:0 0 8px;font-size:13px;line-height:1.4}
+.dupbar>.i{flex:none}
+.lkwhy{display:flex;align-items:center;gap:5px;margin-top:4px;color:var(--orange-text);font-weight:600}
+.lkwhy .i{width:12px;height:12px;flex:none}
+.xdav.cbav.dupav{background:var(--orange-text)}
+.own.exo .i{width:13px;height:13px}
+#ltb td .pill.dupt{display:flex;width:max-content;margin-top:3px;font-size:11px;padding:1px 7px}

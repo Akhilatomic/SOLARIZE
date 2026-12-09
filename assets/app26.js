@@ -1,11 +1,12 @@
 // Owners: the Me / All switch on Leads, Customers and the Project pipeline, and reassigning a lead or customer to another user.
 // The rules in OWN are plain functions (Node-tested in tests/owner.test.js); the screen code below runs only in the browser.
 const OWN = {
-  // is this record mine? leads: I claimed it; customers: I own it; projects: I own its customer or I'm its site engineer
+  // is this record mine? leads: I claimed it; customers: I own it or carry out its project (exec_id, 2026-12-09);
+  // projects: I own its customer, I carry it out, or I'm its site engineer
   mine: {
     leads: (l, me) => !!me && +l.assigned_to > 0 && +l.assigned_to === +me.id,
-    customers: (c, me) => !!me && +c.owner_id > 0 && +c.owner_id === +me.id,
-    projects: (p, me) => !!me && ((+p.owner_id > 0 && +p.owner_id === +me.id) || OWN.isEngineer(p.engineer, me.name)),
+    customers: (c, me) => !!me && ((+c.owner_id > 0 && +c.owner_id === +me.id) || (+c.exec_id > 0 && +c.exec_id === +me.id)),
+    projects: (p, me) => !!me && ((+p.owner_id > 0 && +p.owner_id === +me.id) || (+p.exec_id > 0 && +p.exec_id === +me.id) || OWN.isEngineer(p.engineer, me.name)),
   },
   // the site engineer is typed by hand: "Anu", "anu ", "Anu, Ravi", "Anu & Ravi" and "Anu and Ravi" all count for Anu
   isEngineer: (eng, name) => {
@@ -23,7 +24,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OWN;
 const ownKey = list => 'ownView_' + (ME ? ME.id : 0) + '_' + list;
 function ownView(list) { try { return localStorage.getItem(ownKey(list)) === 'me' ? 'me' : 'all'; } catch (e) { return 'all'; } }
 function ownSave(list, v) { try { localStorage.setItem(ownKey(list), v === 'me' ? 'me' : 'all'); } catch (e) { } }
-const OWN_WHAT = { leads: 'leads I claimed', customers: 'customers I own', projects: 'projects of my customers, or where I am the site engineer' };
+const OWN_WHAT = { leads: 'leads I claimed', customers: 'customers I own or carry out', projects: 'projects of my customers, the ones I carry out, or where I am the site engineer' };
 function ownSwitch(list, cur) {
   return `<div class="tabs owsw" role="group" aria-label="Show"><button type="button" data-own="me" class="${cur === 'me' ? 'on' : ''}" aria-pressed="${cur === 'me'}" title="Only ${OWN_WHAT[list]}"><i class="i i-user"></i>Me</button><button type="button" data-own="all" class="${cur === 'me' ? '' : 'on'}" aria-pressed="${cur !== 'me'}" title="Everything you can see">All</button></div>`;
 }
@@ -52,6 +53,25 @@ async function reassignBox(kind, rec) {
     $('#racx', m).onclick = () => { m.remove(); res(null); };
     $('#raok', m).onclick = async () => { const b = $('#raok', m); b.disabled = true;
       try { const r = await api(kind, lead ? 'assign' : 'reassign', { id: rec.id, user_id: +$('#rau', m).value }); m.remove(); toast((lead ? 'Lead' : 'Customer') + ' now with ' + r.owner_name); res(r); }
+      catch (e) { b.disabled = false; } };
+  });
+}
+
+/* Project execution (owner's rule, 2026-12-09): the customer's owner (or the admin / assistant manager) picks who carries out the
+   project; that person is told and finds it under Me. The owner and the incentive stay. Resolves to {exec_id, exec_name} or null. */
+async function execBox(c) {
+  const us = await api('customers', 'execs'), cur = +c.exec_id || 0;
+  const stays = +c.owner_id ? (+c.owner_id === +ME.id ? 'You stay the owner' : esc(c.owner_name || 'The owner') + ' stays the owner') : 'The owner does not change';
+  return new Promise(res => {
+    const m = modal(`<h3 class="u-mt0">Project execution</h3>
+     <p class="mut" style="margin:-6px 0 12px;font-size:13px"><b>${esc(c.name || '')}</b> · now: <b>${cur ? esc(ownLabel(cur, c.exec_name)) : 'nobody'}</b></p>
+     <label for="exu">Who carries out the project</label><select id="exu"><option value="0">Nobody</option>${us.map(u => `<option value="${u.id}"${u.id === cur ? ' selected' : ''}>${esc(u.name)}${u.id === +ME.id ? ' (you)' : ''} — ${esc(u.role_name)}</option>`).join('')}</select>
+     <p class="mut" style="font-size:13px;margin:8px 0 0">They get a notification and find this customer and its projects under <b>Me</b>. ${stays}, and the incentive does not change.</p>
+     <div class="bar u-mt14"><button class="btn" id="exok">Save</button><button class="btn sec" id="excx">Cancel</button></div>`);
+    $('#exu', m).focus();
+    $('#excx', m).onclick = () => { m.remove(); res(null); };
+    $('#exok', m).onclick = async () => { const b = $('#exok', m); b.disabled = true;
+      try { const r = await api('customers', 'exec', { id: c.id, user_id: +$('#exu', m).value }); m.remove(); toast(r.exec_name ? 'Project execution: ' + r.exec_name : 'Nobody is on the project execution now'); res(r); }
       catch (e) { b.disabled = false; } };
   });
 }
