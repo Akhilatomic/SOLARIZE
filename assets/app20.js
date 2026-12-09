@@ -9,6 +9,16 @@ var QM = (function () {
      button to add the additional structure is included in the quotation amount") makes those lines our supply, so they print as ordinary
      rows in the items table and count in the rates guide; there is then no "charged extra" box */
   Q.scopeOf = function (doc) { return doc && doc.addstr_inc ? [] : Q.SCOPE; };
+  /* the Additional structure cost (owner, 2026-12-09: "add option to add additional structure cost"): one typed amount for the included
+     walkway / ladder / door, ADDED ON TOP of the package price (owner's choice). It counts only while the structure is included and at
+     least one of its items is in the quotation (the same rule as calc.addstrInc); whole rupees, 0 to ADDSTR_MAX. lines = resolved lines
+     (QM.resolve) or, without them, the doc's own items. api/quotemaker.php qm_gross() works it out the same way. */
+  Q.ADDSTR_MAX = 1000000;
+  Q.addstrCost = function (doc, lines) {
+    if (!doc || !doc.addstr_inc) return 0;
+    var src = lines || doc.items || {}, any = Q.SCOPE.some(function (c) { return (src[c] || []).length > 0; });
+    var v = Math.round(Number(doc.addstr_cost)); return any && isFinite(v) ? Math.min(Q.ADDSTR_MAX, Math.max(0, v)) : 0;
+  };
   /* printed row order: optimisers come before the inverter, as in the SolarEdge quotations (warranty boxes keep CATS order) */
   Q.rowsOf = function (scope) { scope = scope || Q.SCOPE; return ['panels', 'optimiser', 'inverter'].concat(Q.CATS.slice(3).filter(function (c) { return scope.indexOf(c) < 0; })); };
   Q.ROWS = Q.rowsOf(Q.SCOPE);
@@ -179,10 +189,10 @@ var QM = (function () {
     var title = doc.title || (plantKw + ' kW ' + (inv && inv.title ? inv.title : 'Solar') + ' Quotation');
     var project = doc.project || (plantKw + ' kW On-grid PMSGY');
 
-    var price = num(doc.price);
+    var price = num(doc.price), addstr = Q.addstrCost(doc, lines), gross = price + addstr; /* gross = what the customer pays before subsidy */
     var subsidyAuto = Q.subsidy(dcKwp, rates || {});
     var subsidy = doc.subsidy != null && doc.subsidy !== '' ? num(doc.subsidy) : subsidyAuto;
-    var net = price - subsidy;
+    var net = gross - subsidy;
 
     var ks = settings.kseb || {}, kseb;
     if (doc.kseb && (Array.isArray(doc.kseb) || Array.isArray(doc.kseb.rows))) {
@@ -203,7 +213,7 @@ var QM = (function () {
 
     var ls = settings.loan || {}, loan = null;
     if (doc.loan) {
-      var gross = price, mp = num(ls.margin_pct, 10), cap = ls.cap != null ? num(ls.cap) : 200000;
+      var mp = num(ls.margin_pct, 10), cap = ls.cap != null ? num(ls.cap) : 200000;
       var max90 = Math.round(gross * 0.9);
       var ln = Math.min(Math.round(gross * (100 - mp) / 100), cap);
       var after = Math.max(0, ln - subsidy);
@@ -241,7 +251,7 @@ var QM = (function () {
 
     return {
       panelCount: panelCount, panelWp: panelWp, dcKwp: dcKwp, plantKw: plantKw, title: title, project: project,
-      subsidy: subsidy, subsidyAuto: subsidyAuto, net: net, kseb: kseb, ksebSep: !!doc.kseb_sep, /* kseb_sep: KSEB charges are paid on top of the price (owner, 2026-11-29), else included in it */
+      subsidy: subsidy, subsidyAuto: subsidyAuto, net: net, addstr: addstr, gross: gross, kseb: kseb, ksebSep: !!doc.kseb_sep, /* kseb_sep: KSEB charges are paid on top of the price (owner, 2026-11-29), else included in it */
       pay: doc.pay || settings.pay || [], loan: loan, warranties: warranties,
       pages: { loan: !!doc.loan, feature: feature }, phase: phase, sheetRoof: sheetRoof,
       scope: scope, addstrInc: addstrInc, /* scope = this quotation's customer-scope categories (QM.scopeOf) */
@@ -255,7 +265,7 @@ var QM = (function () {
     var rs = function (n) { return '₹' + Q.inr(n); };
     var v = {
       rate: num(ls.rate, 6).toFixed(2), margin_pct: String(num(ls.margin_pct, 10)), loan_pct: String(r1(100 - num(ls.margin_pct, 10))),
-      subsidy: rs(calc.subsidy), gross: rs(doc.price),
+      subsidy: rs(calc.subsidy), gross: rs(calc.gross != null ? calc.gross : doc.price),
       kwp: String(calc.dcKwp), units: Q.inr(ls.units_per_kwp == null ? 1300 : ls.units_per_kwp), tariff: String(num(ls.tariff, 7)),
       phase: calc.phase || 'single-phase',
       days: String(doc.valid_days != null && doc.valid_days !== '' ? doc.valid_days : (settings.valid_days == null ? '' : settings.valid_days)),

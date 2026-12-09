@@ -107,6 +107,11 @@ function qpCover(doc, lines, calc, st, ctx) {
   if (war) gl.push([yrs(war.years), warL[0], warL[1]]);
   gl.push([qpRs(calc.subsidy), 'Government subsidy', '(PM Surya Ghar)']);
   const right = (co.lines || []).map(l => `<tr><th>${esc(l.label)}</th><td>${esc(l.text)}</td></tr>`).join(''), seal = qpSeal(doc, st);
+  /* an included Additional structure with a cost (owner, 2026-12-09): added on top of the package price; the gross box says so and the
+     note under the boxes splits the gross into plant cost + additional structure (+ KSEB charges when they are in the gross) */
+  const asl = [].concat(...QM.SCOPE.map(c => lines[c] || [])).map(l => String(l.name || '').toLowerCase()).filter(Boolean).join(', ');
+  const asTxt = calc.addstr > 0 ? ` + additional structure${asl ? ` (${esc(asl)})` : ''} ${qpRs(calc.addstr)}` : '';
+  const asSplit = calc.addstr > 0 ? `Gross amount = plant cost ${qpRs(doc.price)}${asTxt}` : '';
   return qpPage('qp-cover', ctx,
     `<div class="qp-top"><img class="qp-logo" src="assets/quote/jasper-logo.png" alt=""><div class="qp-brand"><div class="qp-b1">${esc(co.line1 || '')}</div><div class="qp-b2">${esc(co.line2 || '')}</div><div class="qp-b3">${esc(co.gstin || '')}</div></div><table class="qp-co" data-nofit="1">${right}</table></div>`
     + `<div class="qp-title"><h1>${esc(calc.title)}</h1><span class="qp-pill">${esc(st.pill || '')}</span></div>`
@@ -118,13 +123,13 @@ function qpCover(doc, lines, calc, st, ctx) {
     + '<p class="qp-intro">On the next pages, every item in your plant is shown with a picture, a simple explanation, the brand and the quantity.</p>'
     + qpSec('Price and payment details')
     + '<div class="qp-price">' + qpCard('Account details', qpKv([['Bank', bank.bank], ['Account name', bank.name], ['Account number', bank.account], ['IFSC code', bank.ifsc]]), 'qp-acct')
-    + `<div class="qp-money"><div class="qp-gross"><span>Gross amount (${calc.ksebSep ? 'excluding' : 'including'} KSEB charges)</span><b>₹ ${QM.inr(doc.price)}</b></div>`
+    + `<div class="qp-money"><div class="qp-gross"><span>Gross amount (${calc.ksebSep ? 'excluding' : 'including'} KSEB charges)${calc.addstr > 0 ? `<small class="qp-gas">Includes additional structure ${qpRs(calc.addstr)}</small>` : ''}</span><b>₹ ${QM.inr(calc.gross)}</b></div>`
     + `<div class="qp-pr2"><div class="qp-sub2"><small>SUBSIDY</small><b>− ${qpRs(calc.subsidy)}</b><span>Credited to your bank account after commissioning</span></div>`
-    + `<div class="qp-net"><small>COST AFTER SUBSIDY</small><b>${qpRs(calc.net)}</b><span>${qpRs(doc.price)} − ${qpRs(calc.subsidy)}</span></div></div>`
+    + `<div class="qp-net"><small>COST AFTER SUBSIDY</small><b>${qpRs(calc.net)}</b><span>${qpRs(calc.gross)} − ${qpRs(calc.subsidy)}</span></div></div>`
     + (calc.ksebSep ? (calc.kseb.total > 0 ? `<div class="qp-kpay"><div><small>KSEB CHARGES</small><b>+ ${qpRs(calc.kseb.total)}</b><span>Paid separately, on top of the gross amount</span></div>`
-        + `<div class="qp-ktp"><small>TOTAL PAYABLE (INCL. KSEB)</small><b>${qpRs(+doc.price + calc.kseb.total)}</b><span>${qpRs(doc.price)} + ${qpRs(calc.kseb.total)}</span></div></div>`
-        + `<p class="qp-gnote">KSEB charges are listed item by item<span class="qp-kpg"></span>.${qpRefund(calc)}</p>` : '')
-      : calc.kseb.total > 0 && +doc.price > calc.kseb.total ? `<p class="qp-gnote">Gross amount = plant cost ${qpRs(doc.price - calc.kseb.total)} + KSEB charges ${qpRs(calc.kseb.total)}<span class="qp-kpg"></span>.${qpRefund(calc)}</p>` : '') + '</div></div>'
+        + `<div class="qp-ktp"><small>TOTAL PAYABLE (INCL. KSEB)</small><b>${qpRs(calc.gross + calc.kseb.total)}</b><span>${qpRs(calc.gross)} + ${qpRs(calc.kseb.total)}</span></div></div>`
+        + `<p class="qp-gnote">${asSplit ? asSplit + '. ' : ''}KSEB charges are listed item by item<span class="qp-kpg"></span>.${qpRefund(calc)}</p>` : asSplit ? `<p class="qp-gnote">${asSplit}.</p>` : '')
+      : calc.kseb.total > 0 && +doc.price > calc.kseb.total ? `<p class="qp-gnote">Gross amount = plant cost ${qpRs(doc.price - calc.kseb.total)}${asTxt} + KSEB charges ${qpRs(calc.kseb.total)}<span class="qp-kpg"></span>.${qpRefund(calc)}</p>` : asSplit ? `<p class="qp-gnote">${asSplit}.</p>` : '') + '</div></div>'
     + `<div class="qp-sign${seal ? ' qp-ss' : ''}"><div>${seal}For ${esc(qpTitleCase(co.name || ''))} (authorised signatory)</div><div>Customer acceptance (signature and date)</div></div>`);
 }
 

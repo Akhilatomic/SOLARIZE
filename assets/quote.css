@@ -581,3 +581,13 @@ small.qm-hint{display:block}
 .qm-kseg span{font-size:13px;color:var(--muted);margin-right:4px}
 .qm-kseg button{font:inherit;font-size:13px;padding:6px 12px;border:1px solid var(--line-strong);border-radius:999px;background:var(--white);color:var(--text-2);cursor:pointer}
 .qm-kseg button[aria-pressed="true"]{background:var(--text);border-color:var(--text);color:var(--white)}
+/* Additional structure cost (owner, 2026-12-09): the box on its tab, the lines on the Price tab, the note in the printed gross box */
+.qm-ascost{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--fill)}
+.qm-ascost label{display:block;margin:0 0 6px;font-size:13px;font-weight:600}
+.qm-ascost .qm-rs{max-width:260px}.qm-ascost .qm-rs>input{font-size:17px;font-weight:600;margin:0}
+.qm-asp{margin:10px 0 0}
+.qm-asr{display:flex;align-items:baseline;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.qm-asr span{flex:1;color:var(--text-2)}.qm-asr small{color:var(--mut)}.qm-asr b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.qm-asg b{font-size:16px}
+.qm-asp .qm-hint .btn{margin-left:4px;vertical-align:baseline}
+.qp-gas{display:block;font-size:10px;line-height:13px;font-weight:600;opacity:.9}

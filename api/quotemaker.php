@@ -46,6 +46,14 @@ function qm_signoff_mine($s = null): array {
   $so = (array)((is_array($s) ? $s : qm_settings())['signoff'] ?? []);
   return ['sign' => (string)($so['sign'] ?? ''), 'seal' => (string)($so['seal'] ?? '')];
 }
+/* the customer's amount before subsidy: the package price + the Additional structure cost (owner, 2026-12-09, "added on top"), which counts only
+   while the structure is included and has an item; whole rupees, 0 to 10,00,000. The same rule as QM.addstrCost (assets/app20.js). */
+function qm_gross(array $doc): float {
+  $price = is_numeric($doc['price'] ?? null) ? (float)$doc['price'] : 0.0;
+  $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+  if (empty($doc['addstr_inc']) || !is_array($items['addstr'] ?? null) || !$items['addstr'] || !is_numeric($doc['addstr_cost'] ?? null)) return $price;
+  return $price + min(1000000, max(0, round((float)$doc['addstr_cost'])));
+}
 function qm_next_n(): int { $r = row("SELECT v FROM settings WHERE k='qm_next'"); $n = $r ? (int)json_decode($r['v'], true) : 144; return $n < 1 ? 144 : $n; }
 function qm_number($n = null): string {
   if ($n === null) { $r = row("SELECT v FROM settings WHERE k='qm_next'"); $n = $r ? (int)json_decode($r['v'], true) : 144; if ($n < 1) $n = 144; }
@@ -246,9 +254,9 @@ function handle_qm($a) {
         $json = json_encode($doc, JSON_UNESCAPED_UNICODE);
         if ($json === false || strlen($json) > 500000) { $db->exec('ROLLBACK'); $tx = false; fail('That quotation is too large'); }
         if ($cur) {
-          q('UPDATE quotes SET customer_id=?,lead_id=?,date=?,status=?,total=?,subsidy=?,doc=?,edit_by=?,updated=CURRENT_TIMESTAMP WHERE id=?', [$cust, $lead, $date, $status, (float)$price, $subsidy, $json, uid(), $id]);
+          q('UPDATE quotes SET customer_id=?,lead_id=?,date=?,status=?,total=?,subsidy=?,doc=?,edit_by=?,updated=CURRENT_TIMESTAMP WHERE id=?', [$cust, $lead, $date, $status, qm_gross($doc), $subsidy, $json, uid(), $id]);
         } else {
-          q("INSERT INTO quotes(customer_id,lead_id,number,date,items,gst_rate,subsidy,terms,status,total,doc,made_by,edit_by) VALUES(?,?,?,?,'[]',0,?,'',?,?,?,?,?)", [$cust, $lead, $number, $date, $subsidy, $status, (float)$price, $json, uid(), uid()]);
+          q("INSERT INTO quotes(customer_id,lead_id,number,date,items,gst_rate,subsidy,terms,status,total,doc,made_by,edit_by) VALUES(?,?,?,?,'[]',0,?,'',?,?,?,?,?)", [$cust, $lead, $number, $date, $subsidy, $status, qm_gross($doc), $json, uid(), uid()]);
           $id = (int)$db->lastInsertId();
         }
         $db->exec('COMMIT'); $tx = false;

@@ -105,6 +105,22 @@ test('Additional structure included in the quotation amount (doc.addstr_inc): no
   assert.ok(require('fs').existsSync(require('path').join(__dirname, '..', QM.SHEET_PAGE_INC)), 'the included sheet-roof page is in the repo');
 });
 
+test('addstr cost: added on top of the package price only when included with an item (owner, 2026-12-09)', () => {
+  const P = PRODUCTS.concat([{ id: 971, cat: 'addstr', name: 'Walkway', line: 'x', unit: 'As required', qty: 0 }]);
+  const mk = f => { const d = Object.assign({}, SETUP2, { items: Object.assign({}, SETUP2.items, { addstr: [{ pid: 971 }] }), addstr_inc: true, addstr_cost: 25000 }, f || {}); return QM.calc(d, QM.resolve(d, P), SET, R); };
+  const inc = mk(), plain = QM.calc(SETUP2, QM.resolve(SETUP2, PRODUCTS), SET, R);
+  assert.equal(QM.ADDSTR_MAX, 1000000);
+  assert.deepEqual([inc.addstr, inc.gross, inc.net], [25000, 195000, 195000 - inc.subsidy], 'gross = price + structure cost; cost after subsidy follows');
+  assert.equal(inc.subsidy, plain.subsidy, 'the subsidy does not change');
+  assert.deepEqual([inc.loan.loan, inc.loan.margin], [Math.min(Math.round(195000 * 0.9), 200000), 195000 - Math.min(Math.round(195000 * 0.9), 200000)], 'the loan page works from the gross');
+  assert.equal(QM.vars(inc, { price: 170000, addstr_cost: 25000 }, SET).gross, '₹1,95,000', '{gross} in the loan texts');
+  assert.deepEqual([mk({ addstr_inc: false }).addstr, mk({ addstr_inc: false }).gross], [0, 170000], 'customer scope: a saved cost is not added');
+  assert.deepEqual([mk({ items: SETUP2.items }).addstr, mk({ items: SETUP2.items }).gross], [0, 170000], 'included but no item picked: nothing added');
+  assert.equal(mk({ addstr_cost: -5 }).addstr, 0); assert.equal(mk({ addstr_cost: 5e6 }).addstr, 1000000); assert.equal(mk({ addstr_cost: 'abc' }).addstr, 0); assert.equal(mk({ addstr_cost: 2500.6 }).addstr, 2501);
+  assert.deepEqual([plain.addstr, plain.gross, plain.net], [0, 170000, 170000 - plain.subsidy], 'an older quotation (no addstr_cost) is unchanged');
+  assert.equal(QM.addstrCost({ addstr_inc: true, addstr_cost: 900, items: { addstr: [{ pid: 971 }] } }), 900, 'addstrCost reads the doc items when no lines are given');
+});
+
 test('sheet roof: the structure is our supply (row, warranty, price); only walkway / ladder / door are customer scope; no StormShield', () => {
   const P6 = PRODUCTS.concat([{ id: 961, cat: 'addstr', name: 'Walkway', line: 'x', unit: 'set', qty: 1 }, { id: 962, code: 'str-hdg', cat: 'structure', name: 'Mounting structure', line: '', details: 'Hot-dip galvanised (HDG) steel structure.', unit: 'set', qty: 1, warranty: [{ years: 25, label: 'Structure design life' }], page: 'assets/quote/page-stormshield.jpg' }]);
   const concrete = Object.assign({}, SETUP2, { items: Object.assign({}, SETUP2.items, { structure: [{ pid: 962 }] }) });

@@ -299,6 +299,21 @@ call($sales, 'qm', 'status', ['id' => $q1['id'], 'status' => 'Sent']);
 call($admin, 'qm', 'product_save', ['id' => $panelId, 'name' => 'Changed name'] + $panel);
 chk(json_decode(call($sales, 'quotes', 'get', null, '&id=' . $q1['id'])['doc'], true)['snap']['panels'][0]['name'] === $panel['name'], 'saved quote keeps its snapshot');
 chk(call($sales, 'quotes', 'list')[0]['total'] == $doc['price'], 'list shows the package price');
+/* Additional structure cost (owner, 2026-12-09): added on top of the package price while the structure is included and has an item */
+$asDoc = ['items' => $doc['items'] + ['addstr' => [['pid' => $panelId, 'qty' => 1, 'qty_note' => '', 'over' => new stdClass()]]], 'addstr_inc' => true, 'addstr_cost' => 25000] + $doc;
+$qa = call($sales, 'qm', 'save', ['customer_id' => $cid, 'status' => 'Draft', 'subsidy' => 67200, 'doc' => $asDoc]);
+$tot = function ($id) use ($sales) { return (float)(call($sales, 'quotes', 'get', null, '&id=' . $id)['total'] ?? -1); };
+chk(($qa['id'] ?? 0) > 0 && $tot($qa['id']) == 195000, 'addstr cost: the saved total is package price + structure cost');
+$bq = array_values(array_filter(call($admin, 'bank', 'get', null, "&customer_id=$cid")['quotes'] ?? [], fn($x) => $x['id'] == $qa['id']));
+chk(($bq[0]['doc']['price'] ?? 0) == 195000, 'addstr cost: the bank papers get the gross amount');
+call($sales, 'qm', 'save', ['id' => $qa['id'], 'customer_id' => $cid, 'status' => 'Draft', 'subsidy' => 67200, 'doc' => ['addstr_inc' => false] + $asDoc]);
+chk($tot($qa['id']) == 170000, 'addstr cost: customer scope adds nothing (the saved cost is kept but not counted)');
+call($sales, 'qm', 'save', ['id' => $qa['id'], 'customer_id' => $cid, 'status' => 'Draft', 'subsidy' => 67200, 'doc' => ['items' => $doc['items']] + $asDoc]);
+chk($tot($qa['id']) == 170000, 'addstr cost: included but no item picked adds nothing');
+call($sales, 'qm', 'save', ['id' => $qa['id'], 'customer_id' => $cid, 'status' => 'Draft', 'subsidy' => 67200, 'doc' => ['addstr_cost' => 5000000] + $asDoc]);
+chk($tot($qa['id']) == 1170000, 'addstr cost: at most 10,00,000 counts');
+call($sales, 'qm', 'save', ['id' => $qa['id'], 'customer_id' => $cid, 'status' => 'Draft', 'subsidy' => 67200, 'doc' => ['addstr_cost' => -300] + $asDoc]);
+chk($tot($qa['id']) == 170000, 'addstr cost: a negative cost counts as 0');
 /* "Add the company seal and signature" is kept per quotation (off unless ticked) and is the admin's alone */
 $qdoc = fn($id) => json_decode(call($admin, 'quotes', 'get', null, '&id=' . $id)['doc'] ?? '{}', true);
 call($sales, 'qm', 'save', ['id' => $q1['id'], 'customer_id' => $cid, 'status' => 'Sent', 'subsidy' => 67200, 'doc' => ['seal' => true] + $doc]);

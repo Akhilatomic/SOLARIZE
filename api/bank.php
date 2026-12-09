@@ -20,7 +20,7 @@ function bank_quote_doc(array $d) {
   $keep = fn($l, $keys) => array_intersect_key(is_array($l) ? $l : [], array_flip($keys));
   $pan = is_array($snap['panels'] ?? null) ? array_slice(array_values($snap['panels']), 0, 1) : [];
   $inv = is_array($snap['inverter'] ?? null) ? array_slice(array_values($snap['inverter']), 0, 20) : [];
-  return ['price' => is_numeric($d['price'] ?? null) ? +$d['price'] : 0, 'snap' => [
+  return ['price' => qm_gross($d), 'snap' => [ /* the gross amount: package price + an included Additional structure cost */
     'panels' => array_map(fn($l) => $keep($l, ['label', 'details', 'name', 'wp', 'qty']), $pan),
     'inverter' => array_map(fn($l) => $keep($l, ['title', 'name', 'details', 'kw', 'qty', 'kw_line']), $inv)]];
 }
