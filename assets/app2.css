@@ -2043,3 +2043,33 @@ tr.adt-x>td{background:var(--fill-2)!important;padding-top:8px;padding-bottom:12
 .adt-tech{font-size:11.5px}
 .adt-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px 14px;max-height:46vh;overflow:auto;margin:0 0 8px}
 .adt-byrole{font-size:12.5px}
+
+/* Settings › Incentives (app70.js): the admin's incentive schemes, the New / Edit window, and the staff sign-in notice (.icn-) */
+.ics-bar{align-items:flex-start;gap:12px;margin:0 0 12px}.ics-bar .stg-hint{margin:0;max-width:640px}
+.ics-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;margin:0 0 12px}
+.ics-c{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.ics-c.on{border-color:var(--green-text);box-shadow:0 0 0 1px var(--green-text) inset}
+.ics-h{display:flex;align-items:flex-start;gap:12px}
+.ics-t{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.ics-t b{font-size:15px}.ics-t small{flex-basis:100%;font-size:12px}
+.sw.ics-sw{margin:0;padding:0;border:0;gap:8px;flex:none;font-size:12px}.ics-swl{color:var(--mut)}
+.ics-w label.sw.ics-swf{display:flex;margin:14px 0 0;font-size:13px}
+.ics-r{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.ics-k{display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--fill);font-size:13px}.ics-k span{flex:1;color:var(--mut)}.ics-k b{font-variant-numeric:tabular-nums}
+.ics-m{display:flex;gap:8px;align-items:flex-start;margin:0;padding:8px 10px;border-radius:10px;background:var(--blue-tint);font-size:12.5px;line-height:1.5}.ics-m .i{flex:none;width:15px;height:15px;margin-top:2px}
+.ics-f{display:flex;align-items:center;gap:6px;margin-top:auto}.ics-f small{font-size:11.5px}
+.ics-w{width:auto}.ics-w label{display:block;margin:0 0 10px}.ics-w .two{gap:12px}
+.ics-sh{display:flex;flex-direction:column;gap:2px;margin:6px 0 8px}.ics-sh small{font-size:12px}
+.ics-st{display:grid;grid-template-columns:150px 84px auto 110px auto 30px;align-items:center;gap:8px;margin:0 0 8px}
+.ics-st input{margin:0}.ics-sn{font-size:13px;color:var(--text)}.ics-rs{font-size:13px;color:var(--mut);text-align:right}
+.ics-warn{display:flex;gap:8px;align-items:flex-start;margin:0 0 10px;padding:8px 10px;border-radius:10px;background:var(--orange-tint);color:var(--orange-text);font-size:12.5px;line-height:1.5}.ics-warn .i{flex:none;width:15px;height:15px;margin-top:2px;background:var(--orange-text)}
+.ics-err{margin:10px 0 0;color:var(--red-text);font-size:13px}
+@media(max-width:600px){.ics-l{grid-template-columns:1fr}.ics-st{grid-template-columns:1fr 70px;row-gap:4px}.ics-st .ics-rs{display:none}.ics-st .ics-gap{display:none}}
+.cmn-scn{margin-left:6px}
+.icn-w{width:auto}
+.icn-h{display:flex;gap:12px;align-items:flex-start;margin:0 0 12px}.icn-h h3{margin:0 0 2px}
+.icn-i{flex:none;width:42px;height:42px;border-radius:12px;background:var(--green-tint);display:grid;place-items:center}.icn-i .i{width:22px;height:22px;background:var(--green-text)}
+.icn-s{padding:10px 0;border-top:1px solid var(--line)}
+.icn-n{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0 0 6px}.icn-n small{flex-basis:100%;font-size:12px}
+.icn-m{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:var(--blue-tint);font-size:13px;line-height:1.5}
+.icn-r>div{display:flex;align-items:center;gap:12px;padding:5px 0;font-size:13px}.icn-r span{flex:1;color:var(--mut)}.icn-r b{font-variant-numeric:tabular-nums}
+.icn-f{font-size:12px;margin:8px 0 12px}

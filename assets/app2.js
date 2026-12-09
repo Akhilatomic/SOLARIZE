@@ -148,7 +148,8 @@ const STG_TABS = [ /* id, name, icon, group (a gap separates groups), what is in
   ['docs', 'Documents', 'file', 2, 'The papers asked for on a customer’s Documents page, and the company details printed on KSEB papers.'],
   ['prices', 'Price list', 'tag', 3, 'Material and service costs: dealer price, profit % and the customer price. The same list as Accounts › Price list.', 'acc'],
   ['tpls', 'Material templates', 'clipboard', 3, 'Ready-made item lists with quantities for the Project cost sheet, for example 10 kW SolarEdge on a sheet roof.', 'acc'],
-  ['accounts', 'Accounts', 'coin', 3, 'The messages sent with receipts and tax bills, expense categories and the incentive scheme.', 'adm'],
+  ['accounts', 'Accounts', 'coin', 3, 'The messages sent with receipts and tax bills, and expense categories.', 'adm'],
+  ['incentives', 'Incentives', 'award', 3, 'Incentive schemes: the rates staff incentives are worked out with, month by month, and the notice staff see when they sign in.', 'adm'],
   ['users', 'Users', 'users', 4, 'Everyone who can sign in: their role, whether the login is on and what they hold. Add a person, reset a password, switch a login off or sign someone out.', 'adm'],
   ['access', 'User access', 'lock', 4, 'What each role can view and edit. Admin always has full access. Changes apply the next time the person loads a page.', 'adm'],
   ['hr', 'Attendance & leave', 'clock', 4, 'Office hours, weekly off, leave types and the holiday list.', 'adm'],
@@ -184,7 +185,7 @@ function stgIndex() {
     ['whatsapp', 'stg-wac', 'Business number', ['WhatsApp connection', 'Webhook', 'Access token']],
     ['accounts', 'stg-actpl', 'Messages for receipts and tax bills', ['Email to the bank', 'Tax bill email', 'Payment reminder']],
     ['accounts', 'stg-accat', 'Expense categories and profit', ['Default profit %']],
-    ['accounts', 'stg-inc', 'Incentive scheme', ['Own lead rate', 'Company lead rates', 'Commission']],
+    ['incentives', 'stgincs', 'Incentive schemes', ['New scheme', 'Own lead rate', 'Company lead rates', 'Incentive steps', 'Sign-in notice', 'Message to staff', 'Commission']],
     ['users', 'stgusers', 'Users', ['Add a user', 'New user', 'Reset a password', 'Disable a login', 'Sign out everywhere', 'Leads access', 'Profile photo', ...Object.values(S.role_names || {})]],
     ['rules', 'stg-rules', 'Rules', Object.values(S.rule_names || {}).concat(['Document expiry', 'Recycle bin time', 'Auto Lost', 'Lead reminder', 'Feasibility validity', 'Claim unlock', 'Idle sign out', 'Auto logout'])],
     ['connect', 'stgconn', 'Connections', ['Meta lead ads', 'Facebook page', 'WhatsApp Business', 'Email addresses', 'Mailboxes']],
@@ -334,7 +335,8 @@ function stgPanes(adm) {
     accounts: () => `<div class="stg-cards">
       ${link('stg-actpl', 'Messages for receipts and tax bills', 'The email to the bank with a payment receipt, the email with the final tax bill, and the WhatsApp payment reminder.', '<button class="btn" id="stgtpl"><i class="i i-mail"></i> Edit the messages</button>')}
       ${link('stg-accat', 'Expense categories and profit', 'Expense categories are kept in Accounts › Expenses. The default profit % is at the top of the Price list.', '<a class="btn sec" href="#/accounts">Open Accounts</a><button class="btn sec" type="button" data-stgo="prices">Open Price list</button>')}
-      <div class="card" id="stg-inc"><h3>Incentive scheme</h3><div id="stginc"><p class="mut u-m0-fs13">Loading…</p></div></div></div>`,
+      ${link('stg-inc', 'Incentive schemes', 'The rates staff incentives are worked out with, and the notice staff see when they sign in, are in Settings › Incentives.', '<button class="btn sec" type="button" data-stgo="incentives">Open Incentives</button>')}</div>`,
+    incentives: () => `<div id="stgincs"><p class="mut">Loading…</p></div>`,
     users: () => `<div id="stgusers"><p class="mut">Loading…</p></div>`,
     rules: () => `<div class="stg-cards stg-one"><div class="card" id="stg-rules"><div class="stg-grp">
        <div><h4>Documents</h4>${rn('doc_days', 'Uploaded documents are kept (days)')}${rn('gen_days', 'Papers made in the CRM are kept (days)')}${rn('trash_hours', 'Deleted items stay in the Recycle bin (hours)')}</div>
@@ -370,7 +372,7 @@ async function pgSettings() {
     prices: () => later('acx_setpl', typeof acMaterials === 'function' && acMaterials, 'The price list'), /* its own permission (accounts), not the admin's */
     tpls: () => later('acx_settp', typeof acTemplates === 'function' && acTemplates, 'The templates'),
     access: () => drawAccess(), hr: () => drawHrSettings(),
-    users: () => usersPanel($('#stgusers')), data: () => systemPanel($('#stgdata'), true), connect: () => stgConnect($('#stgconn')), accounts: () => stgIncentive($('#stginc')),
+    users: () => usersPanel($('#stgusers')), data: () => systemPanel($('#stgdata'), true), connect: () => stgConnect($('#stgconn')), incentives: () => stgIncSchemes($('#stgincs')),
   };
   /* text boxes grow with their lines, so a whole list is in view; the count beside the title follows */
   const fit = ta => { const c = $(`[data-cnt="${ta.id}"]`);
@@ -440,15 +442,6 @@ async function stgConnect(box) {
       ['The shared WhatsApp inbox and message sending.', wa && wa.display ? 'Number ' + esc(wa.display) : '', wa && wa.phone_id ? 'Phone number ID ' + esc(wa.phone_id) : ''], '<a class="btn sec" href="#/whatsapp">Open WhatsApp setup</a>')
     + card('stg-cmail', 'Email', st(boxes.length > 0, boxes.length + (boxes.length === 1 ? ' address' : ' addresses'), 'None connected'),
       ['Each person connects their own email addresses; nobody else sees their mail. Yours are below.', boxes.map(x => esc(x.email || '')).filter(Boolean).join(', '), 'Other people’s addresses are listed in Users, in each person’s window.'], '<a class="btn sec" href="#/email">Open Email</a><button class="btn sec" type="button" data-stgo="users">Open Users</button>');
-}
-/* Settings › Accounts › Incentive scheme: the rates as the program has them (shown, not changed here) */
-function stgIncentive(box) {
-  if (!box) return; const m = S.incentive || null;
-  const T = (m && m.tiers) || [], own = m && (m.own_rate || m.own_per_kw), rng = (i) => { const a = i ? T[i - 1][0] + 1 : 1, b = T[i][0]; return b == null ? `from project ${a} of the month` : a === b ? `project ${a} of the month` : `projects ${a}–${b} of the month`; };
-  box.innerHTML = `<p class="stg-hint">Paid per kW once the admin approves the customer. Business Associates get a commission the admin types in.</p>
-    <div class="pcz-rows">${own ? `<div><span>Own lead</span><b>${inr(own)} per kW</b></div>` : '<div><span>Own lead</span><b>A flat rate per kW</b></div>'}
-     ${T.map((t, i) => `<div><span>Company lead, ${rng(i)}</span><b>${inr(t[1])} per kW</b></div>`).join('')}</div>
-    <p class="stg-hint" style="margin:10px 0 0">These rates are part of the program. Tell me the new figures to change them. Approvals and payments are in <a href="#/comm/incentive">Finance › Incentive</a>.</p>`;
 }
 
 /* ---------- Users (Settings › Users and Admin › Users): everyone who can sign in ---------- */

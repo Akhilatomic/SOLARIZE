@@ -131,7 +131,7 @@ async function boot(pre) {
     if (typeof startIdle === 'function') startIdle(); shell(); mountBell(); startMeta(); startDisc(); if (typeof startPresence === 'function') startPresence(); route(); appCall('ready'); /* the app's opening screen may go */ return; }
   if (FRAME) return bootFrame();
   if (typeof startIdle === 'function' && startIdle()) return; /* not used for too long: signing out */
-  shell(); mountBell(); if (typeof startSideFeed === 'function') startSideFeed(); if (typeof startPresence === 'function') startPresence(); if (typeof startFeas === 'function') startFeas(); if (typeof startFeasPop === 'function') startFeasPop(); startMeta(); startCal(); startWa(); startHr(); startDisc(); if (typeof startMail === 'function') startMail(); route();
+  shell(); mountBell(); if (typeof startSideFeed === 'function') startSideFeed(); if (typeof startPresence === 'function') startPresence(); if (typeof startFeas === 'function') startFeas(); if (typeof startFeasPop === 'function') startFeasPop(); if (typeof incNoteCheck === 'function') incNoteCheck(); startMeta(); startCal(); startWa(); startHr(); startDisc(); if (typeof startMail === 'function') startMail(); route();
 }
 /* the sign-in screen: glass over the sunrise or the owner's login photo, with the sign-in animation (assets/app54.js, login.css) */
 function loginView(setup, brand) { return lgView(setup, brand); }

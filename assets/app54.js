@@ -82,6 +82,7 @@ function lgView(setup, brand) {
       const me = (r.status && r.status.user) || {};
       lgxLast.set(me.username || body.username, me.name || body.username);
       /* owner's rule (2026-11-22): every sign-in starts on the Dashboard, not on the page or tabs open before (a reload while signed in still keeps them) */
+      try { sessionStorage.setItem('incNote', '1'); } catch (x) { } /* the incentive scheme notice shows once after this sign-in (incNoteCheck, app70.js) */
       if (!APPLITE) { try { sessionStorage.removeItem(typeof TABR !== 'undefined' ? TABR.KEY : 'mtabs'); } catch (x) { } try { history.replaceState(null, '', '#/dashboard'); } catch (x) { } }
       if (!calm) { card.classList.add('ok'); await lgxWait(300); card.classList.add('out'); const t = $('.lgx-time'); if (t) t.classList.add('out'); await lgxWait(340); }
       clearInterval(LGX.t);

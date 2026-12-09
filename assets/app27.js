@@ -150,9 +150,9 @@ async function pgComm() {
 async function commMilestone(box, uid) {
   const cur = today().slice(0, 7); if (!COMMQ.month) COMMQ.month = cur;
   let m; try { m = await api('comm', 'milestone', undefined, `&month=${COMMQ.month}${uid ? '&user_id=' + uid : ''}`); } catch (e) { box.innerHTML = ''; return; }
-  const head = `<div class="cmn-msh"><i class="i i-award"></i><b>${uid ? esc(m.name) + ' · ' : ''}Monthly milestone</b><span class="sp"></span>
+  const head = `<div class="cmn-msh"><i class="i i-award"></i><b>${uid ? esc(m.name) + ' · ' : ''}Monthly milestone</b>${m.scheme_name ? `<span class="pill cmn-scn" title="The incentive scheme of this month">${esc(m.scheme_name)}</span>` : ''}<span class="sp"></span>
     <button class="ib" data-msm="-1" title="Previous month"><i class="i i-chev cmn-left"></i></button><span class="cmn-msm">${esc(m.label)}</span><button class="ib" data-msm="1" title="Next month" ${COMMQ.month >= cur ? 'disabled' : ''}><i class="i i-chev"></i></button></div>`;
-  if (!m.scheme) box.innerHTML = `<div class="card cmn-ms">${head}<p class="mut" style="margin:8px 0 0">Milestone incentives start in ${esc(m.start_label)}.</p></div>`;
+  if (!m.scheme) box.innerHTML = `<div class="card cmn-ms">${head}<p class="mut" style="margin:8px 0 0">${m.start && m.month < m.start ? 'Milestone incentives start in ' + esc(m.start_label) + '.' : 'No incentive scheme runs in ' + esc(m.label) + '. Amounts for this month are typed by the admin.'}</p></div>`;
   else {
     const n = m.company, past = m.month < cur, s = COMM.step(n, m.tiers), G = COMM.groups(m.tiers, Math.max(10, n));
     const cells = G.map((g, gi) => `<div class="cmn-grp cmn-t${gi + 1}" style="flex:${g.to - g.from + 1}"><div class="cmn-cells">${Array.from({ length: g.to - g.from + 1 }, (_, k) => { const i = g.from + k;
@@ -245,8 +245,8 @@ async function commPick(d, done, reload) {
     $('#cml', m).innerHTML = L.map(c => `<button type="button" class="fci cmn-pick" data-pk="${c.id}"><span><b>${esc(c.name)}</b><small class="mut">${esc([c.phone, c.district, c.ym ? 'won ' + cmYm(c.ym) : ''].filter(Boolean).join(' · '))}</small></span></button>`).join('') || '<p class="mut">No other customers.</p>'; };
   $('#cmq', m).oninput = dr; dr(); $('#cmx', m).onclick = () => m.remove();
   $('#cml', m).onclick = e => { const b = e.target.closest('[data-pk]'); if (!b) return; const c = cs.find(x => x.id === +b.dataset.pk); m.remove();
-    /* on the Incentive list, a customer won since the scheme started goes through approval (it chooses the staff member and lead type) */
-    if (d.admin && d.kind === 'incentive' && c.ym >= d.start) return commApprove({ customer_id: c.id, name: c.name, user_id: 0, lead_type: 'office', ym: c.ym, kw: 0, appr: '', from_lead: +c.from_lead }, d.people, reload);
+    /* on the Incentive list, a customer won in a month an incentive scheme covers goes through approval (it chooses the staff member and lead type) */
+    if (d.admin && d.kind === 'incentive' && +c.scheme) return commApprove({ customer_id: c.id, name: c.name, user_id: 0, lead_type: 'office', ym: c.ym, kw: 0, appr: '', from_lead: +c.from_lead }, d.people, reload);
     commEdit({ customer_id: c.id, name: c.name, user_id: 0, amount: 0, p1_amount: 0, p2_amount: 0, visible: 0, note: '', cost: 0, received: 0 }, d.people, done); };
 }
 
