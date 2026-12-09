@@ -584,6 +584,15 @@ const DF = { dmy: new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'sho
 const dfmt = (f, d) => isNaN(d) ? 'Invalid Date' : f.format(d); // same text as before for bad dates (format() would throw)
 const dmy = s => s ? dfmt(DF.dmy, new Date(s.slice(0, 10) + 'T00:00:00')) : '';
 const isActiveLead = l => !['Won', 'Lost'].includes(l.status);
+/* Show: Active leads (the default: neither Won nor Lost) / Lost leads / Won leads / All leads, with how many of each (owner 2026-12-09) */
+const LSHOW = [['active', 'Active leads', isActiveLead], ['lost', 'Lost leads', l => l.status === 'Lost'], ['won', 'Won leads', l => l.status === 'Won'], ['all', 'All leads', () => true]];
+/* Mark lost: asks why (optional); the lead leaves the Active list, its call-back reminder is cleared (api/claims.php leads/lost) */
+async function markLost(l) {
+  const why = await askText(`Mark ${l.name || 'this lead'} as lost?\n\nIt leaves the Active leads list; you find it under Lost leads and can reopen it there.${l.callback_at ? ' Its call-back reminder is cleared.' : ''} Why was it lost? (optional)`);
+  if (why === null) return false;
+  await api('leads', 'lost', { id: l.id, reason: why }); toast((l.name || 'The lead') + ' marked lost · under Lost leads'); return true;
+}
+async function reopenLead(l) { await api('leads', 'reopen', { id: l.id }); toast((l.name || 'The lead') + ' reopened · back in Active leads'); return true; }
 const dshort = s => { if (!s) return ''; const d = new Date(s.slice(0, 10) + 'T00:00:00'); return dfmt(d.getFullYear() === new Date().getFullYear() ? DF.dm : DF.dmyy, d); };
 function apptBadge(l) {
   if (!l.appt) return '<span class="mut apnone">Not scheduled</span>';
@@ -721,7 +730,7 @@ async function pgLeads() {
    <button class="btn sec" id="lref"><i class="i i-refresh"></i> Refresh</button>${w ? `<button class="btn sec${LF.edit ? ' on' : ''}" id="ledit" aria-pressed="${LF.edit ? 'true' : 'false'}" title="Edit any cell right in the table"><i class="i i-pencil"></i> Quick edit: ${LF.edit ? 'On' : 'Off'}</button><button class="btn" id="lnew"><i class="i i-plus"></i> Add Lead</button>` : ''}</div>
    <div class="bar lbar fltbar${fltOpen('leads') ? ' fopen' : ''}" data-fk="leads" style="margin-top:12px">${ownSwitch('leads', LF.own === 'me' ? 'me' : 'all')}<input id="lq" placeholder="Search by name, phone, city, location…" style="max-width:340px" value="${esc(LF.q)}">${fltBtn([LF.status, LF.city, LF.appt, LF.active !== 'active', LF.own && LF.own !== 'me'].filter(Boolean).length, 'lflt')}
    <select id="ls" title="Status"><option value="">All status</option>${S.lead_statuses.map(s => `<option ${LF.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
-   <select id="la">${[['active', 'Active'], ['all', 'All leads'], ['won', 'Won'], ['lost', 'Lost']].map(([v, l]) => `<option value="${v}" ${LF.active === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+   <select id="la" title="Show active, lost or won leads">${LSHOW.map(([v, t, f]) => `<option value="${v}" ${LF.active === v ? 'selected' : ''}>${t} (${leads.filter(f).length})</option>`).join('')}</select>
    <select id="lc" title="City"><option value="">All cities</option>${cities.map(c => `<option ${LF.city === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
    <select id="lap" title="Appointments and call backs">${(o => `${o([['', 'All appts']])}<optgroup label="Appointment">${o([['overdue', 'Overdue'], ['today', 'Today'], ['upcoming', 'Upcoming'], ['none', 'Not scheduled']])}</optgroup><optgroup label="Call back">${o([['cb_due', 'Call back due'], ['cb_today', 'Call back today'], ['cb_set', 'Call back set']])}</optgroup>`)(a => a.map(([v, l]) => `<option value="${v}" ${LF.appt === v ? 'selected' : ''}>${l}</option>`).join(''))}</select>
    <select id="lown" title="Claimed by"><option value="">All owners</option><option value="me" ${LF.own === 'me' ? 'selected' : ''}>My leads</option><option value="none" ${LF.own === 'none' ? 'selected' : ''}>Unclaimed</option>${isAdm() ? [...new Map(leads.filter(l => l.assigned_to).map(l => [l.assigned_to, l.owner_name])).entries()].map(([id, n]) => `<option value="${id}" ${LF.own == id ? 'selected' : ''}>Claimed by ${esc(n)}</option>`).join('') : ''}</select>
@@ -748,7 +757,7 @@ async function pgLeads() {
   let shown = 0; // rows on screen; a redraw after an edit keeps at least this many so the scroll position stays put
   const draw = reset => {
     const rows = filtered(), show = LCOLS.filter(c => !LHIDE.includes(c[0]));
-    $('#lcount').textContent = rows.length + ' records';
+    $('#lcount').textContent = rows.length + ' records'; const la = $('#la'); if (la) LSHOW.forEach(([, t, f], i) => { if (la.options[i]) la.options[i].text = t + ' (' + leads.filter(f).length + ')'; }); /* a status changed in the table moves the counts */
     const QE = ['remark', 'appt']; // always editable inline
     const ed = (l, f, html, title) => `<td data-f="${f}" class="${w && l.can_edit && (LF.edit || QE.includes(f)) ? 'qe' : ''}" title="${esc(title || '')}">${html}</td>`;
     const loc = l => { const c = l.city || '', o = l.location || l.address || ''; return o && o.toLowerCase() !== c.toLowerCase() ? (c ? c + ' · ' + o : o) : c; };
@@ -794,6 +803,8 @@ async function pgLeads() {
     if (a === 'claim') { if (await claimLead(l.id, l.name)) route(); return; }
     if (a === 'unlock') { if (await unlockLead(l.id, l.assigned_to == ME.id)) route(); return; }
     if (a === 'assign') { if (await assignLead(l)) route(); return; }
+    if (a === 'lost') { if (await markLost(l)) route(); return; }
+    if (a === 'reopen') { if (await reopenLead(l)) route(); return; }
     if (a === 'wa') waOpen({ name: l.name, phone: l.phone, lead_id: l.id });
     if (a === 'ds') discOpen({ lead_id: l.id });
     if (a === 'qv' && typeof qmShowQuote === 'function') qmShowQuote(String(l.q_ids || '').split(','), l.name);
@@ -820,7 +831,7 @@ async function pgLeads() {
   const closeMenu = () => { const m = $('#lmenu'); if (m) m.remove(); };
   const moreMenu = (l, btn) => {
     closeMenu();
-    const items = [l.phone && !BA() ? ['wa', 'whatsapp', 'WhatsApp'] : null, ['rm', 'note', 'Add remark'], ['rh', 'clock', 'Remark history'], ['cb', 'phone', l.callback_at ? 'Call back: ' + cbWhen(l.callback_at) : 'Call back reminder'], ['ed', 'pencil', 'Edit lead'], canW('survey') ? ['sv', 'pin', 'Add to site survey'] : null, l.customer_id ? ['oc', 'user', 'Open customer'] : ['cv', 'userplus', 'Convert to customer'], l.feas != null ? ['feas', 'check', 'On feasibility list'] : ['feas', 'clipboard', 'Add to feasibility'], canW('quotes') ? ['qt', 'receipt', 'Create quotation'] : null, l.q_ids && canR('quotes') ? ['qv', 'file', 'Show quotation'] : null,
+    const items = [l.phone && !BA() ? ['wa', 'whatsapp', 'WhatsApp'] : null, ['rm', 'note', 'Add remark'], ['rh', 'clock', 'Remark history'], ['cb', 'phone', l.callback_at ? 'Call back: ' + cbWhen(l.callback_at) : 'Call back reminder'], ['ed', 'pencil', 'Edit lead'], canW('survey') ? ['sv', 'pin', 'Add to site survey'] : null, l.customer_id ? ['oc', 'user', 'Open customer'] : ['cv', 'userplus', 'Convert to customer'], l.feas != null ? ['feas', 'check', 'On feasibility list'] : ['feas', 'clipboard', 'Add to feasibility'], canW('quotes') ? ['qt', 'receipt', 'Create quotation'] : null, l.q_ids && canR('quotes') ? ['qv', 'file', 'Show quotation'] : null, l.can_edit && !l.customer_id && l.status !== 'Lost' ? ['lost', 'x', 'Mark lost'] : null, l.can_edit && l.status === 'Lost' ? ['reopen', 'refresh', 'Reopen lead'] : null,
       l.assigned_to && (isAdm() || l.assigned_to == ME.id) && leadMovable(l) ? ['unlock', 'lock', l.assigned_to == ME.id ? 'Unclaim (release lead)' : 'Unclaim / unlock (admin)'] : null, canReassignLead(l) ? ['assign', 'users', l.assigned_to ? 'Reassign to…' : 'Assign to…'] : null].filter(Boolean);
     const m = document.createElement('div'); m.id = 'lmenu'; m.className = 'card menu';
     m.innerHTML = items.map(([a, i, t]) => `<button data-m="${a}"><i class="i i-${i}"></i>${t}</button>`).join('');
@@ -839,7 +850,7 @@ async function pgLeads() {
     else if (f === 'remark') { el = spellOn(document.createElement('textarea')); el.rows = 3; el.value = l.remark || ''; }
     else { el = document.createElement('input'); el.type = f === 'appt' ? 'date' : f === 'phone' ? 'tel' : 'text'; el.value = (f === 'location' ? (l.location || l.address) : l[f]) || ''; }
     td.innerHTML = ''; td.appendChild(el); el.focus(); if (f === 'remark') el.setSelectionRange(el.value.length, el.value.length); let fin = false;
-    const done = async save => { if (fin) return; fin = true; if (save && el.value !== (l[f] || '')) { if (f === 'name' && !el.value.trim()) { draw(); return; } const was = l[f] || ''; l[f] = el.value; claimSaved(l, await api('leads', 'save', { ...l })); if (f === 'remark' && was.trim() !== el.value.trim()) l.rm_n = (+l.rm_n || 0) + 1; /* a changed remark is one more entry in its history */ } draw(); };
+    const done = async save => { if (fin) return; fin = true; if (save && el.value !== (l[f] || '')) { if (f === 'name' && !el.value.trim()) { draw(); return; } const was = l[f] || ''; l[f] = el.value; claimSaved(l, await api('leads', 'save', { ...l })); if (f === 'status' && el.value === 'Lost' && was !== 'Lost') { l.callback_at = ''; toast((l.name || 'The lead') + ' marked lost · under Lost leads'); } if (f === 'remark' && was.trim() !== el.value.trim()) l.rm_n = (+l.rm_n || 0) + 1; /* a changed remark is one more entry in its history */ } draw(); };
     /* Enter saves; in the remark box Shift+Enter starts a new line. Not while a phone keyboard is still composing a word. */
     el.onblur = () => done(true); el.onchange = () => done(true); el.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && !(f === 'remark' && e.shiftKey)) { e.preventDefault(); done(true); } if (e.key === 'Escape') done(false); };
   };
@@ -886,7 +897,7 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   if ((CACHE.camps || []).length) F.splice(4, 0, { k: 'campaign_id', l: 'Meta campaign', opts: opt(CACHE.camps.map(c => [c.id, c.name]), '— none —') });
   const w = canW('leads') && (!id || !!l.can_edit);
   const lock = id ? `<div class="lockbar">${ownerCell(l)}${l.assigned_to ? `<span class="mut">${l.assigned_to == ME.id ? 'This lead is locked to you.' : 'Locked — only the owner can work on it.'}${l.move_block ? ` <span class="lkwhy"><i class="i i-lock"></i>${esc(l.move_block)}.</span>` : ''}${l.claimed_at ? ' Claimed ' + agoStr(l.claimed_at) + '.' : ''}${claimLeft(l) ? ` Unlocks for everyone on ${claimLeft(l).when} unless it becomes a customer.` : ''}</span>${claimChip(l)}` : `<span class="mut">Not claimed yet. Claim it to see the full number and start working on it. ${ME.can_claim ? claimRule() : ''}</span>`}<span class="sp"></span>${l.assigned_to && (isAdm() || l.assigned_to == ME.id) && leadMovable(l) ? '<button class="btn sm sec" id="mul"><i class="i i-lock"></i> Unclaim</button>' : ''}${canReassignLead(l) ? `<button class="btn sm sec" id="mas"><i class="i i-users"></i> ${l.assigned_to ? 'Reassign' : 'Assign'}</button>` : ''}</div>${l.dup ? `<div class="dupbar"><i class="i i-copy"></i><span><b>Duplicate</b> · ${esc(dupTxt(l.dup))}</span></div>` : ''}` : '';
-  const m = modal(`<div class="lmh"><div class="lmt"><div><small class="mut">${id ? 'Lead' : 'New lead'}${id && l.source ? ' · ' + esc(l.source) : ''}</small><h2>${id ? esc(l.name || 'Lead') : 'Add a new lead'}</h2></div><button class="lvx" id="cx2" title="Close (Esc)"><i class="i i-x"></i></button></div>${lock}${leadTabs(l)}</div>
+  const m = modal(`<div class="lmh"><div class="lmt"><div><small class="mut">${id ? 'Lead' : 'New lead'}${id && l.source ? ' · ' + esc(l.source) : ''}</small><h2>${id ? esc(l.name || 'Lead') : 'Add a new lead'}</h2></div>${id && w && !l.customer_id && l.status !== 'Lost' ? '<button class="btn sec sm lmlost" id="llost" title="Take it off the Active leads list (it stays under Lost leads)"><i class="i i-x"></i> Mark lost</button>' : ''}${id && w && l.status === 'Lost' ? '<span class="pill r lmlostp">Lost</span><button class="btn sec sm lmlost" id="lreop" title="Back to the Active leads list"><i class="i i-refresh"></i> Reopen</button>' : ''}<button class="lvx" id="cx2" title="Close (Esc)"><i class="i i-x"></i></button></div>${lock}${leadTabs(l)}</div>
    <div class="lmb"><div class="ltp ltp-d"><div class="two">${F.map(f => fld(f, l)).join('')}</div><label>Referred by</label><div id="lrefby"></div><label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea></div>${leadSitePane(l)}${leadPlantPane(l)}
    ${id ? `<div class="ltp-d"><p class="mut u-fs12">Added by ${esc(l.added_by || '—')} on ${dmy(l.created)}</p>` + (canR('tasks') ? '<div class="card u-mt10" id="ltsk"></div>' : '') + noteBox('leads', id, l.notes_log) + `<div class="card u-mt10"><h3>Messages sent</h3>${(l.messages || []).map(x => `<div class="act">${esc(x.text)}<br><small>${esc(x.user)} · ${x.created}</small></div>`).join('') || '<p class="mut">None</p>'}</div></div>` : ''}</div>
    <div class="lmf">${w ? '<button class="btn" id="sv">Save</button>' : ''}<button class="btn sec" id="cx">Close</button>${id && w ? `<button class="btn sec${l.callback_at && l.callback_at <= cbNow() ? ' cbdue' : ''}" id="lcbk">${cbBtnTxt(l)}</button>` : ''}
@@ -910,13 +921,15 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   if ($('#oc', m)) $('#oc', m).onclick = () => m.remove();
   if (w) $('#sv', m).onclick = async () => { const o = { ...l, id, ...collect(m), ...leadExtra(m) }; if (!o.name) return sayBad('Name required'); if (BA()) o.lead_type = 'own';
     if (!o.lead_type) { const lt = $('[data-k="lead_type"]', m); if (lt) { lt.focus(); lt.classList.add('bad'); } return sayBad('Choose the lead type: Own lead, Office or Meta'); } delete o.referrer; delete o.referrer_id; if (!id && rfh && rfh.id()) { o.referrer_id = rfh.id(); o.referrer_phone = rfh.phone(); }
-    const sv = await api('leads', 'save', o); if (sv.referrer_error) sayBad('The lead is saved, but “Referred by” was not set: ' + sv.referrer_error); m.remove(); route(); };
+    const sv = await api('leads', 'save', o); if (id && o.status === 'Lost' && l.status !== 'Lost') toast((o.name || 'The lead') + ' marked lost · under Lost leads'); if (sv.referrer_error) sayBad('The lead is saved, but “Referred by” was not set: ' + sv.referrer_error); m.remove(); route(); };
   if ($('#lcbk', m)) $('#lcbk', m).onclick = () => callbackBox(l, () => { const b = $('#lcbk', m); if (b) { b.innerHTML = cbBtnTxt(l); b.classList.toggle('cbdue', !!l.callback_at && l.callback_at <= cbNow()); } });
   if ($('#wa', m)) $('#wa', m).onclick = () => waOpen({ name: l.name, phone: l.phone, lead_id: id });
   if ($('#lds', m)) $('#lds', m).onclick = () => { m.remove(); discOpen({ lead_id: id }); };
   if ($('#cv', m)) $('#cv', m).onclick = () => convertBox({ id, name: l.name, phone: l.phone }, r => { m.remove(); location.hash = '#/customers/' + r.customer_id; });
   if ($('#qt', m)) $('#qt', m).onclick = () => { m.remove(); sessionStorage.lead2quote = JSON.stringify({ lead_id: id, customer_id: l.customer_id || '', name: l.name }); location.hash = '#/quotes/new'; };
   if ($('#dl', m)) $('#dl', m).onclick = async () => { if (await ask('Delete this lead?')) { await api('leads', 'delete', { id }); m.remove(); route(); } };
+  if ($('#llost', m)) $('#llost', m).onclick = async () => { if (await markLost({ ...l, id })) { m.remove(); route(); } };
+  if ($('#lreop', m)) $('#lreop', m).onclick = async () => { if (await reopenLead({ ...l, id })) { m.remove(); route(); } };
   if (w) bindNote('leads', id, () => { m.remove(); leadModal(id, true); }); else if ($('#an', m)) $('#an', m).closest('.bar').remove();
 }
 

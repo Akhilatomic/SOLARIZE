@@ -144,5 +144,33 @@ chk(count($au) === 3 && $au[0] === 'Project execution: nobody → Lena Eng' && $
 $pp = call($e, 'pipeline', 'board');
 chk($pp['_code'] === 200, 'the project pipeline still loads');
 
+// ---- 6. Mark lost / Reopen ----
+$lo = (int)(call($b, 'leads', 'save', ['name' => 'Rules Lost Lead', 'phone' => '9866600001', 'status' => 'Contacted'])['id'] ?? 0);
+call($b, 'leads', 'callback', ['id' => $lo, 'at' => (new DateTime('tomorrow 10:00', $tz))->format('Y-m-d H:i'), 'note' => 'ring']);
+chk(call($a, 'leads', 'lost', ['id' => $lo, 'reason' => 'x'])['_code'] >= 403, 'mark lost: someone else cannot');
+$r = call($b, 'leads', 'lost', ['id' => $lo, 'reason' => 'Went with another company']);
+$x = $db->query("SELECT status, callback_at FROM leads WHERE id=$lo")->fetch();
+chk($r['_code'] === 200 && $x['status'] === 'Lost' && $x['callback_at'] === '', 'mark lost: status Lost, call-back reminder cleared');
+chk((int)$db->query("SELECT COUNT(*) FROM notes WHERE entity='leads' AND entity_id=$lo AND text='Marked lost: Went with another company' AND user='Lena Beta'")->fetchColumn() === 1, 'mark lost: a note says who and why');
+chk(($rowOf($b, $lo)['status'] ?? '') === 'Lost', 'a lost lead is still in the list data (the Lost leads view shows it)');
+chk(call($a, 'leads', 'lost', ['id' => $dl])['_code'] === 400, 'a lead that is already a customer cannot be marked lost');
+$r = call($b, 'leads', 'reopen', ['id' => $lo]);
+chk($r['_code'] === 200 && $db->query("SELECT status FROM leads WHERE id=$lo")->fetchColumn() === 'Contacted', 'reopen: back to Contacted');
+chk((call($b, 'leads', 'reopen', ['id' => $lo])['unchanged'] ?? 0) === 1, 'reopen an open lead: nothing changes');
+// Lost through the Status dropdown (popup Save or the Status cell): the call back goes too; no reminder, no calendar entry
+$ap = (new DateTime('tomorrow', $tz))->format('Y-m-d');
+call($b, 'leads', 'save', ['id' => $lo, 'name' => 'Rules Lost Lead', 'phone' => '9866600001', 'status' => 'Contacted', 'appt' => $ap]);
+call($b, 'leads', 'callback', ['id' => $lo, 'at' => (new DateTime('tomorrow 09:00', $tz))->format('Y-m-d H:i'), 'note' => 'ring']);
+$inCal = fn() => (bool)array_filter(call($b, 'calendar', 'list', null, "&from=$ap&to=$ap")['appts'] ?? [], fn($x) => (int)$x['id'] === $lo);
+chk($inCal(), 'an open lead with an appointment is on the calendar');
+call($b, 'leads', 'save', ['id' => $lo, 'name' => 'Rules Lost Lead', 'phone' => '9866600001', 'status' => 'Lost', 'appt' => $ap]);
+chk($db->query("SELECT callback_at FROM leads WHERE id=$lo")->fetchColumn() === '', 'status set to Lost by Save: the call back is cleared');
+chk(!$inCal(), 'a lost lead leaves the calendar');
+$db->exec("UPDATE leads SET callback_at='2020-01-01 09:00', callback_sent=0 WHERE id=$lo");
+call($b, 'disc', 'notifs');
+chk((int)$db->query("SELECT callback_sent FROM leads WHERE id=$lo")->fetchColumn() === 0 && !(int)$db->query("SELECT COUNT(*) FROM notifs WHERE kind='callback' AND lead_id=$lo")->fetchColumn(), 'no call-back reminder for a lost lead');
+$db->exec("UPDATE leads SET status='Contacted' WHERE id=$lo"); call($b, 'disc', 'notifs');
+chk((int)$db->query("SELECT callback_sent FROM leads WHERE id=$lo")->fetchColumn() === 1, 'the same due call back on an open lead does send its reminder');
+
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

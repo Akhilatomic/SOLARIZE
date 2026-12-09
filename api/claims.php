@@ -207,7 +207,7 @@ function cust_guard($a, $in) {
 // Call-back reminders that came due → bell + desktop notification for whoever set it and the lead's owner.
 // Runs on every bell poll: one indexed lookup, and it only writes when something is due.
 function callback_alerts() {
-  foreach (rows("SELECT id,name,phone,callback_note,callback_by,assigned_to FROM leads WHERE callback_sent=0 AND callback_at<>'' AND callback_at<=?", [date('Y-m-d H:i')]) as $l) {
+  foreach (rows("SELECT id,name,phone,callback_note,callback_by,assigned_to FROM leads WHERE callback_sent=0 AND callback_at<>'' AND callback_at<=? AND status<>'Lost'", [date('Y-m-d H:i')]) as $l) {
     if (!q('UPDATE leads SET callback_sent=1 WHERE id=? AND callback_sent=0', [$l['id']])->rowCount()) continue; // another poll sent it already
     $text = 'Call back ' . $l['name'] . ($l['phone'] !== '' ? ' · ' . $l['phone'] : '') . ($l['callback_note'] !== '' ? ' — ' . $l['callback_note'] : '');
     foreach (array_unique(array_filter([(int)$l['callback_by'], (int)$l['assigned_to']])) as $u)
@@ -405,6 +405,25 @@ function lead_guard($a, $in) {
         q('UPDATE leads SET claim_hold=?, claim_hold_for=? WHERE id=?', [min($was->getTimestamp(), time()) + CLAIM_HOLD_HOURS * 3600, (string)$l['claimed_at'], $l['id']]);
       audit('callback', 'leads', $l['id'], $at === '' ? (!empty($in['done']) ? 'call back done' : 'call back removed') : 'call back ' . $at . ($note !== '' ? ' — ' . $note : ''));
       out(['ok' => true, 'callback_at' => $at, 'callback_note' => $note] + claim_state($l['id']));
+    /* Mark lost (owner's rule 2026-12-09): the lead leaves Leads › Active leads and is found under Lost leads. Its call-back reminder
+       is cleared (no more reminders for a lost lead) and a note says who marked it and why. POST leads/lost {id, reason}. */
+    case 'lost':
+      need('leads', true);
+      $l = lead_or_404($in['id'] ?? 0); lead_need_write($l);
+      if (!empty($l['customer_id'])) fail('This lead is already a customer');
+      $why = mb_substr(trim((string)($in['reason'] ?? '')), 0, 300);
+      q("UPDATE leads SET status='Lost', notify=0, callback_at='', callback_note='', callback_sent=0, updated=CURRENT_TIMESTAMP WHERE id=?", [$l['id']]);
+      q("INSERT INTO notes(entity,entity_id,text,user) VALUES('leads',?,?,?)", [$l['id'], 'Marked lost' . ($why !== '' ? ": $why" : ''), $_SESSION['name'] ?? '']);
+      audit('lost', 'leads', $l['id'], (string)$l['name'] . ($why !== '' ? " — $why" : ''));
+      out(['ok' => true, 'status' => 'Lost']);
+    case 'reopen': /* a lost lead back to the Active leads (status Contacted). POST leads/reopen {id} */
+      need('leads', true);
+      $l = lead_or_404($in['id'] ?? 0); lead_need_write($l);
+      if ($l['status'] !== 'Lost') out(['ok' => true, 'unchanged' => 1, 'status' => (string)$l['status']]);
+      q("UPDATE leads SET status='Contacted', updated=CURRENT_TIMESTAMP WHERE id=?", [$l['id']]);
+      q("INSERT INTO notes(entity,entity_id,text,user) VALUES('leads',?,?,?)", [$l['id'], 'Reopened (was Lost)', $_SESSION['name'] ?? '']);
+      audit('reopen', 'leads', $l['id'], (string)$l['name']);
+      out(['ok' => true, 'status' => 'Contacted']);
     case 'save':
       if (!empty($in['id'])) lead_need_write(lead_or_404($in['id']));
       return; // generic save continues (assigned_to / claimed_at are protected there)

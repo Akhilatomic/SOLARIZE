@@ -119,11 +119,12 @@ function handle_crud($t, $a) {
         if ($t === 'leads') { $keep = ['added_by','meta_id','meta_form','meta_ad','meta_campaign','notify','assigned_to','claimed_at']; foreach ($keep as $k) unset($v[$k]); $cols = array_values(array_diff($cols, $keep)); }
         $set = implode(',', array_map(fn($c) => "$c=:$c", $cols));
         $v['id'] = $id;
-        $oldL = $t === 'leads' ? (row('SELECT remark, phone FROM leads WHERE id=?', [$id]) ?: []) : []; $oldRm = (string)($oldL['remark'] ?? '');
+        $oldL = $t === 'leads' ? (row('SELECT remark, phone, status FROM leads WHERE id=?', [$id]) ?: []) : []; $oldRm = (string)($oldL['remark'] ?? '');
         q("UPDATE $t SET $set, updated=CURRENT_TIMESTAMP WHERE id=:id", $v);
         if ($t === 'leads' && array_key_exists('remark', $v)) lead_remark_log($id, $oldRm, (string)$v['remark']); /* remark history */
         if ($t === 'leads') q('UPDATE leads SET notify=0 WHERE id=? AND notify=1', [$id]); // edited → no longer a "new lead to contact"
         if ($t === 'leads' && array_key_exists('phone', $v) && lead_p10($v['phone']) !== lead_p10($oldL['phone'] ?? '')) lead_dup_alert($id); /* a number changed to one already in the CRM */
+        if ($t === 'leads' && ($v['status'] ?? '') === 'Lost' && ($oldL['status'] ?? '') !== 'Lost') q("UPDATE leads SET callback_at='', callback_note='', callback_sent=0 WHERE id=?", [$id]); /* a lost lead gets no more call-back reminders (owner 2026-12-09) */
         audit('update', $t, $id, $v['name'] ?? ($v['title'] ?? ''));
         if ($reuse) { sv_on_pipeline($v['customer_id'], $id); cust_cost_to_project($v['customer_id'], $id); }
         if ($t === 'quotes') q('UPDATE quotes SET edit_by=? WHERE id=?', [uid(), $id]);

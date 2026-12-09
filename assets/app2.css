@@ -2097,3 +2097,7 @@ tr.adt-x>td{background:var(--fill-2)!important;padding-top:8px;padding-bottom:12
 .xdav.cbav.dupav{background:var(--orange-text)}
 .own.exo .i{width:13px;height:13px}
 #ltb td .pill.dupt{display:flex;width:max-content;margin-top:3px;font-size:11px;padding:1px 7px}
+/* Lead popup header: Mark lost / Reopen next to the close button (the footer is full) */
+.lmt .lmlost{flex:none;margin:6px 44px 0 0}
+.lmt .lmlostp{flex:none;margin-top:10px}
+.lmt .lmlostp+.lmlost{margin-left:-2px}
