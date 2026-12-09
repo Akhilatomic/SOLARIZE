@@ -108,8 +108,16 @@ function nlRow(l) {
    <div class="nla">${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone)}" data-ack="${l.id}" title="Call"><i class="i i-phone"></i> Call</a>${BA() ? '' : `<button class="btn sm sec" data-wa="${l.id}" title="WhatsApp"><i class="i i-chat"></i></button>`}` : ''}
    <button class="btn sm sec" data-open="${l.id}" title="Open lead"><i class="i i-eye"></i></button>${w ? `<button class="btn sm sec" data-done="${l.id}" title="Mark contacted"><i class="i i-check"></i></button>` : ''}</div></div>`;
 }
+/* A row of the dashboard card: a lead nobody has claimed yet. Claim first (the claim window, then the lead opens); the
+   phone stays masked until it is claimed, except for the admin. */
+function poolRow(l) {
+  const cl = !!ME.can_claim && canW('leads'), call = l.can_edit && l.phone;
+  return `<div class="nl" data-id="${l.id}"><div class="nlm"><b>${esc(l.name)}</b> <span class="mut">· ${agoStr(l.created)}</span><br><span class="u-fs13">${esc(l.phone || 'no phone')}${l.city ? ' · ' + esc(l.city) : ''}</span>${l.meta_campaign ? `<br><span class="pill">${esc(l.meta_campaign)}</span>` : ''}</div>
+   <div class="nla">${cl ? `<button class="btn sm claim" data-claim="${l.id}" title="Claim: the lead is locked to you and opens"><i class="i i-lock"></i> Claim</button>` : ''}${call ? `<a class="btn sm${cl ? ' ico' : ''}" href="tel:${esc(l.phone)}" data-ack="${l.id}" title="Call"><i class="i i-phone"></i>${cl ? '' : ' Call'}</a>` : ''}<button class="btn sm sec" data-open="${l.id}" title="Open lead"><i class="i i-eye"></i></button></div></div>`;
+}
 function bindNl(root) {
-  $$('[data-claim]', root).forEach(b => b.onclick = async () => { const l = FEED.leads.find(x => x.id == b.dataset.claim); if (await claimLead(+b.dataset.claim, l && l.name)) { await refreshFeed(); if (location.hash.startsWith('#/leads')) route(); } });
+  $$('[data-claim]', root).forEach(b => b.onclick = async () => { const id = +b.dataset.claim, l = [...(FEED.pool || []), ...FEED.leads].find(x => x.id == id); b.disabled = true;
+    const ok = await claimLead(id, l && l.name); await refreshFeed(); if (location.hash.startsWith('#/leads')) route(); if (ok) { const p = $('#bellp'); if (p) p.classList.add('hide'); leadModal(id); } });
   $$('[data-ack]', root).forEach(a => a.addEventListener('click', () => { api('meta', 'ack', { id: +a.dataset.ack, contacted: 1 }).then(refreshFeed); }));
   $$('[data-wa]', root).forEach(b => b.onclick = () => { const l = FEED.leads.find(x => x.id == b.dataset.wa); if (l) waOpen({ name: l.name, phone: l.phone, lead_id: l.id }); });
   $$('[data-open]', root).forEach(b => b.onclick = () => { const p = $('#bellp'); if (p) p.classList.add('hide'); leadModal(+b.dataset.open); });
@@ -117,13 +125,14 @@ function bindNl(root) {
 }
 function renderNewLeads() {
   const box = $('#newleads'); if (box) {
-    /* dashboard: only leads from the last 24 hours (older ones stay in Leads and the bell) */
-    const R = FEED.leads.filter(l => Date.now() - new Date(String(l.created || '').replace(' ', 'T') + 'Z') <= 864e5), n = FEED.day ?? R.length, L = R.slice(0, 8);
+    /* dashboard (owner 2026-12-09): every lead nobody has claimed yet; it stays until someone claims it (api/meta.php feed › pool) */
+    const R = FEED.pool || [], n = FEED.pool_n ?? R.length, L = R.slice(0, 8);
+    clearTimeout(window._poolT); if (n) window._poolT = setTimeout(() => { if (!document.hidden && $('#newleads')) refreshFeed(); }, 15000); /* claimed elsewhere: gone within 15 s */
     /* the dashboard card is the dark "radar" card (styles: #newleads in app2.css); the same rows in the bell panel keep the light look */
-    box.innerHTML = `<div class="card nlc ${n ? 'hot' : ''}"><div class="nlx-bg" aria-hidden="true"></div><div class="bar nlx-h u-m0_0_6"><h3 class="u-m0"><span class="nlx-bell"><i class="i i-bell"></i></span> New leads to contact <span class="pill ${n ? 'r' : ''}">${n}</span> <small class="mut" style="font-weight:400;font-size:12px">last 24 hours</small></h3><span class="sp"></span>
+    box.innerHTML = `<div class="card nlc ${n ? 'hot' : ''}"><div class="nlx-bg" aria-hidden="true"></div><div class="bar nlx-h u-m0_0_6"><h3 class="u-m0"><span class="nlx-bell"><i class="i i-bell"></i></span> New leads to contact <span class="pill ${n ? 'r' : ''}">${n}</span> <small class="mut" style="font-weight:400;font-size:12px">waiting to be claimed</small></h3><span class="sp"></span>
      ${FEED.state.connected ? `<small class="mut nlx-sync"><span class="nlx-live" aria-hidden="true"></span>Synced ${clock(FEED.state.last_ok)}</small> <button class="btn sec sm" id="nlr"><i class="i i-refresh"></i> Refresh</button>` : ''}${n > 8 ? '<a class="btn sec sm" href="#/leads">All</a>' : ''}</div>
-     ${L.length ? `<div class="nlx-list">${L.map(nlRow).join('')}</div>` : `<div class="nlx-empty"><div class="nlx-radar" aria-hidden="true"><span></span><span></span><span></span><i></i><b></b></div>
-       <div class="nlx-et"><b>All clear</b><p>${FEED.state.connected ? 'No new leads in the last 24 hours. New Meta leads appear here as soon as they arrive.' : 'No new leads in the last 24 hours. Connect Meta Lead Ads on the Meta Ads page to get new leads here automatically.'}</p></div></div>`}</div>`;
+     ${L.length ? `<div class="nlx-list">${L.map(poolRow).join('')}</div>` : `<div class="nlx-empty"><div class="nlx-radar" aria-hidden="true"><span></span><span></span><span></span><i></i><b></b></div>
+       <div class="nlx-et"><b>${ME.can_claim ? 'All clear' : 'Claiming is off for you'}</b><p>${!ME.can_claim ? 'New leads waiting to be claimed show here for people who can claim leads. Ask the admin to switch claiming on for your account.' : FEED.state.connected ? 'Every lead has been claimed. New Meta leads appear here as soon as they arrive.' : 'Every lead has been claimed. Connect Meta Lead Ads on the Meta Ads page to get new leads here automatically.'}</p></div></div>`}</div>`;
     bindNl(box); if ($('#nlr')) $('#nlr').onclick = e => manualSync(e.currentTarget);
   }
   const p = $('#bellp'); if (p && !p.classList.contains('hide')) drawBellPanel();

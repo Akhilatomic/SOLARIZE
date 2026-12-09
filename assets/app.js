@@ -445,7 +445,7 @@ async function dashFeas(box) {
 async function pgDashboard() {
   const d = await api('dashboard', 'get');
   DLC = [d.finance && 'dues', 'pipe', 'subsidy', canR('fees') && 'feas', typeof dashIncShow === 'function' && dashIncShow(ME) && 'inc'].filter(Boolean);
-  const first = (ME.name || '').split(' ')[0];
+  const first = (ME.name || '').split(' ')[0], noName = ME.role === 'admin' && /^(admin|administrator)$/i.test((ME.name || '').trim()); /* the first admin account was made with the name "Admin" */
   const hr = new Date().getHours(), gm = hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening';
   const vs = n => `${n >= 0 ? '+' : '-'}${Math.abs(n)}% vs last month`;
   const card = (ic, label, val, tdy, v, col, go) => `<a class="s3 card sc" href="${go}"><div class="sch"><span class="ic ft t-${String(go).replace('#/', '').split('/')[0]}">${ic}</span>${label}</div><b>${val}</b><small>${tdy} today</small><div class="line"></div><small class="mut">${v}</small></a>`;
@@ -488,7 +488,7 @@ async function pgDashboard() {
     /* Staff tasks (api/tasks.php tsk_dash_counts): mine, open */
     ['<i class="i i-todo"></i>', d.tasks_today, 'My tasks today', 'tasks'], ['<i class="i i-todo"></i>', d.tasks_overdue, 'My tasks overdue', 'tasks-overdue']]
     .filter(t => +t[1] > 0);
-  $('#main').innerHTML =`<div class="dhead"><div><h2>Hello, ${esc(first)}!</h2><div class="mut">${BA() ? 'Here’s how your leads and customers are doing today.' : 'Here’s how Jasper Solar is doing today.'}</div></div><div class="dhr">${QA.length ? `<div class="dqa">${QA.map(q => `<button class="btn sec sm" data-qa="${q[0]}"><i class="i i-plus"></i> ${q[1]}</button>`).join('')}</div>` : ''}<div class="dteam" id="dteam" role="button" tabindex="0" title="Who is online"></div><div class="mut dtime">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div></div>
+  $('#main').innerHTML =`<div class="dhead"><div><h2>Hello${noName ? '' : ', ' + esc(first)}!${noName ? ' <button class="btn sec sm dnm" id="dnm" type="button" title="The CRM greets you and signs your work with this name"><i class="i i-pencil"></i> Add your name</button>' : ''}</h2><div class="mut">${BA() ? 'Here’s how your leads and customers are doing today.' : 'Here’s how Jasper Solar is doing today.'}</div></div><div class="dhr">${QA.length ? `<div class="dqa">${QA.map(q => `<button class="btn sec sm" data-qa="${q[0]}"><i class="i i-plus"></i> ${q[1]}</button>`).join('')}</div>` : ''}<div class="dteam" id="dteam" role="button" tabindex="0" title="Who is online"></div><div class="mut dtime">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div></div>
   <div class="dg">
    <div class="s8" id="newleads"></div>
    <div class="s4 card"><div style="display:flex;gap:12px;align-items:center"><div class="avatar"><i class="i i-calendar"></i></div><div><b style="font-size:16px">Today</b><div class="mut u-fs12">What is waiting for you</div></div></div>
@@ -518,6 +518,13 @@ async function pgDashboard() {
   if ($('#dfeas')) dashFeas($('#dfeas'));
   if ($('#dinc')) dashInc($('#dinc'));
   dashPipeRun();
+  if ($('#dnm')) $('#dnm').onclick = async () => {
+    const n = await askText('What is your name?\n\nThe dashboard greets you with it, and it shows on the leads, notes and changes you make (in place of "Admin"). You can change it later on the Users page.');
+    if (n === null || !n.trim()) return;
+    try { const r = await api('user', 'myname', { name: n }); ME.name = r.name; toast('Hello, ' + r.name.split(' ')[0] + '!'); route();
+      /* the account chip (top right) and its menu show the new name and initials at once */
+      const an = $('#acct .acn'); if (an && an.firstChild) an.firstChild.textContent = r.name; const ab = $('#acm .acmh b'); if (ab) ab.textContent = r.name; $$('#pwb .acav').forEach(e => e.innerHTML = avImg(ME.id, ME.avatar, ME.name)); } catch (e) { }
+  };
   $$('[data-qa]').forEach(b => b.onclick = () => { const q = b.dataset.qa; if (q === 'new') leadModal(0); else if (q === 'quote') { sessionStorage.removeItem('lead2quote'); location.hash = '#/quotes/new'; } else if (q === 'cust') customerModal(0); else if (q === 'proj') startModal({}); });
   if ($('#vod')) $('#vod').onclick = () => { LF.appt = 'overdue'; LF.active = 'active'; location.hash = '#/leads'; };
   /* daily summary tiles: follow-ups open the leads filtered to them; payments due and docs pending open their list,
@@ -713,11 +720,36 @@ const leadMovable = l => !l.move_block;
 const ownerCellRow = l => (l.assigned_to ? ownerDp(l) : ownerCell(l)) + (l.assigned_to && (isAdm() || l.assigned_to == ME.id) && leadMovable(l) ? ' <button class="ib unc" data-a="unlock" title="Unclaim — release this lead"><i class="i i-x"></i></button>' : '') + (l.assigned_to ? claimChip(l) : '');
 const ownerCell = l => l.assigned_to ? `<span class="own${l.assigned_to == ME.id ? ' me' : ''}" title="Claimed${l.claimed_at ? ' ' + agoStr(l.claimed_at) : ''}"><i class="i i-lock"></i>${esc(l.assigned_to == ME.id ? 'You' : (l.owner_name || 'Claimed'))}</span>`
   : (ME.can_claim && canW('leads') ? '<button class="btn sm claim" data-a="claim"><i class="i i-userplus"></i> Claim</button>' : '<span class="mut">Unclaimed</span>');
+/* Claim (owner 2026-12-09): one click opens the claim window. It searches (radar) while the server takes the lead — one
+   conditional update, so when two people click at once only one gets it — then shows "It's yours!" and resolves true (the caller
+   opens the lead), or "X claimed it first" and resolves false. Styles: .clmx in app2.css. */
 async function claimLead(id, name) {
-  if (!await ask(`Claim ${name || 'this lead'}?
-
-${claimRule()}`)) return false;
-  try { const r = await api('leads', 'claim', { id }); toast('Claimed' + (name ? ': ' + name : '') + (r && r.unlock_at ? ` — locked to you for ${r.hours} hours` : ' — locked to you')); return true; } catch (e) { return false; } }
+  const nm = name || 'this lead', calm = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
+  const m = document.createElement('div'); m.className = 'clmx'; m.setAttribute('role', 'alertdialog'); m.setAttribute('aria-label', 'Claiming ' + nm); m.tabIndex = -1;
+  m.innerHTML = `<div class="clmx-c" data-st="go"><div class="clmx-sh" aria-hidden="true"></div>
+    <div class="clmx-r" aria-hidden="true"><span></span><span></span><span></span><i></i><b></b>
+     <svg class="clmx-ok" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15.5 27.5l7 7 14-15"/></svg>
+     <svg class="clmx-no" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M26 15v14M26 36.5v.5"/></svg>
+     ${'<em></em>'.repeat(10)}</div>
+    <small class="clmx-k">${esc(nm)}</small><h3 class="clmx-t">Claiming<span class="clmx-dots"><i>.</i><i>.</i><i>.</i></span></h3>
+    <p class="clmx-s">Checking that nobody else has claimed this lead</p><div class="clmx-bar"><i></i></div><div class="clmx-b"></div></div>`;
+  document.body.appendChild(m); m.focus(); requestAnimationFrame(() => requestAnimationFrame(() => m.classList.add('on')));
+  const t0 = Date.now(); let r = null, err = null;
+  try { r = await api('leads', 'claim', { id, quiet: 1 }); } catch (e) { err = e || {}; }
+  await wait(Math.max(0, (calm ? 250 : 1400) - (Date.now() - t0))); /* the search is fast; long enough to see it */
+  const c = $('.clmx-c', m), set = (st, t, s) => { c.dataset.st = st; $('.clmx-t', m).textContent = t; $('.clmx-s', m).textContent = s; };
+  const close = () => new Promise(res => { m.classList.remove('on'); m.classList.add('off'); setTimeout(() => { m.remove(); res(); }, calm ? 0 : 280); });
+  const mine = err && err.mine;
+  if ((r && r.ok) || mine) {
+    set('ok', mine ? 'Already yours' : 'It’s yours!', (mine ? 'Already locked to you' : 'Locked to you' + (r && r.hours ? ' for ' + r.hours + ' hours' : '')) + '. Opening the lead…');
+    await wait(calm ? 900 : 1700); await close(); return true;
+  }
+  const taken = !!(err && err.taken_by);
+  set(taken ? 'taken' : 'bad', taken ? err.taken_by + ' claimed it first' : 'Could not claim', taken ? 'Someone was quicker. It has left the leads waiting to be claimed.' : String((err && err.error) || 'Please try again.'));
+  $('.clmx-b', m).innerHTML = '<button class="btn" type="button">OK</button>'; const b = $('.clmx-b button', m); b.focus();
+  await new Promise(res => { b.onclick = res; m.addEventListener('keydown', e => { if (e.key === 'Escape') res(); }); m.addEventListener('click', e => { if (e.target === m) res(); }); });
+  await close(); return false;
+}
 async function unlockLead(id, mine) { if (!await ask(mine ? 'Unclaim this lead? It goes back to the unclaimed pool and anyone allowed can claim it.' : 'Unclaim (unlock) this lead? It goes back to the unclaimed pool.')) return false; await api('leads', 'unclaim', { id }); toast('Lead unclaimed — back in the pool'); return true; }
 const canReassignLead = l => canW('leads') && OWN.canReassign(l.assigned_to, ME) && leadMovable(l);
 async function assignLead(l) { return !!(await reassignBox('leads', l)); } // picker in app26.js
@@ -800,7 +832,7 @@ async function pgLeads() {
   const act = async (a, l, btn) => {
     if (a === 'more') return moreMenu(l, btn);
     closeMenu();
-    if (a === 'claim') { if (await claimLead(l.id, l.name)) route(); return; }
+    if (a === 'claim') { if (await claimLead(l.id, l.name)) { route(); leadModal(l.id); } else route(); return; }
     if (a === 'unlock') { if (await unlockLead(l.id, l.assigned_to == ME.id)) route(); return; }
     if (a === 'assign') { if (await assignLead(l)) route(); return; }
     if (a === 'lost') { if (await markLost(l)) route(); return; }

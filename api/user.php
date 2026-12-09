@@ -66,6 +66,16 @@ function handle_user($a) {
           + ($team ? ['name' => $u['name'], 'role_name' => ROLE_NAMES[$u['role']] ?? $u['role'], 'avatar' => (string)$u['avatar']] : []);
       }
       out(['users' => $list]);
+    /* The admin's own name (owner 2026-12-09: "show admin name instead of position"). The first admin account was made with
+       the name "Admin"; the dashboard greeting offers this. Other people are named by the admin on the Users page. POST {name} */
+    case 'myname':
+      if (!is_admin()) fail('Ask the admin to change your name on the Users page', 403);
+      $n = preg_replace('/\s+/u', ' ', trim((string)(body()['name'] ?? '')));
+      if (mb_strlen($n) < 2 || mb_strlen($n) > 60) fail('Type your name (2 to 60 letters)');
+      if (preg_match('/^(admin|administrator)$/i', $n)) fail('Type your own name, not the role');
+      $was = (string)(row('SELECT name FROM users WHERE id=?', [uid()])['name'] ?? '');
+      q('UPDATE users SET name=? WHERE id=?', [$n, uid()]); $_SESSION['name'] = $n;
+      audit('rename', 'users', uid(), "$was → $n"); out(['ok' => true, 'name' => $n]);
     case 'avatar_remove':
       $in = body(); $uid = (int)($in['user_id'] ?? 0) ?: uid();
       if ($uid !== uid() && !is_admin()) fail('Only an admin can change another user’s photo', 403);

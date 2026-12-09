@@ -172,5 +172,47 @@ chk((int)$db->query("SELECT callback_sent FROM leads WHERE id=$lo")->fetchColumn
 $db->exec("UPDATE leads SET status='Contacted' WHERE id=$lo"); call($b, 'disc', 'notifs');
 chk((int)$db->query("SELECT callback_sent FROM leads WHERE id=$lo")->fetchColumn() === 1, 'the same due call back on an open lead does send its reminder');
 
+// ---- 7. The dashboard card keeps a lead until someone claims it; two people claiming at once ----
+$poolHas = fn($who, $id) => (bool)array_filter(call($who, 'meta', 'feed')['pool'] ?? [], fn($x) => (int)$x['id'] === (int)$id);
+$db->exec("INSERT INTO leads(name,phone,status,source,notify,created) VALUES('Pool Old Lead','9877700001','New','Meta Ads',0,datetime('now','-3 day'))");
+$po = (int)$db->lastInsertId();
+chk($poolHas($admin, $po) && $poolHas($a, $po), 'an unclaimed lead stays in the card, even 3 days old and already seen');
+$f = call($a, 'meta', 'feed'); $pr = array_values(array_filter($f['pool'] ?? [], fn($x) => (int)$x['id'] === $po))[0] ?? [];
+chk(!empty($pr['masked']) && strpos((string)$pr['phone'], '•') !== false && ($f['pool_n'] ?? 0) >= 1, 'a claimer sees it masked until it is claimed; the card gets the count');
+// both click Claim at the same moment (curl_multi)
+$mh = curl_multi_init(); $hs = [];
+foreach (['a' => $a, 'b' => $b] as $k => $who) { $ch = curl_init("$base/api.php?m=leads&a=claim"); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $who['jar'], CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode(['id' => $po, 'quiet' => 1]), CURLOPT_HTTPHEADER => ['X-Solarize: 1', 'Content-Type: application/json']]); curl_multi_add_handle($mh, $ch); $hs[$k] = $ch; }
+do { curl_multi_exec($mh, $run); curl_multi_select($mh); } while ($run);
+$res = []; foreach ($hs as $k => $ch) { $res[$k] = ['code' => curl_getinfo($ch, CURLINFO_HTTP_CODE), 'j' => json_decode(curl_multi_getcontent($ch), true) ?: []]; curl_multi_remove_handle($mh, $ch); }
+$codes = [$res['a']['code'], $res['b']['code']]; sort($codes);
+$win = $res['a']['code'] === 200 ? 'a' : 'b'; $lose = $win === 'a' ? 'b' : 'a'; $wName = $win === 'a' ? 'Lena Alpha' : 'Lena Beta';
+chk($codes === [200, 409] && $holder($po) === $U[$win], 'two claims at the same moment: one gets the lead, the other 409');
+chk(($res[$lose]['j']['taken_by'] ?? '') === $wName && ($res[$lose]['j']['quiet'] ?? 0) === 1 && ($res[$lose]['j']['mine'] ?? 1) === 0, 'the other is told who claimed it first (quietly: the claim window shows it)');
+$again = call($win === 'a' ? $a : $b, 'leads', 'claim', ['id' => $po, 'quiet' => 1]);
+chk($again['_code'] === 409 && ($again['mine'] ?? 0) === 1, 'claiming your own lead again says it is already yours');
+chk(!$poolHas($admin, $po) && !$poolHas($a, $po) && !$poolHas($b, $po), 'a claimed lead leaves everyone\'s card');
+$db->exec("INSERT INTO leads(name,phone,status,source,created) VALUES('Pool Lost Lead','9877700002','Lost','Meta Ads',datetime('now'))");
+chk(!$poolHas($admin, (int)$db->lastInsertId()), 'a lost lead is not waiting to be claimed');
+// the same claim statement raced by two separate PHP processes (the live server runs several workers): each lead is won once
+$ids = []; for ($i = 0; $i < 20; $i++) { $db->exec("INSERT INTO leads(name,phone,status,source,created) VALUES('Race $i','98777100" . str_pad((string)$i, 2, '0', STR_PAD_LEFT) . "','New','Meta Ads',datetime('now'))"); $ids[] = (int)$db->lastInsertId(); }
+$sql = (string)preg_match('/\$n = q\("(UPDATE leads SET assigned_to=\?, claimed_at=\?, updated=CURRENT_TIMESTAMP WHERE id=\? AND \(assigned_to IS NULL OR assigned_to=0\))"/', file_get_contents(dirname(__DIR__) . '/api/claims.php'), $mm) ? $mm[1] : '';
+chk($sql !== '', 'the claim endpoint still uses the one conditional update');
+$code = '$d=new PDO("sqlite:".$argv[1]);$d->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$d->exec("PRAGMA busy_timeout=10000");$s=$d->prepare($argv[3]);$w=[];while(microtime(true)<(float)$argv[4])usleep(200);foreach(explode(",",$argv[2]) as $i){$s->execute([(int)$argv[5],gmdate("Y-m-d H:i:s"),(int)$i]);if($s->rowCount())$w[]=$i;usleep(4000);}echo implode(",",$w);';
+$go = sprintf('%.3f', microtime(true) + 1.5); $pp = []; $out = [];
+foreach ([$U['a'], $U['b']] as $k => $uidN) { $cmd = [PHP_BINARY, '-r', $code, $dbPath, implode(',', $k ? array_reverse($ids) : $ids), $sql, $go, (string)$uidN]; $pp[$k] = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$k]); }
+foreach ($pp as $k => $p) { $out[$k] = array_filter(explode(',', trim(stream_get_contents($pipes[$k][1])))); $er = trim(stream_get_contents($pipes[$k][2])); if ($er !== '') echo "  race stderr $k: " . substr($er, 0, 300) . "
+"; fclose($pipes[$k][1]); fclose($pipes[$k][2]); proc_close($p); }
+$both = array_intersect($out[0], $out[1]); $all = array_unique(array_merge($out[0], $out[1]));
+$okHold = true; foreach ($ids as $i) { $h = $holder($i); if (in_array((string)$i, $out[0], true) ? $h !== $U['a'] : (in_array((string)$i, $out[1], true) ? $h !== $U['b'] : true)) $okHold = false; }
+chk(!$both && count($all) === 20 && $okHold && $out[0] && $out[1], 'two processes racing for 20 leads: every lead won exactly once (' . count($out[0]) . ' + ' . count($out[1]) . ')');
+// the admin names themself
+$r = call($a, 'user', 'myname', ['name' => 'Someone Else']);
+chk($r['_code'] === 403, 'only the admin uses Add your name (others are named on the Users page)');
+chk(call($admin, 'user', 'myname', ['name' => 'Admin'])['_code'] === 400 && call($admin, 'user', 'myname', ['name' => 'J'])['_code'] === 400, 'not the role word, not one letter');
+$r = call($admin, 'user', 'myname', ['name' => '  Akhil   Joseph ']); $st = call($admin, 'auth', 'status'); if ($r['_code'] !== 200 || ($st['user']['name'] ?? '') !== 'Akhil Joseph') echo '  debug: ' . json_encode($r) . ' ' . json_encode($st['user'] ?? null) . "
+";
+chk($r['_code'] === 200 && $r['name'] === 'Akhil Joseph' && (call($admin, 'auth', 'status')['user']['name'] ?? '') === 'Akhil Joseph', 'the admin\'s name is saved and the session greets them with it');
+call($admin, 'user', 'myname', ['name' => 'Boss']);
+
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

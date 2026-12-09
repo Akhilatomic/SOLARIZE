@@ -353,7 +353,10 @@ function lead_guard($a, $in) {
       if (!can_claim()) fail('Lead claiming is not enabled for your account. Ask the admin.', 403);
       $id = (int)($in['id'] ?? 0);
       $n = q("UPDATE leads SET assigned_to=?, claimed_at=?, updated=CURRENT_TIMESTAMP WHERE id=? AND (assigned_to IS NULL OR assigned_to=0)", [uid(), gmdate('Y-m-d H:i:s'), $id])->rowCount();
-      if (!$n) { $l = row('SELECT assigned_to FROM leads WHERE id=?', [$id]); if (!$l) fail('Not found', 404); fail('Already claimed by ' . owner_name($l['assigned_to']), 409); }
+      /* One conditional UPDATE: when two people click Claim at the same moment, SQLite runs them one after the other and only
+         the first finds the lead still unclaimed; the second gets 409 with the winner's name (tests/lead_rules_api_test.php). */
+      if (!$n) { $l = row('SELECT assigned_to FROM leads WHERE id=?', [$id]); if (!$l) fail('Not found', 404); $who = owner_name($l['assigned_to']);
+        out(['error' => 'Already claimed by ' . $who, 'taken_by' => $who, 'mine' => (int)$l['assigned_to'] === uid() ? 1 : 0, 'quiet' => !empty($in['quiet']) ? 1 : 0], 409); }
       audit('claim', 'leads', $id, $_SESSION['name'] ?? '');
       $l = row('SELECT assigned_to,customer_id,claimed_at,added_by,meta_id,appt,callback_at,claim_hold,claim_hold_for FROM leads WHERE id=?', [$id]) + ['owner_name' => $_SESSION['name'] ?? ''];
       out(['ok' => true, 'unlock_at' => claim_unlock_at($l), 'hold' => claim_held_by($l), 'hours' => rule('claim_hours')]);

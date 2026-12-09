@@ -2101,3 +2101,75 @@ tr.adt-x>td{background:var(--fill-2)!important;padding-top:8px;padding-bottom:12
 .lmt .lmlost{flex:none;margin:6px 44px 0 0}
 .lmt .lmlostp{flex:none;margin-top:10px}
 .lmt .lmlostp+.lmlost{margin-left:-2px}
+/* Dashboard greeting: the admin adds their own name (the first admin account was named "Admin") */
+.dhead h2 .dnm{vertical-align:middle;margin-left:10px;font-size:13px;font-weight:600}
+/* "New leads to contact": with Claim first, Call is a round icon button */
+#newleads .btn.ico{padding-left:10px;padding-right:10px}
+/* ---------- The claim window (owner 2026-12-09): searching → It's yours! / X claimed it first. claimLead() in app.js ---------- */
+.clmx{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(2,22,17,.5);-webkit-backdrop-filter:blur(8px) saturate(140%);backdrop-filter:blur(8px) saturate(140%);opacity:0;transition:opacity .25s ease;outline:none}
+.clmx.on{opacity:1}
+.clmx.off{opacity:0;transition-duration:.28s}
+.clmx-c{position:relative;overflow:hidden;isolation:isolate;width:min(390px,100%);padding:30px 28px 26px;border-radius:28px;text-align:center;color:#e9fff8;background:linear-gradient(150deg,#032a22 0%,#05523f 52%,#04403a 100%);border:1px solid rgba(120,245,210,.45);box-shadow:0 30px 80px rgba(0,30,22,.5),0 0 0 6px rgba(67,242,189,.08),inset 0 1px 0 rgba(200,255,238,.22);transform:translateY(18px) scale(.92);transition:transform .45s cubic-bezier(.2,.9,.3,1.25)}
+.clmx.on .clmx-c{transform:none}
+.clmx.off .clmx-c{transform:translateY(8px) scale(.96);transition:transform .28s ease-in}
+.clmx-sh{position:absolute;inset:-20% auto -20% 0;width:45%;z-index:-1;background:linear-gradient(105deg,transparent 0%,rgba(220,255,245,0) 28%,rgba(220,255,245,.16) 50%,rgba(220,255,245,0) 72%,transparent 100%);transform:translateX(-130%) skewX(-12deg);animation:clmxSheen 2.4s ease-in-out .2s infinite}
+@keyframes clmxSheen{0%{transform:translateX(-130%) skewX(-12deg)}60%,100%{transform:translateX(330%) skewX(-12deg)}}
+/* the radar */
+.clmx-r{position:relative;width:128px;height:128px;margin:0 auto 16px;border-radius:50%;background:radial-gradient(circle,rgba(67,242,189,.2) 0,rgba(67,242,189,.06) 55%,transparent 70%);box-shadow:inset 0 0 0 1px rgba(120,245,210,.35)}
+.clmx-r span{position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(120,245,210,.55);opacity:0;animation:clmxPing 1.8s ease-out infinite}
+.clmx-r span:nth-child(2){animation-delay:.6s}
+.clmx-r span:nth-child(3){animation-delay:1.2s}
+@keyframes clmxPing{0%{transform:scale(.2);opacity:.95}100%{transform:scale(1.18);opacity:0}}
+.clmx-r i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(67,242,189,.55),rgba(67,242,189,0) 30%,transparent 100%);animation:clmxSweep 1.1s linear infinite}
+@keyframes clmxSweep{to{transform:rotate(360deg)}}
+.clmx-r b{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#8affdc;box-shadow:0 0 0 6px rgba(138,255,220,.18),0 0 22px rgba(67,242,189,.9);animation:clmxBeat 1s ease-in-out infinite}
+@keyframes clmxBeat{50%{transform:scale(1.35)}}
+.clmx-r svg{position:absolute;inset:16px;width:96px;height:96px;opacity:0;fill:none;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.clmx-r svg circle{stroke-dasharray:145;stroke-dashoffset:145}
+.clmx-r svg path{stroke-dasharray:40;stroke-dashoffset:40}
+.clmx-r em{position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#8affdc;opacity:0}
+.clmx-r em:nth-of-type(2n){background:#ffe27a;width:5px;height:5px}
+.clmx-r em:nth-of-type(3n){background:#fff}
+.clmx-r em:nth-of-type(1){--a:0deg}.clmx-r em:nth-of-type(2){--a:36deg}.clmx-r em:nth-of-type(3){--a:72deg}.clmx-r em:nth-of-type(4){--a:108deg}.clmx-r em:nth-of-type(5){--a:144deg}
+.clmx-r em:nth-of-type(6){--a:180deg}.clmx-r em:nth-of-type(7){--a:216deg}.clmx-r em:nth-of-type(8){--a:252deg}.clmx-r em:nth-of-type(9){--a:288deg}.clmx-r em:nth-of-type(10){--a:324deg}
+/* the words */
+.clmx-k{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 12px;margin-bottom:8px;border-radius:999px;font-size:12.5px;font-weight:600;color:#d9fff2;background:rgba(255,255,255,.1);border:1px solid rgba(170,255,230,.3)}
+.clmx-t{margin:0 0 6px;font-size:22px;font-weight:750;letter-spacing:-.01em;color:#f2fffa}
+.clmx-dots i{font-style:normal;animation:clmxDot 1.2s infinite}
+.clmx-dots i:nth-child(2){animation-delay:.2s}
+.clmx-dots i:nth-child(3){animation-delay:.4s}
+@keyframes clmxDot{0%,60%,100%{opacity:.2}30%{opacity:1}}
+.clmx-s{margin:0 auto;max-width:300px;font-size:14px;line-height:1.45;color:rgba(200,245,230,.82)}
+.clmx-bar{width:62%;height:4px;margin:18px auto 0;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;opacity:0;transition:opacity .2s}
+.clmx-bar i{display:block;width:0;height:100%;border-radius:4px;background:linear-gradient(90deg,#43f2bd,#8affdc)}
+.clmx-b:empty{display:none}
+.clmx-b{margin-top:20px}
+.clmx-b .btn{min-width:120px;background:#e9fff8;color:#032a22;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+/* It's yours: the radar stops, a ring and a tick draw themselves, sparks fly, the bar runs to "Opening the lead" */
+.clmx-c:not([data-st="go"]) .clmx-r span,.clmx-c:not([data-st="go"]) .clmx-r i,.clmx-c:not([data-st="go"]) .clmx-r b{animation:none;opacity:0;transition:opacity .2s}
+.clmx-c:not([data-st="go"]) .clmx-dots{display:none}
+.clmx-c[data-st="ok"] .clmx-r{animation:clmxPop .5s cubic-bezier(.2,.9,.3,1.4)}
+@keyframes clmxPop{0%{transform:scale(.8)}100%{transform:scale(1)}}
+.clmx-c[data-st="ok"] .clmx-ok{opacity:1;stroke:#43f2bd;filter:drop-shadow(0 0 10px rgba(67,242,189,.7))}
+.clmx-c[data-st="ok"] .clmx-ok circle{animation:clmxDraw .5s ease-out forwards;fill:rgba(67,242,189,.14)}
+.clmx-c[data-st="ok"] .clmx-ok path{animation:clmxDraw .35s ease-out .35s forwards;stroke-width:4.4}
+@keyframes clmxDraw{to{stroke-dashoffset:0}}
+.clmx-c[data-st="ok"] .clmx-r em{animation:clmxBurst .8s cubic-bezier(.1,.7,.3,1) .3s forwards}
+@keyframes clmxBurst{0%{opacity:1;transform:rotate(var(--a)) translateY(0) scale(1)}100%{opacity:0;transform:rotate(var(--a)) translateY(-84px) scale(.4)}}
+.clmx-c[data-st="ok"] .clmx-t{color:#8affdc;animation:clmxRise .4s ease-out}
+.clmx-c[data-st="ok"] .clmx-bar{opacity:1}
+.clmx-c[data-st="ok"] .clmx-bar i{animation:clmxRun 1.55s linear .15s forwards}
+@keyframes clmxRun{to{width:100%}}
+@keyframes clmxRise{0%{opacity:0;transform:translateY(6px)}100%{opacity:1;transform:none}}
+/* Claimed first by someone else (amber) / could not claim (red) */
+.clmx-c[data-st="taken"],.clmx-c[data-st="bad"]{animation:clmxShake .45s ease-in-out}
+@keyframes clmxShake{20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+.clmx-c[data-st="taken"] .clmx-no{opacity:1;stroke:#ffcf5c;filter:drop-shadow(0 0 10px rgba(255,207,92,.55))}
+.clmx-c[data-st="bad"] .clmx-no{opacity:1;stroke:#ff8f85;filter:drop-shadow(0 0 10px rgba(255,143,133,.5))}
+.clmx-c[data-st="taken"] .clmx-no circle,.clmx-c[data-st="bad"] .clmx-no circle{animation:clmxDraw .5s ease-out forwards;fill:rgba(255,207,92,.1)}
+.clmx-c[data-st="taken"] .clmx-no path,.clmx-c[data-st="bad"] .clmx-no path{animation:clmxDraw .3s ease-out .3s forwards;stroke-width:4.4}
+.clmx-c[data-st="taken"] .clmx-r{box-shadow:inset 0 0 0 1px rgba(255,207,92,.4);background:radial-gradient(circle,rgba(255,207,92,.16) 0,rgba(255,207,92,.04) 55%,transparent 70%)}
+.clmx-c[data-st="taken"] .clmx-t{color:#ffe08a}
+.clmx-c[data-st="bad"] .clmx-t{color:#ffb3ab}
+@media(prefers-reduced-motion:reduce){.clmx,.clmx-c,.clmx-sh,.clmx-r,.clmx-r *,.clmx-t,.clmx-dots i,.clmx-bar i{animation:none!important;transition:none!important}
+ .clmx-r span{opacity:.4}.clmx-r svg circle,.clmx-r svg path{stroke-dashoffset:0}.clmx-c[data-st="ok"] .clmx-bar i{width:100%}}
