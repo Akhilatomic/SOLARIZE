@@ -316,6 +316,28 @@ function handle_comm($a) {
       // admin-only audit entry (entity 'commissions' never reaches the customer timeline)
       audit('save', 'commissions', $id, "{$c['name']} · $label for {$u['name']} · ₹" . number_format($amount) . ($f['auto'] ? ' (calculated)' : '') . ' · paid ₹' . number_format($paid) . ($f['visible'] ? ' · visible' : ' · hidden'));
       out(['ok' => true, 'row' => comm_fold(comm_rows('c.id=?', [$cid]))[0] ?? null]);
+
+    /* admin: a commission / incentive added by mistake (owner, 2026-12-09: "add option to remove wrongly added incentive"). The record goes to
+       the Recycle bin and the customer is as if nothing was recorded: a staff / BA customer goes back to its owner (a scheme month: back to
+       "To approve"), a customer added by hand comes off the list. Not while part payments are recorded: money paid is cleared first. */
+    case 'remove':
+      if (!is_admin()) fail('Only the admin can remove a commission or incentive', 403);
+      $cid = (int)($in['customer_id'] ?? 0);
+      $c = row('SELECT id, name FROM customers WHERE id=?', [$cid]); if (!$c) fail('Customer not found', 404);
+      $old = row('SELECT cm.*, u.name u_name, u.role u_role FROM commissions cm LEFT JOIN users u ON u.id=cm.user_id WHERE cm.customer_id=?', [$cid]);
+      if (!$old) fail('Nothing is recorded for this customer yet', 404);
+      $label = COMM_KINDS[comm_kind_of((string)$old['u_role'])]; $who = (string)($old['u_name'] ?? '');
+      $paid = (float)$old['p1_amount'] + (float)$old['p2_amount'];
+      if ($paid > 0.004) fail('Part payments of ₹' . number_format($paid) . " are recorded on this $label. Clear part 1 and part 2 and save, then remove it.", 409);
+      $db = db(); $db->beginTransaction();
+      trash_put($label, "{$c['name']} · $label" . ($who !== '' ? " for $who" : '') . ' · ₹' . number_format((float)$old['amount']), [['commissions', 'id=?', [(int)$old['id']]]], [['customers', $cid, 'the customer']]);
+      q('DELETE FROM commissions WHERE id=?', [(int)$old['id']]);
+      $db->commit();
+      inc_recalc(); // the person's other incentives that month follow the new order
+      audit('delete', 'commissions', (int)$old['id'], "{$c['name']} · $label" . ($who !== '' ? " for $who" : '') . ' removed (was ₹' . number_format((float)$old['amount']) . ') · in the Recycle bin');
+      $r = comm_fold(comm_rows('c.id=?', [$cid]))[0] ?? null;
+      if ($r && $r['user_role'] === 'admin') $r = null; /* owned by an admin (or added by hand): off both lists now */
+      out(['ok' => true, 'label' => $label, 'row' => $r]);
   }
   fail('Unknown action', 404);
 }

@@ -139,7 +139,7 @@ async function pgComm() {
       if (!eb && !(tr && !e.target.closest('a,button,input,select'))) return;
       const r = d.rows.find(x => x.customer_id === +(eb ? eb.dataset.cme : tr.dataset.cid));
       if (apr(r)) return commApprove(r, d.people, reload);
-      commEdit(r, d.people, row => r.scheme ? reload() : put(row));
+      commEdit(r, d.people, row => r.scheme ? reload() : put(row), reload);
     };
     $('#cmadd').onclick = () => commPick(d, put, reload);
   }
@@ -199,8 +199,9 @@ function commApprove(r, people, done) {
   $('#apok', m).onclick = () => send(true); $('#apno', m).onclick = () => send(false);
 }
 
-// admin / incentive manager: amount (typed, or calculated for the milestone scheme), two part payments, person, note, visibility
-function commEdit(r, people, done) {
+// admin / incentive manager: amount (typed, or calculated for the milestone scheme), two part payments, person, note, visibility.
+// The admin can also remove a record added by mistake (comm/remove: to the Recycle bin); gone() runs after that, else done().
+function commEdit(r, people, done, gone) {
   const opts = k => people.filter(p => p.kind === k && (ME.role === 'admin' || p.id !== ME.id)).map(p => `<option value="${p.id}" ${+r.user_id === p.id ? 'selected' : ''}>${esc(p.name)}${p.active ? '' : ' (inactive)'}</option>`).join('');
   const prt = n => `<div class="cmn-part"><div class="cmn-pn">Part ${n}</div>
       <div><label>Amount (₹)</label><input id="cmp${n}a" inputmode="decimal" value="${+r['p' + n + '_amount'] || ''}" placeholder="0"></div>
@@ -216,7 +217,7 @@ function commEdit(r, people, done) {
     <label class="cmn-vis"><input type="checkbox" id="cmv" ${r.visible ? 'checked' : ''}> <span id="cmvl"></span></label>
     <label>Note <span class="mut">(only you see this)</span></label><textarea id="cmn" rows="2" maxlength="500" ${SPELL}>${esc(r.note || '')}</textarea>
     <div class="err" id="cme"></div>
-    <div class="bar" style="margin-top:6px"><button class="btn" id="cms">Save</button><button class="btn sec" id="cmc">Cancel</button></div>`);
+    <div class="bar" style="margin-top:6px"><button class="btn" id="cms">Save</button><button class="btn sec" id="cmc">Cancel</button>${ME.role === 'admin' && +r.id ? `<span class="sp"></span><button class="btn sec" id="cmdel" type="button"><i class="i i-trash"></i> Remove ${r.kind === 'commission' ? 'commission' : 'incentive'}</button>` : ''}</div>`);
   const auto = () => !!($('#cmauto', m) && $('#cmauto', m).checked);
   const f = () => ({ user_id: $('#cmu', m).value, ...(auto() ? { auto: 1 } : { amount: $('#cma', m).value, ...(sch ? { auto: 0 } : {}) }), p1_amount: $('#cmp1a', m).value, p1_date: $('#cmp1d', m).value, p1_ref: $('#cmp1r', m).value.trim(),
     p2_amount: $('#cmp2a', m).value, p2_date: $('#cmp2d', m).value, p2_ref: $('#cmp2r', m).value.trim(), visible: $('#cmv', m).checked ? 1 : 0, note: $('#cmn', m).value });
@@ -234,6 +235,18 @@ function commEdit(r, people, done) {
     const bad = COMM.check(auto() ? { ...o, amount: r.auto ? r.amount : 1e12 } : o, COMM.words(p.kind, true).K); if (bad) { $('#cme', m).textContent = bad; return; }
     const b = $('#cms', m); b.disabled = true;
     try { const j = await api('comm', 'save', { customer_id: r.customer_id, ...o, user_id: +o.user_id }); m.remove(); toast(`${COMM.words(j.row.kind, true).K} saved for ${j.row.name}`); done(j.row); } catch (x) { b.disabled = false; } };
+  /* added by mistake (owner, 2026-12-09): not while part payments are saved on it; the customer then goes back to its owner ("To approve" in a
+     scheme month) or, added by hand, off the list */
+  if ($('#cmdel', m)) $('#cmdel', m).onclick = async () => {
+    const k = r.kind === 'commission' ? 'commission' : 'incentive', paid = COMM.paid(r);
+    if (paid > 0) { $('#cme', m).textContent = `Part payments of ${inr(paid)} are recorded on this ${k}. Clear part 1 and part 2 and save, then remove it.`; return; }
+    if (!await ask(`Remove the ${k} for ${r.name}?
+
+${+r.amount > 0 ? 'The amount of ' + inr(r.amount) : 'What was recorded'}${r.scheme && r.appr === 'ok' ? ', its approval' : ''} and the note are cleared. It goes to the Recycle bin, so it can be restored.`)) return;
+    const b = $('#cmdel', m); b.disabled = true;
+    try { const j = await api('comm', 'remove', { customer_id: r.customer_id }), x = j.row; m.remove();
+      toast(!x ? `${j.label} removed. ${r.name} is off the list (add it again with “Add customer” if needed).` : x.pending ? `${j.label} removed. ${r.name} is back under “To approve”.` : `${j.label} removed. ${r.name} stays with ${x.user_name}, amount not set.`);
+      (gone || done)(x); } catch (e) { b.disabled = false; } };
 }
 
 // admin / incentive manager: a customer that is on neither list (no owner, or owned by an admin)

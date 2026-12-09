@@ -215,5 +215,23 @@ $k = by_cid($L['rows'], $keptId); $a = by_cid($L['rows'], $noProj);
 chk($k && abs($k['cost'] - $kc) < 0.01 && abs($k['received'] - $kp) < 0.01 && $k['received'] >= 30000, 'the listed row adds the duplicate record\'s project cost and payments');
 chk($a && abs($a['cost'] - 210000) < 0.01 && $a['received'] == 0, 'no project yet: the plant cost agreed when the customer was added, as in Accounts');
 
+// remove one added by mistake (admin only, to the Recycle bin; not while part payments are recorded)
+chk(call($sales, 'comm', 'remove', ['customer_id' => $cNo])['_code'] === 403 && call($acc, 'comm', 'remove', ['customer_id' => $cSa])['_code'] === 403, 'only the admin can remove');
+$r = call($admin, 'comm', 'remove', ['customer_id' => $cSa]);
+chk($r['_code'] === 409 && str_contains($r['error'] ?? '', 'Part payments of ₹3,000'), 'part payments recorded: refused, saying how much');
+chk(by_cid(call($admin, 'comm', 'list', null, '&kind=incentive')['rows'], $cSa)['amount'] == 6000, 'the refused one is untouched');
+$r = call($admin, 'comm', 'remove', ['customer_id' => $cNo]);
+chk($r['_code'] === 200 && $r['label'] === 'Commission' && $r['row'] === null, 'admin removes a commission added by hand: the customer is on no list now');
+chk(!by_cid(call($admin, 'comm', 'list', null, '&kind=commission')['rows'], $cNo) && in_array($cNo, array_map('intval', array_column(call($admin, 'comm', 'candidates'), 'id'))), 'off the commission list, back among the customers to add by hand');
+chk(call($admin, 'comm', 'remove', ['customer_id' => $cNo])['_code'] === 404, 'removing again: nothing recorded');
+$t = call($admin, 'trash', 'list')['rows'][0] ?? [];
+chk(($t['kind'] ?? '') === 'Commission' && str_contains($t['label'] ?? '', 'Test Customer Five') && str_contains($t['label'] ?? '', '2,500'), 'it is in the Recycle bin: ' . ($t['label'] ?? ''));
+chk(call($admin, 'trash', 'restore', ['id' => (int)($t['id'] ?? 0)])['_code'] === 200 && call($admin, 'comm', 'for_customer', null, "&customer_id=$cNo")['row']['amount'] == 2500, 'restored: the commission is back');
+chk(call($admin, 'comm', 'remove', ['customer_id' => $cAc])['_code'] === 200 && !by_cid(call($acc, 'comm', 'list', null, '&kind=incentive&mine=1')['rows'] ?? [], $cAc), 'an incentive removed: the person no longer sees it');
+chk(call($admin, 'comm', 'save', ['customer_id' => $cSa, 'p1_amount' => 0, 'p1_date' => '', 'p1_ref' => ''])['_code'] === 200, 'part 1 cleared');
+$r = call($admin, 'comm', 'remove', ['customer_id' => $cSa]);
+chk($r['_code'] === 200 && $r['label'] === 'Incentive' && (int)$r['row']['user_id'] === $ids['sales'] && $r['row']['id'] === 0 && $r['row']['amount'] == 0, 'then removed: the staff customer stays with its owner, nothing recorded');
+chk(call($admin, 'comm', 'remove', ['customer_id' => 999999])['_code'] === 404, 'unknown customer → 404');
+
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

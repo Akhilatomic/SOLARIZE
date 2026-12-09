@@ -127,6 +127,14 @@ chk(call($admin, 'trash', 'restore', ['id' => (int)$t['id']])['_code'] === 200 &
 call($admin, 'comm', 'scheme_delete', ['id' => $old]);
 call($admin, 'comm', 'scheme_notice', ['id' => $seed['id'], 'on' => 0]);
 
+// an approved incentive removed (added by mistake): back to "To approve", in the Recycle bin; a paid-on one is refused
+$r = call($admin, 'comm', 'remove', ['customer_id' => $c4]);
+chk($r['_code'] === 200 && $r['row'] && (int)$r['row']['pending'] === 1 && $r['row']['appr'] === '' && $r['row']['amount'] == 0, 'removed: the customer waits for approval again');
+chk($amt($c3) === $feb3, 'the paid-on incentive of the month stays');
+chk(call($admin, 'comm', 'remove', ['customer_id' => $c3])['_code'] === 409, 'a paid-on incentive cannot be removed');
+$t = $db->query("SELECT id FROM trash WHERE kind='Incentive' ORDER BY id DESC LIMIT 1")->fetchColumn();
+chk($t && call($admin, 'trash', 'restore', ['id' => (int)$t])['_code'] === 200 && $amt($c4) === 12000.0, 'restored from the Recycle bin: approved again, the amount worked out');
+
 // audit
 $n = (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE entity='inc_schemes'")->fetchColumn();
 chk($n >= 6, "changes are in the audit log ($n lines)");
