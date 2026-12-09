@@ -604,7 +604,7 @@ function userModal(u) {
   const id = u.id;
   const m = modal(`<h3 class="u-mt0">${id ? 'Edit' : 'New'} user</h3><div class="two">${[{ k: 'name', l: 'Full name' }, { k: 'username', l: 'Username' }, { k: 'role', l: 'Role', opts: Object.entries(S.role_names || {}).map(([k, v]) => [k, v]) }, { k: 'active', l: 'Active', opts: [['1', 'Yes'], ['0', 'Disabled']], d: '1' }, { k: 'can_claim', l: 'Leads access', opts: [['1', 'Can see & claim unclaimed leads'], ['0', 'Only leads assigned to them']] }, { k: 'password', l: id ? 'New password (leave blank to keep)' : 'Password (min 8)', t: 'password', full: 1 }].map(f => fld(f, { ...u, active: u.active === 0 ? '0' : '1', can_claim: u.can_claim === 0 ? '0' : (u.can_claim ? '1' : '0') })).join('')}</div>
    ${id ? `<div class="udp"><span class="uav big" id="udpi">${avImg(id, u.avatar, u.name)}</span><div><b>Profile photo</b><div class="bar" style="margin:6px 0 0"><button class="btn sec sm" id="udpu" type="button">Upload photo</button><button class="btn sec sm" id="udpr" type="button" ${u.avatar ? '' : 'hidden'}>Remove</button></div></div></div>
-     <div class="mbxadm"><b>Email addresses</b><small class="mut">Addresses ${id == ME.id ? 'you' : 'this person'} connected in the CRM. You never see their mail here.</small><div id="umbx"><p class="mut" style="font-size:13px;margin:6px 0 0">Loading…</p></div></div>` : ''}
+     <div class="mbxadm"><div class="mbxadh"><b>Email addresses</b>${id != ME.id ? '<button class="btn sec sm" id="umbxc" type="button"><i class="i i-plus"></i> Connect email</button>' : ''}</div><small class="mut">Addresses ${id == ME.id ? 'you' : 'this person'} connected in the CRM. You never see their mail here.</small><div id="umbx"><p class="mut" style="font-size:13px;margin:6px 0 0">Loading…</p></div></div>` : ''}
    <div class="bar u-mt12"><button class="btn" id="sv">Save</button><button class="btn sec" id="cx">Cancel</button><span class="sp"></span>${id && id != ME.id ? '<button class="btn bad" id="udel" type="button"><i class="i i-trash"></i> Delete user</button>' : ''}</div>`);
   $('#cx', m).onclick = () => m.remove();
   if ($('#udel', m)) $('#udel', m).onclick = () => userDelete(u, () => { m.remove(); route(); });
@@ -617,6 +617,13 @@ function userModal(u) {
     $$('[data-mv]', box).forEach(b => b.onclick = async () => { const x = L.find(y => y.id == b.dataset.mv); if (!await ask(`Move ${x.email} into your own Email list?\n\nYou can then read and answer its mail. ${u.name} no longer sees it in the CRM.`)) return; await api('mail', 'admin_move', { id: x.id }); toast(x.email + ' is now in your Email list'); EM.cfg = null; mbx(); });
     $$('[data-rmx]', box).forEach(b => b.onclick = async () => { const x = L.find(y => y.id == b.dataset.rmx); if (!await ask(`Disconnect ${x.email} from ${id == ME.id ? 'your' : u.name + '’s'} CRM login?\n\nThe CRM forgets its saved password. The mail stays with the email provider.`)) return; await api('mail', 'admin_remove', { id: x.id }); toast(x.email + ' disconnected'); if (id == ME.id) EM.cfg = null; mbx(); }); };
   if (id) mbx();
+  /* the admin connects an address FOR this person: saved under their login, the admin's own Email does not change (owner 2026-12-09) */
+  if ($('#umbxc', m)) $('#umbxc', m).onclick = async () => {
+    try { EM.cfg = EM.cfg || await api('mail', 'config'); } catch (e) { return; }
+    const w = modal(`<div class="mh"><h3>Connect email for ${esc(u.name)}</h3><button class="ib" data-x title="Close"><i class="i i-x"></i></button></div><p class="mbxfor"><i class="i i-user"></i><span>It goes to <b>${esc(u.name)}</b>’s login: they find it on their Email page. Your own email does not change.</span></p><div id="mbxf3"></div>`, true);
+    $('[data-x]', w).onclick = () => w.remove();
+    emAccountForm($('#mbxf3', w), null, () => { w.remove(); mbx(); }, '', { forUser: { id, name: u.name } });
+  };
   $('#sv', m).onclick = async () => { const o = { id, ...collect(m) }; o.active = o.active === '1' ? 1 : 0; o.can_claim = o.can_claim === '1' ? 1 : 0; await api('admin', 'user_save', o); m.remove(); route(); };
 }
 

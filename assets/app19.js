@@ -65,8 +65,8 @@ function emFirstRun(main) {
   emAccountForm($('#mbxf'), null, id => { EM.acct = id; startMail(); route(); });
 }
 function emAccountModal(acc, note) {
-  const m = modal(`<div class="mh"><h3>${acc ? 'Email settings' : 'Add another email'}</h3><button class="ib" data-x title="Close"><i class="i i-x"></i></button></div><div id="mbxf2"></div>`, true);
-  $('[data-x]', m).onclick = () => m.remove();
+  const m = modal(`<div class="mh"><h3>${acc ? 'Email settings' : 'Add another email'}</h3><button class="ib" data-x title="Close"><i class="i i-x"></i></button></div>${!acc && ME.role === 'admin' ? '<p class="mbxfor"><i class="i i-users"></i><span>This adds an address to <b>your own</b> Email. Setting up email for someone else? Connect it in <a href="#/admin" data-x>Users › Edit user</a>: it goes to their login and yours stays as it is.</span></p>' : ''}<div id="mbxf2"></div>`, true);
+  $$('[data-x]', m).forEach(x => x.onclick = () => m.remove());
   emAccountForm($('#mbxf2', m), acc, id => { m.remove(); if (id) EM.acct = id; else if (acc && EM.acct === acc.id) EM.acct = 0; startMail(); if (location.hash.startsWith('#/email')) route(); }, note);
   if (note) setTimeout(() => { const p = $('#mbx_p', m); if (p) p.focus(); }, 60);
   return m;
@@ -79,21 +79,24 @@ function emRelogin(id) {
   EM.relogM = emAccountModal(a, `The saved password for ${a.email} no longer works — it may have been changed. Enter the current password to keep using this address.`);
 }
 const emNeedPw = (box, id) => { if (!box) return; box.innerHTML = `<div class="emempty sm"><i class="i i-lock"></i><p>Enter the current password for this address to see its mail.</p><button class="btn sm" data-rl>Enter password</button></div>`; $('[data-rl]', box).onclick = () => emRelogin(id); };
-function emAccountForm(box, acc, done, note) {
+/* opt.forUser {id, name}: the admin connects an address for that person (Users › Edit user); it is saved under their login.
+   Editing a connected address (acc) keeps the address itself: a different address is a different mailbox (owner 2026-12-09). */
+function emAccountForm(box, acc, done, note, opt = {}) {
+  const fu = opt.forUser || null, who = fu ? fu.name : (ME && ME.name) || '';
   const P = EM.cfg.providers || {}; let pv = acc ? acc.provider : 'hostinger'; if (!P[pv]) pv = 'other';
   const keys = Object.keys(P), guess = e => { const d = (String(e).split('@')[1] || '').toLowerCase(); return /^(gmail|googlemail)\.com$/.test(d) ? 'gmail' : /^(yahoo|ymail|rocketmail)\./.test(d) ? 'yahoo' : /^zoho(mail)?\./.test(d) ? 'zoho' : ''; };
   box.innerHTML = `${note ? `<p class="mbxwarn"><i class="i i-alert"></i><span>${esc(note)}</span></p>` : ''}
     <label>Email provider</label><div class="mbxpv" role="radiogroup" aria-label="Email provider">${keys.map(k => `<button type="button" role="radio" data-pv="${k}">${esc(P[k].name)}</button>`).join('')}</div>
-    <div class="two"><div><label for="mbx_e">Email address</label><input id="mbx_e" type="email" value="${esc(acc ? acc.email : '')}" placeholder="you@jasper.solar" autocomplete="off"></div>
+    <div class="two"><div><label for="mbx_e">Email address</label><input id="mbx_e" type="email" value="${esc(acc ? acc.email : '')}" placeholder="${fu ? 'name' : 'you'}@jasper.solar" autocomplete="off"${acc ? ' readonly class="mbxro" title="The address of a connected email stays as it is"' : ''}>${acc ? '<small class="mut mbxrohelp">To use another address, choose Add another email.</small>' : ''}</div>
       <div><label for="mbx_p">Password</label><input id="mbx_p" type="password" autocomplete="new-password" placeholder="${acc && !note ? 'Unchanged — type to replace' : 'Email password'}"></div>
       <div class="full"><p class="mbxhelp" id="mbx_h"></p></div>
-      <div><label for="mbx_n">Your name (shown to people you email)</label><input id="mbx_n" value="${esc(acc ? acc.name : (ME && ME.name) || '')}"></div><div></div>
-      <div class="full"><label for="mbx_s">Signature (optional)</label><textarea id="mbx_s" rows="3" placeholder="Regards,&#10;${esc((ME && ME.name) || '')}&#10;Jasper Solar Solutions">${esc(acc ? acc.signature : '')}</textarea></div></div>
+      <div><label for="mbx_n">${fu ? 'Their name (shown to people they email)' : 'Your name (shown to people you email)'}</label><input id="mbx_n" value="${esc(acc ? acc.name : who)}"></div><div></div>
+      <div class="full"><label for="mbx_s">Signature (optional)</label><textarea id="mbx_s" rows="3" placeholder="Regards,&#10;${esc(who)}&#10;Jasper Solar Solutions">${esc(acc ? acc.signature : '')}</textarea></div></div>
     <details class="mbxsrv" id="mbx_d"><summary>Server settings</summary><div class="two">
       <div><label for="mbx_ih">Incoming (IMAP) server</label><input id="mbx_ih" autocomplete="off"></div><div><label for="mbx_ip">IMAP port (SSL)</label><input id="mbx_ip" inputmode="numeric"></div>
       <div><label for="mbx_sh">Outgoing (SMTP) server</label><input id="mbx_sh" autocomplete="off"></div><div><label for="mbx_sp">SMTP port (465 SSL or 587 STARTTLS)</label><input id="mbx_sp" inputmode="numeric"></div></div></details>
     <div class="bar u-mt14"><button class="btn" id="mbx_go">${acc ? 'Save' : 'Connect'}</button>${acc ? '<span class="sp"></span><button class="btn sec" id="mbx_rm">Remove this email</button>' : ''}</div>
-    <p class="mut u-fs12-m8_0_0">${acc ? 'Saving' : 'Connect'} signs in to your mailbox first to check the details.</p>`;
+    <p class="mut u-fs12-m8_0_0">${acc ? 'Saving' : 'Connect'} signs in to ${fu ? 'their' : 'your'} mailbox first to check the details.</p>`;
   const fill = s => { $('#mbx_ih', box).value = s.imap_host || ''; $('#mbx_ip', box).value = s.imap_port || 993; $('#mbx_sh', box).value = s.smtp_host || ''; $('#mbx_sp', box).value = s.smtp_port || 465; };
   let picked = !!acc; // once the user picks a provider, the address no longer changes it
   const setPv = (k, keepServers) => { pv = k;
@@ -104,9 +107,9 @@ function emAccountForm(box, acc, done, note) {
   $$('[data-pv]', box).forEach(b => b.onclick = () => { picked = true; setPv(b.dataset.pv); });
   $('#mbx_e', box).onchange = e => { const g = guess(e.target.value); if (g && !picked && P[g] && g !== pv) setPv(g); };
   $('#mbx_go', box).onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Connecting…';
-    try { const r = await api('mail', 'setup', { id: acc ? acc.id : 0, provider: pv, email: $('#mbx_e', box).value, password: $('#mbx_p', box).value, name: $('#mbx_n', box).value, signature: $('#mbx_s', box).value,
+    try { const r = await api('mail', 'setup', { id: acc ? acc.id : 0, ...(fu ? { user_id: fu.id } : {}), provider: pv, email: $('#mbx_e', box).value, password: $('#mbx_p', box).value, name: $('#mbx_n', box).value, signature: $('#mbx_s', box).value,
         imap_host: $('#mbx_ih', box).value, imap_port: $('#mbx_ip', box).value, smtp_host: $('#mbx_sh', box).value, smtp_port: $('#mbx_sp', box).value });
-      toast(acc ? 'Email settings saved' : 'Email connected'); done(r.id); }
+      toast(acc ? 'Email settings saved' : fu ? 'Email connected for ' + fu.name : 'Email connected'); done(r.id); }
     catch (x) { b.disabled = false; b.textContent = acc ? 'Save' : 'Connect'; } };
   if ($('#mbx_rm', box)) $('#mbx_rm', box).onclick = async () => {
     if (!await ask(`Remove ${acc.email} from the CRM?\n\nThe CRM forgets its password. Your emails stay with your email provider.`)) return;

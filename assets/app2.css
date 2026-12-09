@@ -2173,3 +2173,11 @@ tr.adt-x>td{background:var(--fill-2)!important;padding-top:8px;padding-bottom:12
 .clmx-c[data-st="bad"] .clmx-t{color:#ffb3ab}
 @media(prefers-reduced-motion:reduce){.clmx,.clmx-c,.clmx-sh,.clmx-r,.clmx-r *,.clmx-t,.clmx-dots i,.clmx-bar i{animation:none!important;transition:none!important}
  .clmx-r span{opacity:.4}.clmx-r svg circle,.clmx-r svg path{stroke-dashoffset:0}.clmx-c[data-st="ok"] .clmx-bar i{width:100%}}
+/* Email for someone else (owner 2026-12-09): Users › Edit user › Connect email; the admin's own "Add another email" says where it goes */
+.mbxadh{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.mbxfor{display:flex;gap:9px;align-items:flex-start;background:var(--blue-tint);border-radius:10px;padding:10px 12px;font-size:13px;margin:0 0 14px;line-height:1.45}
+.mbxfor .i{width:16px;height:16px;flex:none;margin-top:1px;background:var(--blue)}
+.mbxfor a{color:var(--blue);font-weight:600}
+/* a connected mailbox keeps its address */
+#mbx_e.mbxro{background:var(--fill-2,#f1f3f6);color:var(--tx2,#555);cursor:not-allowed}
+.mbxrohelp{display:block;margin-top:4px;font-size:12px}

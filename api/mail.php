@@ -281,16 +281,29 @@ function handle_mail($a) {
       out(['ready' => (bool)$as, 'accounts' => array_map('mail_pub', $as), 'current' => $cur, 'max' => MAIL_MAX, 'providers' => MAIL_PROVIDERS]);
 
     case 'setup': // add one of my mailboxes, or change one (id): signs in first, saves only if that works
-      need('email'); $id = (int)($in['id'] ?? 0);
-      $old = $id ? row('SELECT * FROM mail_accounts WHERE id=? AND user_id=?', [$id, uid()]) : null; if ($id && !$old) fail('This email address is not connected to your login', 404);
+      /* user_id (admin only): connect an address FOR that person (Users › Edit user › Connect email). Owner's report 2026-12-09:
+         the admin set up a new user's address in their own Email page, so it landed in the admin's list or replaced the admin's
+         address. It is saved under that person; the admin's own list and current address do not change. */
+      need('email'); $id = (int)($in['id'] ?? 0); $me = uid(); $for = null;
+      if ((int)($in['user_id'] ?? 0) && (int)$in['user_id'] !== uid()) {
+        if (!is_admin()) fail('Only the admin can connect an email address for someone else', 403);
+        $for = row('SELECT id, name, role FROM users WHERE id=? AND COALESCE(deleted,0)=0', [(int)$in['user_id']]); if (!$for) fail('User not found', 404);
+        $rl = roles()[$for['role']] ?? [[], []]; if ($rl[0] !== '*' && !in_array('email', (array)$rl[0], true)) fail($for['name'] . '’s role has no Email access, so they could not use it');
+        $me = (int)$for['id'];
+      }
+      $old = $id ? row('SELECT * FROM mail_accounts WHERE id=? AND user_id=?', [$id, $me]) : null; if ($id && !$old) fail($for ? 'This email address is not connected to ' . $for['name'] . '’s login' : 'This email address is not connected to your login', 404);
       $prov = isset(MAIL_PROVIDERS[$in['provider'] ?? '']) ? (string)$in['provider'] : 'other'; $P = MAIL_PROVIDERS[$prov];
       $email = strtolower(trim((string)($in['email'] ?? ''))); if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Enter your email address');
+      /* a connected mailbox keeps its address: typing another one in Email settings used to overwrite it (the admin's address
+         became the new user's). A different address is a different mailbox: Add another email, or Users › Edit user for someone else. */
+      if ($old && strtolower((string)$old['email']) !== $email) fail("The address of a connected email cannot be changed. To use $email, choose Add another email" . (is_admin() ? ', or connect it for that person in Users › Edit user' : '') . '.');
       $c = ['email' => $email, 'provider' => $prov];
       foreach (['imap_host', 'smtp_host'] as $k) { $v = strtolower(trim((string)(($in[$k] ?? '') !== '' ? $in[$k] : $P[$k]))); if (!preg_match('/^[a-z0-9.-]{3,100}$/', $v)) fail($k === 'imap_host' ? 'Enter the incoming (IMAP) server name' : 'Enter the outgoing (SMTP) server name'); $c[$k] = $v; }
       foreach (['imap_port', 'smtp_port'] as $k) { $v = (int)(($in[$k] ?? '') !== '' ? $in[$k] : $P[$k]); if ($v < 1 || $v > 65535) fail('Port is not valid'); $c[$k] = $v; }
       $c['name'] = mb_substr(trim((string)($in['name'] ?? '')), 0, 80); $c['signature'] = mb_substr(trim((string)($in['signature'] ?? '')), 0, 2000);
-      if (!$old && (int)row('SELECT COUNT(*) n FROM mail_accounts WHERE user_id=?', [uid()])['n'] >= MAIL_MAX) fail('You can connect up to ' . MAIL_MAX . ' email addresses. Remove one first.');
-      if (row('SELECT 1 FROM mail_accounts WHERE user_id=? AND email=? AND id<>?', [uid(), $email, $id])) fail("$email is already connected — pick it from your list");
+      if ($for && $c['name'] === '') $c['name'] = mb_substr((string)$for['name'], 0, 80); /* the sender name is theirs, not the admin's */
+      if (!$old && (int)row('SELECT COUNT(*) n FROM mail_accounts WHERE user_id=?', [$me])['n'] >= MAIL_MAX) fail(($for ? $for['name'] . ' has' : 'You can connect up to') . ($for ? ' ' . MAIL_MAX . ' email addresses already. Disconnect one first.' : ' ' . MAIL_MAX . ' email addresses. Remove one first.'));
+      if (row('SELECT 1 FROM mail_accounts WHERE user_id=? AND email=? AND id<>?', [$me, $email, $id])) fail("$email is already connected" . ($for ? ' for ' . $for['name'] : ' — pick it from your list'));
       $pw = (string)($in['password'] ?? '');
       if ($pw !== '') $c['pass'] = mail_enc($pw);
       elseif ($old && $old['email'] === $email && $old['imap_host'] === $c['imap_host']) $c['pass'] = $old['pass'];
@@ -300,8 +313,8 @@ function handle_mail($a) {
       catch (RuntimeException $e) { fail('Not saved — ' . $e->getMessage(), 400); }
       $c += ['unread' => $n, 'unread_at' => time(), 'problem' => '', 'last_used' => (int)(microtime(true) * 1000)];
       if ($old) { q('UPDATE mail_accounts SET ' . implode(',', array_map(fn($k) => "$k=:$k", array_keys($c))) . ' WHERE id=:id', $c + ['id' => $id]); }
-      else { q('INSERT INTO mail_accounts(user_id,' . implode(',', array_keys($c)) . ') VALUES(:user_id,:' . implode(',:', array_keys($c)) . ')', $c + ['user_id' => uid()]); $id = (int)db()->lastInsertId(); }
-      audit($old ? 'mail_update' : 'mail_setup', 'mail', $id, $email); out(['ok' => true, 'id' => $id]);
+      else { q('INSERT INTO mail_accounts(user_id,' . implode(',', array_keys($c)) . ') VALUES(:user_id,:' . implode(',:', array_keys($c)) . ')', $c + ['user_id' => $me]); $id = (int)db()->lastInsertId(); }
+      audit($old ? 'mail_update' : 'mail_setup', 'mail', $id, $email . ($for ? ' for ' . $for['name'] : '')); out(['ok' => true, 'id' => $id]);
 
     case 'use': // remember which of my addresses I'm in
       need('email'); q('UPDATE mail_accounts SET last_used=? WHERE id=? AND user_id=?', [(int)(microtime(true) * 1000), (int)($in['id'] ?? 0), uid()]); out(['ok' => true]);
