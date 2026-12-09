@@ -304,3 +304,42 @@ async function commProfileTab(box, c, cid) {
   $('#cmped', box).onclick = () => commEdit(r, people, reload);
   if ($('#cmpap', box)) $('#cmpap', box).onclick = () => commApprove(r, people, reload);
 }
+
+/* Dashboard › My incentive / My commission (owner, 2026-12-09: "add incentive cards for users - no incentives then show a motivational text to
+   inspire users to get their first incentive"). A staff member (Incentive view) or a Business Associate sees their own: earned, received and
+   balance, this month's milestone and their customers, opening Finance › … received. With nothing yet: a message with this month's rates (the
+   scheme in Settings › Incentives) to win the first one. Not for the admin. Data: comm/list (their own rows) and comm/milestone (staff). */
+const DINC_LINES = ['Every big month starts with one yes.', 'One call today can be your first incentive tomorrow.', 'Small steps every day add up to big wins.',
+  'Your next customer may be one follow-up away.', 'Make today the day you close your first one.'];
+const dashIncShow = COMM.card = me => !!me && me.role !== 'admin' && COMM.nav(me).some(([, l]) => /received$/.test(l)); /* who gets the card */
+async function dashInc(box) {
+  const ba = ME.role === 'ba', k = ba ? 'commission' : 'incentive', nav = COMM.nav(ME).find(([, l]) => /received$/.test(l)), go = '#/comm/' + (nav ? nav[0] : k);
+  let L, M = null;
+  try { [L, M] = await Promise.all([api('comm', 'list', undefined, ba ? '&kind=commission' : '&kind=incentive&mine=1'), ba ? null : api('comm', 'milestone').catch(() => null)]); }
+  catch (e) { if (box.isConnected) box.innerHTML = `<div class="ch"><h3>My ${k}</h3></div><p class="mut">Could not load your ${k}.</p>`; return; }
+  if (!box.isConnected) return;
+  const rows = L.rows || [], t = COMM.totals(rows), sch = M && M.scheme && (M.tiers || []).length ? M : null, pend = M ? +M.pending || 0 : 0;
+  const head = `<div class="ch"><h3>My ${k}</h3>${rows.length ? `<span class="pill">${rows.length}</span>` : ''}</div>`;
+  const wait = pend ? `<p class="dinc-w"><i class="i i-clock"></i>${pend} of your customers this month ${pend === 1 ? 'is' : 'are'} waiting for the admin’s approval</p>` : '';
+  if (!rows.length) { /* nothing yet: what the first one earns, and a line to start the day with */
+    const n = sch ? (+M.company || 0) + (+M.own || 0) : 0, line = DINC_LINES[new Date().getDate() % DINC_LINES.length];
+    let h = `Your first ${k} is one ${ba ? 'customer' : 'project'} away!`, p;
+    if (ba) p = 'Bring in a customer who goes solar with Jasper Solar. Your commission shows here as soon as the admin records it.';
+    else if (n) { h = 'Your incentive is on its way!'; p = `${n} of your projects ${n === 1 ? 'is' : 'are'} approved in ${esc(M.label)}. The incentive shows here once the admin shares it with you.`; }
+    else if (sch) { const first = COMM.rate(1, sch.tiers), top = Math.max(...sch.tiers.map(x => +x[1])), own = +sch.own_rate || 0;
+      p = `Win a Meta or Office project this month and earn <b>${cmRs(first)} per kW</b>: a 3&nbsp;kW plant is ${cmRs(first * 3)}.`
+        + (own > 0 ? ` Your own lead earns <b>${cmRs(own)} per kW</b>.` : '') + (top > first ? ` Close more in a month and the rate climbs to <b>${cmRs(top)} per kW</b>.` : ''); }
+    else p = 'Win a customer, and once the admin approves it your incentive shows here.';
+    box.innerHTML = head + `<div class="dinc-e"><span class="dinc-ic"><i class="i i-award"></i></span><h4>${h}</h4><p>${p}</p><p class="dinc-q">“${esc(line)}”</p>${wait}<a class="btn sec sm" href="${go}">${ba ? 'Open Commission received' : 'See how it works'}</a></div>`;
+    return;
+  }
+  const st = r => { const s = COMM.status(r); return s === 'paid' ? ['g', 'Received'] : s === 'due' ? ['y', COMM.paid(r) > 0 ? 'Part paid' : 'To be paid'] : ['', 'Amount not set']; };
+  let ms = '';
+  if (sch) { const n = +M.company || 0, s = COMM.step(n, sch.tiers);
+    ms = `<p class="dinc-m"><i class="i i-award"></i><span><b>${esc(M.label)}:</b> ${n} Meta / Office project${n === 1 ? '' : 's'}. `
+      + (s.up ? `Your next one earns <b>${cmRs(s.next)}/kW</b>; ${s.more} more to unlock <b>${cmRs(s.up)}/kW</b>.` : `Top step: each one earns <b>${cmRs(s.next)}/kW</b>.`) + '</span></p>'; }
+  box.innerHTML = head + `<div class="dfs-s dinc-s"><a href="${go}" class="dfs-c"><b>${inr(t.amount)}</b><span>Earned</span></a><a href="${go}" class="dfs-c${t.paid > 0 ? ' g' : ''}"><b>${inr(t.paid)}</b><span>Received</span></a>`
+    + `<a href="${go}" class="dfs-c${t.balance > 0 ? ' y' : ''}"><b>${inr(t.balance)}</b><span>Balance due</span></a></div>${ms}${wait}`
+    + `<div class="scroll">${rows.slice(0, 12).map(r => { const [c, l] = st(r);
+      return `<div class="act"><a href="${go}"><b>${esc(r.name)}</b></a> ${pill(l, c)}<br><small>${[+r.amount > 0 ? inr(r.amount) : '', +r.kw ? (+r.kw) + ' kW' : '', r.ym ? 'won ' + cmYm(r.ym) : ''].filter(Boolean).join(' · ')}</small></div>`; }).join('')}</div>`;
+}

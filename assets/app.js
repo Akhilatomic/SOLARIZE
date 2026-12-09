@@ -406,7 +406,7 @@ function dashPipeHtml(ps) {
   const g = n => ps.filter(p => +p.step === n).length, cls = { 1: 'y', 2: 'c', 3: 'g' };
   const days = p => { const t = Date.parse(String(p.since || '').replace(' ', 'T') + 'Z'); return isNaN(t) ? '' : Math.max(0, Math.floor((Date.now() - t) / 864e5)) + 'd'; };
   const row = p => `<div class="dpl-r"><div class="dpl-n"><a href="#/projects/${+p.id}"><b>${esc(p.customer || '—')}</b></a>${+p.kw ? `<small>${esc(String(+p.kw))} kW</small>` : ''}</div><div class="dpl-m">${pill(p.stage, cls[+p.step] || '')}<small class="dpl-d" title="Days in this stage">${days(p)} in stage</small></div></div>`;
-  return `<div class="${DFW()} card dpl"><div class="ch"><h3>Project pipeline</h3><span class="dpl-live" title="Running projects, newest move first"><i></i>Live</span><span class="pill">${ps.length}</span></div>
+  return `<div class="${DFW('pipe')} card dpl"><div class="ch"><h3>Project pipeline</h3><span class="dpl-live" title="Running projects, newest move first"><i></i>Live</span><span class="pill">${ps.length}</span></div>
     <div class="dpl-s"><a href="#/projects" class="y"><b>${g(1)}</b><span>Registration</span></a><a href="#/projects" class="c"><b>${g(2)}</b><span>Execution</span></a><a href="#/projects" class="g"><b>${g(3)}</b><span>Closure</span></a></div>
     ${ps.length ? `<div class="dpl-w" id="dplw"><div class="dpl-t" id="dplt">${ps.map(row).join('')}</div></div>` : '<p class="mut">No running projects.</p>'}</div>`;
 }
@@ -417,8 +417,10 @@ function dashPipeRun() {
   const h = t.scrollHeight; t.innerHTML += t.innerHTML; /* the second copy carries on where the first ends */
   t.style.setProperty('--dpl-h', h + 'px'); t.style.animationDuration = Math.max(12, Math.round(t.children.length / 2 * 2.6)) + 's'; t.classList.add('dpl-run');
 }
-/* dashboard list cards: four in a row when the Feasibility card shows (Finance fee access), else three */
-const DFW = () => canR('fees') ? 's3' : 's4';
+/* dashboard list cards (Payments due, Project pipeline, Subsidy in progress, Feasibility, My incentive): one row of equal cards, four at most;
+   five go three over two. DLC = the cards this user gets, set by pgDashboard before the page is drawn. */
+let DLC = ['pipe', 'subsidy'];
+const DFW = k => { const n = DLC.length, i = DLC.indexOf(k); return n >= 5 ? (i < 3 ? 's4' : 's6') : n === 4 ? 's3' : n === 3 ? 's4' : n === 2 ? 's6' : 's12'; };
 /* Dashboard › Feasibility (owner's rule 2026-11-20): the KSEB feasibility fee list at a glance — how many are pending, demanded,
    valid, expiring and expired, and every paid one with the days left before it runs out (soonest first). A customer whose
    registration fee is paid is left out: their feasibility has done its job. Clicking opens Finance › Feasibility fee. */
@@ -442,6 +444,7 @@ async function dashFeas(box) {
 }
 async function pgDashboard() {
   const d = await api('dashboard', 'get');
+  DLC = [d.finance && 'dues', 'pipe', 'subsidy', canR('fees') && 'feas', typeof dashIncShow === 'function' && dashIncShow(ME) && 'inc'].filter(Boolean);
   const first = (ME.name || '').split(' ')[0];
   const hr = new Date().getHours(), gm = hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening';
   const vs = n => `${n >= 0 ? '+' : '-'}${Math.abs(n)}% vs last month`;
@@ -494,10 +497,11 @@ async function pgDashboard() {
 
    ${card('<i class="i i-target"></i>', 'Active Leads', d.leads_total, d.leads_today, vs(d.leads_vs), '', '#/leads')}${card('<i class="i i-users"></i>', 'Customers', d.cust_total, d.cust_today, vs(d.cust_vs), '', '#/customers')}${card('<i class="i i-project"></i>', 'Active Projects', d.proj_active, d.proj_today, vs(d.proj_vs), '', '#/projects')}${card('<i class="i i-alert"></i>', 'Overdue Follow-ups', d.overdue, d.due_today, d.due_today + ' due today', '', '#/leads')}
 
-   <div class="${DFW()} card ${d.finance ? '' : 'hide'}">${head('Payments due', `<span class="pill ${d.dues.length ? 'r' : ''}">${d.dues.length}</span>`)}<small class="mut dsh-sub">Projects past the early stages with a balance (as in Accounts › Pending)</small>${lst(d.dues.slice(0, 10), p => `<div class="act"><a href="#/projects/${p.id}"><b>${esc(p.customer || p.title)}</b></a> <b class="over">${inr(p.due)}</b><br><small>${esc(p.title)}</small></div>`, 'All clear')}</div>
+   <div class="${d.finance ? DFW('dues') : ''} card ${d.finance ? '' : 'hide'}">${head('Payments due', `<span class="pill ${d.dues.length ? 'r' : ''}">${d.dues.length}</span>`)}<small class="mut dsh-sub">Projects past the early stages with a balance (as in Accounts › Pending)</small>${lst(d.dues.slice(0, 10), p => `<div class="act"><a href="#/projects/${p.id}"><b>${esc(p.customer || p.title)}</b></a> <b class="over">${inr(p.due)}</b><br><small>${esc(p.title)}</small></div>`, 'All clear')}</div>
    ${dashPipeHtml(d.pipe_live || [])}
-   <div class="${DFW()} card">${head('Subsidy in progress', `<span class="pill">${d.subsidy_open.length}</span>`)}${lst(d.subsidy_open, p => `<div class="act"><a href="#/subsidy/${p.id}"><b>${esc(p.title)}</b></a> ${pill(p.subsidy_status, stageCls(p.subsidy_status))} ${p.subsidy_amount ? inr(p.subsidy_amount) : ''}</div>`, 'None')}</div>
-   ${canR('fees') ? `<div class="${DFW()} card" id="dfeas"><p class="mut">Loading…</p></div>` : ''}
+   <div class="${DFW('subsidy')} card">${head('Subsidy in progress', `<span class="pill">${d.subsidy_open.length}</span>`)}${lst(d.subsidy_open, p => `<div class="act"><a href="#/subsidy/${p.id}"><b>${esc(p.title)}</b></a> ${pill(p.subsidy_status, stageCls(p.subsidy_status))} ${p.subsidy_amount ? inr(p.subsidy_amount) : ''}</div>`, 'None')}</div>
+   ${canR('fees') ? `<div class="${DFW('feas')} card" id="dfeas"><p class="mut">Loading…</p></div>` : ''}
+   ${DLC.includes('inc') ? `<div class="${DFW('inc')} card dinc" id="dinc"><p class="mut">Loading…</p></div>` : ''}
 
    ${d.finance ? [['Pipeline value', inr(d.pipeline)], ['Billed', inr(d.billed)], ['Received', inr(d.paid)], ['Outstanding · all projects', inr(d.outstanding)], ['Ad spend (month)', inr(d.spend_month)], ['Cost per lead', inr(d.cpl)]].map(([l, v]) => `<div class="s2 card stat"><b>${v}</b><span>${l}</span></div>`).join('') : ''}
 
@@ -512,6 +516,7 @@ async function pgDashboard() {
 
   </div>`;
   if ($('#dfeas')) dashFeas($('#dfeas'));
+  if ($('#dinc')) dashInc($('#dinc'));
   dashPipeRun();
   $$('[data-qa]').forEach(b => b.onclick = () => { const q = b.dataset.qa; if (q === 'new') leadModal(0); else if (q === 'quote') { sessionStorage.removeItem('lead2quote'); location.hash = '#/quotes/new'; } else if (q === 'cust') customerModal(0); else if (q === 'proj') startModal({}); });
   if ($('#vod')) $('#vod').onclick = () => { LF.appt = 'overdue'; LF.active = 'active'; location.hash = '#/leads'; };

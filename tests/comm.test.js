@@ -91,3 +91,12 @@ test('approval states: waiting and not eligible come before money states', () =>
   assert.deepEqual(COMM.filter(rows, '', 'unset', 0).map(r => r.customer_id), []);
   assert.deepEqual(COMM.filter(rows, 'own lead', 'all', 0).map(r => r.customer_id), [2]);
 });
+
+test('dashboard card My incentive / My commission: staff with Incentive view and BAs, never the admin (owner, 2026-12-09)', () => {
+  assert.equal(COMM.card({ role: 'sales', read: ['incentive'], write: [] }), true);
+  assert.equal(COMM.card({ role: 'accounts', read: ['incentive'], write: ['incentive'] }), true);
+  assert.equal(COMM.card({ role: 'ba', read: [], write: [] }), true);
+  assert.equal(COMM.card({ role: 'admin', read: '*', write: '*' }), false);
+  assert.equal(COMM.card({ role: 'engineer', read: ['leads'], write: [] }), false);
+  assert.equal(COMM.card(null), false);
+});
