@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 96; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 97; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -38,6 +38,10 @@ const ROLE_DEFAULTS = [
 // Lead type: who brought the lead. Meta form leads are always Meta; Own = the staff member's own contact (₹3,000/kW incentive);
 // Meta and Office are company leads (milestone incentive, api/comm.php). The admin confirms it when approving the incentive.
 const LEAD_TYPES = ['own' => 'Own lead', 'office' => 'Office', 'meta' => 'Meta'];
+/* the milestone incentive scheme that was fixed in code until v97: now the first row of inc_schemes (Settings › Incentives) */
+const INC_SEED_START = '2026-11';
+const INC_SEED_OWN = 3000;
+const INC_SEED_TIERS = [[2, 1000], [5, 2000], [null, 3000]];
 function lead_type_of($r, $t = 'leads') {
   $v = (string)($r['lead_type'] ?? ''); if (isset(LEAD_TYPES[$v])) return $v;
   return $t === 'leads' && (trim((string)($r['meta_id'] ?? '')) !== '' || ($r['source'] ?? '') === 'Meta Ads') ? 'meta' : 'office';
@@ -587,6 +591,17 @@ function migrate($db) {
      changes; newest shown on hover in the Subsidy list. at = UTC like subsidy_log. */
   $db->exec("CREATE TABLE IF NOT EXISTS subsidy_remarks(id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, text TEXT DEFAULT '', user_id INTEGER, by TEXT DEFAULT '', at TEXT DEFAULT CURRENT_TIMESTAMP)");
   $db->exec('CREATE INDEX IF NOT EXISTS subsidy_rm_c ON subsidy_remarks(customer_id, id)');
+  /* v97: incentive schemes (Settings › Incentives, api/incscheme.php): the admin's rates per month in place of the fixed ones in code.
+     tiers = JSON [[up to n-th project | null = and onwards, ₹ per kW], …]; notice = shown to staff at sign-in. The scheme that was
+     fixed in code becomes the first row (notice off), once, so every amount stays as it is. */
+  $db->exec("CREATE TABLE IF NOT EXISTS inc_schemes(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT DEFAULT '', start_ym TEXT DEFAULT '', end_ym TEXT DEFAULT '',
+    own_rate REAL DEFAULT 0, tiers TEXT DEFAULT '[]', msg TEXT DEFAULT '', notice INTEGER DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP, updated_by TEXT DEFAULT '')");
+  if (!$db->query("SELECT 1 FROM settings WHERE k='inc_schemes_v1'")->fetch()) {
+    if (!$db->query('SELECT 1 FROM inc_schemes')->fetch())
+      $db->prepare("INSERT INTO inc_schemes(name, start_ym, end_ym, own_rate, tiers, msg, notice, updated_by) VALUES(?,?,'',?,?,'',0,'System')")
+        ->execute(['Milestone scheme', INC_SEED_START, INC_SEED_OWN, json_encode(INC_SEED_TIERS)]);
+    $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('inc_schemes_v1','1')");
+  }
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 

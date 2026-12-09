@@ -125,7 +125,7 @@ function handle_whatsapp($a) {
 /* what settings/get answers (also sent with auth/status?boot=1) */
 function settings_out() {
   if (!can('settings')) { $s = settings(); unset($s['catalog'], $s['role_perms']); return $s + ['modules' => MODULES, 'role_names' => ROLE_NAMES]; }
-  return settings() + ['rule_limits' => RULE_LIMITS, 'rule_names' => RULE_NAMES, 'kseb_defaults' => kseb_defaults(), 'incentive' => ['own_rate' => INC_OWN_RATE, 'tiers' => array_map(fn($t) => [$t[0] === PHP_INT_MAX ? null : $t[0], $t[1]], INC_TIERS), 'start' => INC_START], 'modules' => MODULES, 'role_names' => ROLE_NAMES, 'role_defaults' => array_map(fn($r) => ['read' => $r[0], 'write' => $r[1]], ROLE_DEFAULTS), 'roles_now' => array_map(fn($r) => ['read' => $r[0], 'write' => $r[1]], roles()), 'role_never' => ROLE_NEVER];
+  return settings() + ['rule_limits' => RULE_LIMITS, 'rule_names' => RULE_NAMES, 'kseb_defaults' => kseb_defaults(), 'incentive' => (function () { $c = incs_for(date('Y-m')); return $c ? ['name' => $c['name'], 'own_rate' => $c['own_rate'], 'tiers' => incs_tiers_out($c['tiers']), 'start' => incs_first()] : null; })() /* this month's scheme (Settings › Incentives) */, 'modules' => MODULES, 'role_names' => ROLE_NAMES, 'role_defaults' => array_map(fn($r) => ['read' => $r[0], 'write' => $r[1]], ROLE_DEFAULTS), 'roles_now' => array_map(fn($r) => ['read' => $r[0], 'write' => $r[1]], roles()), 'role_never' => ROLE_NEVER];
 }
 function handle_settings($a) {
   if ($a === 'get') out(settings_out());

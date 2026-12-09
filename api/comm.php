@@ -1,7 +1,7 @@
 <?php
 // Finance › Commission (customers owned by a Business Associate) and Incentive (customers owned by other staff).
-// Commission: the admin types the amount. Incentive (milestone scheme, customers won from INC_START on): the admin approves each
-// staff customer with its lead type, then the amount is calculated; customers won before INC_START keep amounts typed by hand.
+// Commission: the admin types the amount. Incentive (customers won in a month an incentive scheme covers — Settings › Incentives): the admin approves each
+// staff customer with its lead type, then the amount is calculated; customers won in other months keep amounts typed by hand.
 // Both are paid in two parts (amount, date, transaction ID). The admin manages both lists; a role with Incentive "Edit"
 // (Settings → User access) manages the staff incentives too, except their own rows, any commission and approving.
 // A BA / staff member (Incentive "View") sees their own customers switched visible, as "Commission received" / "Incentive received".
@@ -10,10 +10,8 @@
 const COMM_KINDS = ['commission' => 'Commission', 'incentive' => 'Incentive'];
 const COMM_REF_MAX = 80;
 // Milestone incentive. Meta / Office (company) leads: the n-th approved project in the person's calendar month earns the rate of
-// the step it lands on, per kW: 1st–2nd ₹1,000, 3rd–5th ₹2,000, 6th onward ₹3,000. Own leads: ₹3,000 per kW, not counted in the steps.
-const INC_TIERS = [[2, 1000], [5, 2000], [PHP_INT_MAX, 3000]];
-const INC_OWN_RATE = 3000;
-const INC_START = '2026-11'; // first month of the scheme
+// the step it lands on, per kW; own leads one flat rate per kW, not counted in the steps. The rates come from the scheme in force in
+// the month the customer was won (Settings › Incentives, api/incscheme.php); a month no scheme covers has amounts typed by hand.
 const INC_MONTH = "strftime('%Y-%m', c.created, '+330 minutes')"; // the month the customer was won (India time)
 const INC_KW = 'COALESCE(NULLIF(pj.kw,0), NULLIF(c.plant_kw,0), lk.kw, 0)'; // the customer's projects, else their plant capacity, else the kW on the lead
 const INC_JOINS = " LEFT JOIN (SELECT customer_id, SUM(cost) cost, SUM(kw) kw FROM projects GROUP BY customer_id) pj ON pj.customer_id=c.id
@@ -32,7 +30,10 @@ function comm_date($v, $label) {
   if (!$d || $d->format('Y-m-d') !== $v) fail("$label: choose a valid date");
   return $v;
 }
-function inc_rate($n) { foreach (INC_TIERS as [$upto, $rate]) if ($n <= $upto) return $rate; return INC_TIERS[count(INC_TIERS) - 1][1]; }
+/* the rate of the step the n-th company project lands on ($tiers = [[up to | null = and onwards, rate], …]) */
+function inc_rate($n, array $tiers) { foreach ($tiers as [$upto, $rate]) if ($upto === null || $n <= $upto) return (float)$rate; return $tiers ? (float)$tiers[count($tiers) - 1][1] : 0.0; }
+/* is this staff customer's month under a scheme (needs the admin's approval, amount worked out)? */
+function inc_in_scheme($ym) { return incs_for((string)$ym) !== null; }
 function inc_ord($n) { return $n . (($n % 100 >= 11 && $n % 100 <= 13) ? 'th' : (['th', 'st', 'nd', 'rd'][$n % 10] ?? 'th')); }
 function inc_month_label($ym) { $d = DateTime::createFromFormat('!Y-m', (string)$ym); return $d ? $d->format('M Y') : (string)$ym; }
 function inc_kw_txt($kw) { return rtrim(rtrim(number_format((float)$kw, 2, '.', ''), '0'), '.'); }
@@ -40,15 +41,17 @@ function inc_calc_txt($kw, $rate, $why) { return ((float)$kw > 0 ? inc_kw_txt($k
 
 // what every approved staff incentive of the scheme should be: customer_id => [amount, explanation]
 function inc_compute() {
+  $first = incs_first(); if ($first === '') return [];
   $rs = rows("SELECT c.id cid, cm.user_id, COALESCE(NULLIF(c.lead_type,''),'office') lt, " . INC_MONTH . " ym, " . INC_KW . " kw
     FROM commissions cm JOIN customers c ON c.id=cm.customer_id JOIN users u ON u.id=cm.user_id AND u.role NOT IN ('admin','ba')" . INC_JOINS . "
-    WHERE cm.appr='ok' AND " . INC_MONTH . ">=? ORDER BY cm.user_id, ym, c.created, c.id", [INC_START]);
+    WHERE cm.appr='ok' AND " . INC_MONTH . ">=? ORDER BY cm.user_id, ym, c.created, c.id", [$first]);
   $out = []; $n = []; $dup = comm_dupes()['dup'];
   foreach ($rs as $r) {
     if (isset($dup[(int)$r['cid']])) continue; /* the same customer entered twice counts once in the month's steps */
+    $s = incs_for($r['ym']); if (!$s) continue; /* no scheme that month: the amount stays as typed */
     $g = $r['user_id'] . '|' . $r['ym'];
-    if ($r['lt'] === 'own') { $rate = INC_OWN_RATE; $why = 'own lead'; }
-    else { $n[$g] = ($n[$g] ?? 0) + 1; $rate = inc_rate($n[$g]); $why = inc_ord($n[$g]) . ' Meta / Office project in ' . inc_month_label($r['ym']); }
+    if ($r['lt'] === 'own') { $rate = $s['own_rate']; $why = 'own lead'; }
+    else { $n[$g] = ($n[$g] ?? 0) + 1; $rate = inc_rate($n[$g], $s['tiers']); $why = inc_ord($n[$g]) . ' Meta / Office project in ' . inc_month_label($r['ym']); }
     $out[(int)$r['cid']] = [round($rate * (float)$r['kw']), inc_calc_txt($r['kw'], $rate, $why)];
   }
   return $out;
@@ -140,7 +143,7 @@ function comm_rows($where, $args = []) {
     foreach (['customer_id', 'user_id', 'user_active', 'visible', 'auto', 'from_lead'] as $k) $r[$k] = (int)$r[$k];
     $r['id'] = $r['id'] === null ? 0 : (int)$r['id'];
     $r['kind'] = comm_kind_of($r['user_role']);
-    $r['scheme'] = $r['kind'] === 'incentive' && $r['ym'] >= INC_START ? 1 : 0;   // milestone scheme: needs the admin's approval
+    $r['scheme'] = $r['kind'] === 'incentive' && inc_in_scheme($r['ym']) ? 1 : 0;   // a month under a scheme: needs the admin's approval
     $r['pending'] = $r['scheme'] && $r['appr'] === '' ? 1 : 0;
   }
   unset($r);
@@ -153,9 +156,10 @@ function inc_previews(&$rs) {
   foreach ($rs as &$r) {
     if (!$r['pending']) continue;
     $pos = 1; foreach ($done[$r['user_id'] . '|' . $r['ym']] ?? [] as [$at, $id]) if ([$at, $id] < [$r['c_created'], $r['customer_id']]) $pos++;
-    $rate = inc_rate($pos);
+    $s = incs_for($r['ym']); if (!$s) continue;
+    $rate = inc_rate($pos, $s['tiers']); $own = $s['own_rate'];
     $r['preview'] = ['pos' => $pos, 'company' => round($rate * $r['kw']), 'company_txt' => inc_calc_txt($r['kw'], $rate, inc_ord($pos) . ' Meta / Office project in ' . inc_month_label($r['ym'])),
-      'own' => round(INC_OWN_RATE * $r['kw']), 'own_txt' => inc_calc_txt($r['kw'], INC_OWN_RATE, 'own lead')];
+      'own' => round($own * $r['kw']), 'own_txt' => inc_calc_txt($r['kw'], $own, 'own lead'), 'scheme_name' => $s['name']];
   }
   unset($r);
 }
@@ -168,6 +172,7 @@ function comm_can_manage($kind) { return is_admin() || ($kind === 'incentive' &&
 
 function handle_comm($a) {
   $in = body();
+  if (in_array($a, ['inc_list', 'inc_notice', 'scheme_save', 'scheme_notice', 'scheme_delete'], true)) handle_incs($a, $in); /* Settings › Incentives (api/incscheme.php) */
   switch ($a) {
     case 'list': // the whole list for whoever manages it (&mine=1: just my own, as the person paid)
       inc_recalc();
@@ -177,14 +182,14 @@ function handle_comm($a) {
         foreach ($rs as &$r) $r['own'] = !is_admin() && $r['user_id'] === uid() ? 1 : 0; unset($r); // my own row: read-only for me
         if ($kind === 'incentive') inc_previews($rs);
         $people = comm_people(); if (!is_admin()) $people = array_values(array_filter($people, fn($p) => $p['kind'] === 'incentive'));
-        out(['kind' => $kind, 'manage' => true, 'admin' => is_admin(), 'rows' => $rs, 'people' => $people, 'start' => INC_START, 'lead_types' => LEAD_TYPES]);
+        out(['kind' => $kind, 'manage' => true, 'admin' => is_admin(), 'rows' => $rs, 'people' => $people, 'start' => incs_first(), 'lead_types' => LEAD_TYPES]);
       }
       // a BA or staff member: only their own rows the admin made visible, without the admin's note
       $kind = comm_kind_of($_SESSION['role'] ?? '');
       if ($kind === 'incentive' && !can('incentive')) fail('Not allowed for your role', 403);
       $keep = ['customer_id', 'name', 'district', 'amount', 'p1_amount', 'p1_date', 'p1_ref', 'p2_amount', 'p2_date', 'p2_ref', 'cost', 'received', 'kind', 'lead_type', 'ym', 'kw', 'calc', 'auto', 'scheme'];
       $rs = array_map(fn($r) => array_intersect_key($r, array_flip($keep)), comm_fold(comm_rows("cm.user_id=? AND cm.visible=1 AND COALESCE(cm.appr,'')<>'no'", [uid()])));
-      out(['kind' => $kind, 'manage' => false, 'admin' => false, 'rows' => $rs, 'start' => INC_START, 'lead_types' => LEAD_TYPES]);
+      out(['kind' => $kind, 'manage' => false, 'admin' => false, 'rows' => $rs, 'start' => incs_first(), 'lead_types' => LEAD_TYPES]);
 
     case 'milestone': // one person's month: approved Meta / Office projects against the steps, own leads, and what waits for approval
       $who = (int)($_GET['user_id'] ?? 0) ?: uid();
@@ -195,15 +200,16 @@ function handle_comm($a) {
       $ym = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string)($_GET['month'] ?? '')) ? $_GET['month'] : date('Y-m');
       inc_recalc();
       $m = ['company' => 0, 'own' => 0, 'pending' => 0, 'company_amt' => 0.0, 'own_amt' => 0.0];
-      if ($ym >= INC_START) foreach (rows("SELECT COALESCE(cm.appr,'') appr, COALESCE(NULLIF(c.lead_type,''),'office') lt, COALESCE(cm.amount,0) amount
+      $sch = incs_for($ym); $first = incs_first();
+      if ($sch) foreach (rows("SELECT COALESCE(cm.appr,'') appr, COALESCE(NULLIF(c.lead_type,''),'office') lt, COALESCE(cm.amount,0) amount
           FROM customers c LEFT JOIN commissions cm ON cm.customer_id=c.id WHERE COALESCE(NULLIF(cm.user_id,0), c.owner_id)=" . (int)$who . " AND " . INC_MONTH . "=?", [$ym]) as $r) { /* the id inline: a bound value is text, and COALESCE() has no column type to convert it */
         if ($r['appr'] === '') { $m['pending']++; continue; }
         if ($r['appr'] !== 'ok') continue;
         $k = $r['lt'] === 'own' ? 'own' : 'company'; $m[$k]++; $m[$k . '_amt'] += (float)$r['amount'];
       }
-      out($m + ['user_id' => (int)$u['id'], 'name' => $u['name'], 'month' => $ym, 'label' => date('F Y', strtotime($ym . '-01')), 'start' => INC_START, 'start_label' => date('F Y', strtotime(INC_START . '-01')),
-        'scheme' => $ym >= INC_START, 'earned' => $m['company_amt'] + $m['own_amt'], 'own_rate' => INC_OWN_RATE,
-        'tiers' => array_map(fn($t) => [$t[0] === PHP_INT_MAX ? null : $t[0], $t[1]], INC_TIERS)]);
+      out($m + ['user_id' => (int)$u['id'], 'name' => $u['name'], 'month' => $ym, 'label' => date('F Y', strtotime($ym . '-01')), 'start' => $first, 'start_label' => $first === '' ? '' : date('F Y', strtotime($first . '-01')),
+        'scheme' => (bool)$sch, 'scheme_name' => $sch ? $sch['name'] : '', 'earned' => $m['company_amt'] + $m['own_amt'], 'own_rate' => $sch ? $sch['own_rate'] : 0,
+        'tiers' => $sch ? incs_tiers_out($sch['tiers']) : []]);
 
     case 'for_customer': // GET, admin: one customer's commission / incentive for the customer profile tab (row null = no BA or staff member assigned yet)
       if (!is_admin()) fail('Not allowed for your role', 403);
@@ -213,20 +219,21 @@ function handle_comm($a) {
       /* the same customer entered twice: the commission / incentive lives on the other record (dup_of) */
       $keep = comm_dupes()['dup'][$cid] ?? 0;
       if ($keep) out(['customer' => ['id' => (int)$c['id'], 'name' => $c['name']], 'row' => null, 'dup_of' => ['id' => $keep, 'name' => (string)(row('SELECT name FROM customers WHERE id=?', [$keep])['name'] ?? '')],
-        'people' => comm_people(), 'start' => INC_START, 'lead_types' => LEAD_TYPES]);
+        'people' => comm_people(), 'start' => incs_first(), 'lead_types' => LEAD_TYPES]);
       $r = comm_fold(comm_rows('c.id=' . $cid))[0] ?? null;
       if ($r && $r['user_role'] === 'admin') $r = null; /* owned by an admin: on neither list until someone is assigned */
       if ($r && $r['pending']) { /* the approval preview needs the person's month, so work it out over the whole incentive list */
         $all = comm_fold(comm_rows("u.role NOT IN ('admin','ba')")); inc_previews($all);
         foreach ($all as $x) if ($x['customer_id'] === $cid) { $r = $x; break; }
       }
-      out(['customer' => ['id' => (int)$c['id'], 'name' => $c['name']], 'row' => $r, 'people' => comm_people(), 'start' => INC_START, 'lead_types' => LEAD_TYPES]);
+      out(['customer' => ['id' => (int)$c['id'], 'name' => $c['name']], 'row' => $r, 'people' => comm_people(), 'start' => incs_first(), 'lead_types' => LEAD_TYPES]);
 
     case 'candidates': // customers on neither list (no owner, or owned by an admin), to add one by hand
       if (!comm_can_manage('incentive')) fail('Not allowed for your role', 403);
       $dup = comm_dupes()['dup']; /* a duplicate record is not offered: its customer is already on a list as the other record */
-      out(array_values(array_filter(rows("SELECT c.id, c.name, c.phone, c.district, " . INC_MONTH . " ym, EXISTS(SELECT 1 FROM leads l WHERE l.customer_id=c.id) from_lead FROM customers c LEFT JOIN commissions cm ON cm.customer_id=c.id
-        LEFT JOIN users u ON u.id=COALESCE(NULLIF(cm.user_id,0), c.owner_id) WHERE u.id IS NULL OR u.role='admin' ORDER BY c.id DESC LIMIT 2000"), fn($c) => !isset($dup[(int)$c['id']]))));
+      out(array_map(fn($c) => $c + ['scheme' => inc_in_scheme($c['ym']) ? 1 : 0], array_values(array_filter(rows("SELECT c.id, c.name, c.phone, c.district, " . INC_MONTH . " ym, EXISTS(SELECT 1 FROM leads l WHERE l.customer_id=c.id) from_lead FROM customers c LEFT JOIN commissions cm ON cm.customer_id=c.id
+        LEFT JOIN users u ON u.id=COALESCE(NULLIF(cm.user_id,0), c.owner_id) WHERE u.id IS NULL OR u.role='admin' ORDER BY c.id DESC LIMIT 2000"), fn($c) => !isset($dup[(int)$c['id']])))
+        ));
 
     case 'approve': // admin: a staff customer of the scheme is eligible (ok=1, with its lead type) or not (ok=0)
       if (!is_admin()) fail('Only the admin approves incentives', 403);
@@ -271,7 +278,7 @@ function handle_comm($a) {
       if (!is_admin() && $u['role'] === 'ba') fail('Only the admin can record commission for a Business Associate', 403);
       if (!is_admin() && (int)$u['id'] === uid()) fail('You cannot change your own incentive', 403);
       $label = COMM_KINDS[comm_kind_of($u['role'])];
-      $scheme = comm_kind_of($u['role']) === 'incentive' && $c['ym'] >= INC_START;
+      $scheme = comm_kind_of($u['role']) === 'incentive' && inc_in_scheme($c['ym']);
       if ($scheme && ($f['appr'] ?? '') === 'no') fail('This customer was marked not eligible. Approve it first.', 409);
       if ($scheme && ($f['appr'] ?? '') !== 'ok') { // the admin's save (with an amount) approves it; anyone else waits for the admin
         if (!is_admin()) fail('Waiting for the admin to approve this customer', 409);

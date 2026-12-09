@@ -193,6 +193,7 @@ function handle_trash($a) {
           rows('SELECT * FROM trash ORDER BY id DESC LIMIT 500'))]);
     case 'restore':
       need('recycle', true);
+      if (!is_admin() && (row('SELECT kind FROM trash WHERE id=?', [(int)($in['id'] ?? 0)])['kind'] ?? '') === INCS_BIN) fail('Only the admin can restore an incentive scheme', 403); /* it changes incentive amounts */
       $t = trash_restore((int)($in['id'] ?? 0)); audit('restore', 'trash', $t['id'], $t['kind'] . ': ' . $t['label']); out(['ok' => true, 'kind' => $t['kind']]);
     case 'purge': // delete forever (admin)
       if (!is_admin()) fail('Only an admin can delete items for good', 403);
