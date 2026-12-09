@@ -591,3 +591,9 @@ small.qm-hint{display:block}
 .qm-asg b{font-size:16px}
 .qm-asp .qm-hint .btn{margin-left:4px;vertical-align:baseline}
 .qp-gas{display:block;font-size:10px;line-height:13px;font-weight:600;opacity:.9}
+/* customer-scope Additional structure, named in the printed price box (owner, 2026-12-09) */
+.qp-csn{display:flex;align-items:flex-start;padding:8px 12px 8px 10px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;color:#1e2638}
+.qp-csn .qp-tick{height:14px;margin-top:1px}
+.qp-csn b{display:block;font-size:11px;line-height:16px;font-weight:700}
+.qp-csn span{display:block;font-size:10px;line-height:14px;color:#6b7280}
+.qp-csn .qp-spg{display:inline}
