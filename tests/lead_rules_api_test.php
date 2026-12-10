@@ -210,13 +210,23 @@ chk((int)$db->query("SELECT callback_sent FROM leads WHERE id=$lo")->fetchColumn
 $db->exec("UPDATE leads SET status='Contacted' WHERE id=$lo"); call($b, 'disc', 'notifs');
 chk((int)$db->query("SELECT callback_sent FROM leads WHERE id=$lo")->fetchColumn() === 1, 'the same due call back on an open lead does send its reminder');
 
-// ---- 7. The dashboard card keeps a lead until someone claims it; two people claiming at once ----
+// ---- 7. The dashboard card: unclaimed leads from the last 24 hours, until someone claims one; two people claiming at once ----
 $poolHas = fn($who, $id) => (bool)array_filter(call($who, 'meta', 'feed')['pool'] ?? [], fn($x) => (int)$x['id'] === (int)$id);
-$db->exec("INSERT INTO leads(name,phone,status,source,notify,created) VALUES('Pool Old Lead','9877700001','New','Meta Ads',0,datetime('now','-3 day'))");
-$po = (int)$db->lastInsertId();
-chk($poolHas($admin, $po) && $poolHas($a, $po), 'an unclaimed lead stays in the card, even 3 days old and already seen');
+$db->exec("INSERT INTO leads(name,phone,status,source,notify,created) VALUES('Pool Old Lead','9877700001','New','Meta Ads',0,datetime('now','-3 day'))"); $pold = (int)$db->lastInsertId();
+$db->exec("INSERT INTO leads(name,phone,status,source,notify,created) VALUES('Pool Day Old Lead','9877700004','New','Meta Ads',1,datetime('now','-25 hours'))"); $pday = (int)$db->lastInsertId();
+$db->exec("INSERT INTO leads(name,phone,status,source,notify,created) VALUES('Pool Edge Lead','9877700005','New','Meta Ads',0,datetime('now','-23 hours'))"); $pedge = (int)$db->lastInsertId();
+$db->exec("INSERT INTO leads(name,phone,status,source,notify,created) VALUES('Pool New Lead','9877700003','New','Meta Ads',0,datetime('now','-2 hours'))"); $po = (int)$db->lastInsertId();
+chk(!$poolHas($admin, $pold) && !$poolHas($a, $pold) && !$poolHas($admin, $pday), 'only new leads in the card (owner 2026-12-10): unclaimed leads 3 days or 25 hours old are not in it');
+chk($rowOf($admin, $pold) && ($rowOf($admin, $pold)['assigned_to'] ?? 0) == 0, '…they are still on the Leads page, unclaimed');
+chk((bool)array_filter(call($admin, 'meta', 'feed')['leads'] ?? [], fn($x) => (int)$x['id'] === $pday), '…and a 25-hour-old lead not yet seen is still in the bell');
+chk($poolHas($admin, $pedge) && $poolHas($a, $pedge), 'an unclaimed lead 23 hours old is still in the card');
+chk($poolHas($admin, $po) && $poolHas($a, $po), 'a new unclaimed lead is in the card, even already seen');
 $f = call($a, 'meta', 'feed'); $pr = array_values(array_filter($f['pool'] ?? [], fn($x) => (int)$x['id'] === $po))[0] ?? [];
 chk(!empty($pr['masked']) && strpos((string)$pr['phone'], '•') !== false && ($f['pool_n'] ?? 0) >= 1, 'a claimer sees it masked until it is claimed; the card gets the count');
+$fa = call($admin, 'meta', 'feed');
+$want = (int)$db->query("SELECT COUNT(*) FROM leads WHERE COALESCE(assigned_to,0)=0 AND COALESCE(customer_id,0)=0 AND status NOT IN ('Won','Lost') AND created >= datetime('now','-1 day')")->fetchColumn();
+chk(($fa['pool_n'] ?? -1) === $want && !array_filter($fa['pool'] ?? [], fn($x) => strtotime($x['created'] . ' UTC') < time() - 86400), "the card's count is the unclaimed leads of the last 24 hours only ($want), and no row is older");
+$db->exec("DELETE FROM leads WHERE id IN ($pold,$pday,$pedge)");
 // both click Claim at the same moment (curl_multi)
 $mh = curl_multi_init(); $hs = [];
 foreach (['a' => $a, 'b' => $b] as $k => $who) { $ch = curl_init("$base/api.php?m=leads&a=claim"); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $who['jar'], CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode(['id' => $po, 'quiet' => 1]), CURLOPT_HTTPHEADER => ['X-Solarize: 1', 'Content-Type: application/json']]); curl_multi_add_handle($mh, $ch); $hs[$k] = $ch; }

@@ -139,14 +139,14 @@ function bindNl(root) {
 }
 function renderNewLeads() {
   const box = $('#newleads'); if (box) {
-    /* dashboard (owner 2026-12-09): every lead nobody has claimed yet; it stays until someone claims it (api/meta.php feed › pool) */
+    /* dashboard (owner 2026-12-09, narrowed 2026-12-10): leads nobody has claimed yet from the last 24 hours; one leaves when someone claims it or it turns 24 hours old (api/meta.php feed › pool) */
     const R = FEED.pool || [], n = FEED.pool_n ?? R.length, L = R.slice(0, 8);
     clearTimeout(window._poolT); if (n) window._poolT = setTimeout(() => { if (!document.hidden && $('#newleads')) refreshFeed(); }, 15000); /* claimed elsewhere: gone within 15 s */
     /* the dashboard card is the dark "radar" card (styles: #newleads in app2.css); the same rows in the bell panel keep the light look */
-    box.innerHTML = `<div class="card nlc ${n ? 'hot' : ''}"><div class="nlx-bg" aria-hidden="true"></div><div class="bar nlx-h u-m0_0_6"><h3 class="u-m0"><span class="nlx-bell"><i class="i i-bell"></i></span> New leads to contact <span class="pill ${n ? 'r' : ''}">${n}</span> <small class="mut" style="font-weight:400;font-size:12px">waiting to be claimed</small></h3><span class="sp"></span>
+    box.innerHTML = `<div class="card nlc ${n ? 'hot' : ''}"><div class="nlx-bg" aria-hidden="true"></div><div class="bar nlx-h u-m0_0_6"><h3 class="u-m0"><span class="nlx-bell"><i class="i i-bell"></i></span> New leads to contact <span class="pill ${n ? 'r' : ''}">${n}</span> <small class="mut" style="font-weight:400;font-size:12px">last 24 hours · waiting to be claimed</small></h3><span class="sp"></span>
      ${FEED.state.connected ? `<small class="mut nlx-sync"><span class="nlx-live" aria-hidden="true"></span>Synced ${clock(FEED.state.last_ok)}</small> <button class="btn sec sm" id="nlr"><i class="i i-refresh"></i> Refresh</button>` : ''}${n > 8 ? '<a class="btn sec sm" href="#/leads">All</a>' : ''}</div>
      ${L.length ? `<div class="nlx-list">${L.map(poolRow).join('')}</div>` : `<div class="nlx-empty"><div class="nlx-radar" aria-hidden="true"><span></span><span></span><span></span><i></i><b></b></div>
-       <div class="nlx-et"><b>${ME.can_claim ? 'All clear' : 'Claiming is off for you'}</b><p>${!ME.can_claim ? 'New leads waiting to be claimed show here for people who can claim leads. Ask the admin to switch claiming on for your account.' : FEED.state.connected ? 'Every lead has been claimed. New Meta leads appear here as soon as they arrive.' : 'Every lead has been claimed. Connect Meta Lead Ads on the Meta Ads page to get new leads here automatically.'}</p></div></div>`}</div>`;
+       <div class="nlx-et"><b>${ME.can_claim ? 'All clear' : 'Claiming is off for you'}</b><p>${!ME.can_claim ? 'New leads waiting to be claimed show here for people who can claim leads. Ask the admin to switch claiming on for your account.' : FEED.state.connected ? 'No unclaimed leads from the last 24 hours. New Meta leads appear here as soon as they arrive; older ones are on the Leads page.' : 'No unclaimed leads from the last 24 hours. Connect Meta Lead Ads on the Meta Ads page to get new leads here automatically.'}</p></div></div>`}</div>`;
     bindNl(box); if ($('#nlr')) $('#nlr').onclick = e => manualSync(e.currentTarget);
   }
   const p = $('#bellp'); if (p && !p.classList.contains('hide')) drawBellPanel();
