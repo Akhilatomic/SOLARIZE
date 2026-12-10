@@ -418,12 +418,14 @@ function qm_added(): array {
       'GI (galvanised iron, not hot-dip galvanised) frame on legs fixed to the roof purlins, about 1 m above the sheets. Not among the module mounting structure materials recommended by MNRE. Size as per site.',
       ['unit' => 'set', 'qty' => 1, 'picture' => 'assets/quote/pic-elevated.png', 'page' => 'assets/quote/page-sheetroof.jpg',
         'brands' => [['label' => 'FRAME', 'logos' => ['assets/quote/logo-apollo.png', 'assets/quote/logo-jindal.png']]]]],
+    /* materials and the walkway's 3 m (owner, 2026-12-10: "walkway - default length is 3m, ladder material is gp, sliding door material is gi sheet");
+       qm_fix rev 7 brings older catalogues the same */
     ['as-walkway', 'Walkway (sheet roof)', 'addstr', 'Walkway', 'A safe path on the sheet roof, so the panels can be reached and cleaned without stepping on the sheets.',
-      'GI walkway along the panel rows, fixed to the roof purlins. Length as per site.', ['unit' => 'As required', 'qty' => 0, 'picture' => 'assets/quote/pic-walkway.png', 'page' => 'assets/quote/page-sheetroof.jpg']],
+      'GI walkway along the panel rows, fixed to the roof purlins. 3 m as standard; longer as per site.', ['unit' => 'm', 'qty' => 3, 'picture' => 'assets/quote/pic-walkway.png', 'page' => 'assets/quote/page-sheetroof.jpg']],
     ['as-ladder', 'Ladder (sheet roof)', 'addstr', 'Ladder', 'A fixed ladder to climb safely onto the sheet roof for cleaning and service.',
-      'GI fixed ladder up to the roof. Height as per site.', ['unit' => 'no', 'qty' => 1, 'picture' => 'assets/quote/pic-ladder.png', 'page' => 'assets/quote/page-sheetroof.jpg']],
+      'GP (pre-galvanised steel) fixed ladder up to the roof. Height as per site.', ['unit' => 'no', 'qty' => 1, 'picture' => 'assets/quote/pic-ladder.png', 'page' => 'assets/quote/page-sheetroof.jpg']],
     ['as-door', 'Sliding door (sheet roof)', 'addstr', 'Sliding door', 'A sliding opening in the roof sheets, to get onto the roof for cleaning and service.',
-      'GI-framed sliding door in the roof sheets. Size as per site.', ['unit' => 'no', 'qty' => 1, 'picture' => 'assets/quote/pic-door.png', 'page' => 'assets/quote/page-sheetroof.jpg']],
+      'GI sheet sliding door in the roof sheets. Size as per site.', ['unit' => 'no', 'qty' => 1, 'picture' => 'assets/quote/pic-door.png', 'page' => 'assets/quote/page-sheetroof.jpg']],
   ];
 }
 function qm_add_new(PDO $db): void {
@@ -482,7 +484,7 @@ function qm_loan_no_sbi(PDO $db): void {
 /* Changes to products that are ALREADY in a catalogue (qm_added() only inserts new ones). Runs from qm boot; each rev runs once per
    database (settings qm_fix_rev) and only adds what is missing, so an admin's own edits stay. Add a fix = a new `if ($have < N)`
    block and bump QM_FIX_REV. Saved quotations keep printing what they were saved with (their snapshot). */
-const QM_FIX_REV = 6;
+const QM_FIX_REV = 7;
 function qm_fix(PDO $db): void {
   $r = $db->query("SELECT v FROM settings WHERE k='qm_fix_rev'")->fetchColumn();
   $have = $r === false ? 0 : (int)json_decode((string)$r, true);
@@ -540,6 +542,17 @@ function qm_fix(PDO $db): void {
         }
         if ($new !== null) $put->execute([json_encode(array_values($new), JSON_UNESCAPED_UNICODE), $p['id']]);
       }
+    }
+    if ($have < 7) { /* rev 7 (owner, 2026-12-10: "walkway - default length is 3m, ladder material is gp, sliding door material is gi sheet"):
+      the new wording only where the catalogue's own text is still there, and the walkway's 3 m only where it is still "As required" / 0,
+      so an admin's own text or quantity stays */
+      $txt = $db->prepare('UPDATE qm_products SET details=? WHERE code=? AND details=?');
+      foreach ([
+        ['as-walkway', 'GI walkway along the panel rows, fixed to the roof purlins. Length as per site.', 'GI walkway along the panel rows, fixed to the roof purlins. 3 m as standard; longer as per site.'],
+        ['as-ladder', 'GI fixed ladder up to the roof. Height as per site.', 'GP (pre-galvanised steel) fixed ladder up to the roof. Height as per site.'],
+        ['as-door', 'GI-framed sliding door in the roof sheets. Size as per site.', 'GI sheet sliding door in the roof sheets. Size as per site.'],
+      ] as [$code, $old, $new]) $txt->execute([$new, $code, $old]);
+      $db->exec("UPDATE qm_products SET unit='m', qty=3 WHERE code='as-walkway' AND unit='As required' AND qty=0");
     }
     $db->prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v')->execute(['qm_fix_rev', json_encode(QM_FIX_REV)]);
     $db->commit();

@@ -314,7 +314,7 @@ function qmkEdItems(c) {
   const inc = scope && !!d.addstr_inc;
   /* customer scope or included in the quotation amount (owner, 2026-12-01) — per quotation, like the KSEB charges switch */
   const seg = scope ? `<div class="qm-kseg" role="group" aria-label="Who pays for the ${esc(name)}"><span>Price</span><button type="button" data-a="asinc" data-k="0" aria-pressed="${!inc}">Customer scope (charged extra)</button><button type="button" data-a="asinc" data-k="1" aria-pressed="${inc}">Included in the quotation amount</button></div>` : '';
-  const tip = inc ? 'Included in the quotation amount: these items print as rows in the items table (no amount on each row). Tap each item the customer needs; tap again to take it out.'
+  const tip = inc ? 'Included in the quotation amount: these items print in their own Additional structure box after the plant items, with the cost below. Tap each item the customer needs; tap again to take it out.'
     : scope ? 'Customer scope: prints in its own “charged extra” box under the items, with no amount, and is not part of the package price. Tap each item the customer needs; tap again to take it out.'
     : its.length ? 'Tap a product to use it instead.' : 'Tap a product to add it to this quote.';
   return `<section class="qm-sec">${snap}<div class="qm-sh"><h3>${esc(name)}</h3>${its.length ? '' : pill('Not in this quote')}</div>

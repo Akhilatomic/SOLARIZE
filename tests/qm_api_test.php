@@ -120,6 +120,25 @@ chk(count($eg) === 1 && ($eg[0]['cat'] ?? '') === 'structure' && ($eg[0]['pictur
   'the elevated GI structure is our supply: under Mounting structure, with its picture and the sheet-roof page');
 chk(array_column($as, 'picture') === ['assets/quote/pic-walkway.png', 'assets/quote/pic-ladder.png', 'assets/quote/pic-door.png']
   && !array_filter($as, fn($p) => !is_file(__DIR__ . '/../' . $p['picture'])), 'Additional structure items have their pictures');
+/* owner, 2026-12-10: "walkway - default length is 3m, ladder material is gp, sliding door material is gi sheet" */
+$asw = $byCode($boot, 'as-walkway')[0] ?? []; $asl = $byCode($boot, 'as-ladder')[0] ?? []; $asd = $byCode($boot, 'as-door')[0] ?? [];
+chk(($asw['unit'] ?? '') === 'm' && (float)($asw['qty'] ?? 0) === 3.0 && str_contains($asw['details'] ?? '', '3 m as standard')
+  && str_starts_with($asl['details'] ?? '', 'GP (pre-galvanised steel)') && str_starts_with($asd['details'] ?? '', 'GI sheet sliding door'), 'new catalogue: walkway 3 m, ladder in GP, sliding door in GI sheet');
+if ($dbPath && is_file($dbPath)) { /* an older catalogue (the live site): fix rev 7 rewords the shipped texts, keeps an admin's own text and quantity */
+  $pdo = new PDO('sqlite:' . $dbPath);
+  $pdo->exec("UPDATE qm_products SET unit='As required', qty=0, details='GI walkway along the panel rows, fixed to the roof purlins. Length as per site.' WHERE code='as-walkway'");
+  $pdo->exec("UPDATE qm_products SET details='Our own ladder text.' WHERE code='as-ladder'");
+  $pdo->exec("UPDATE qm_products SET details='GI-framed sliding door in the roof sheets. Size as per site.' WHERE code='as-door'");
+  $pdo->exec("UPDATE settings SET v='6' WHERE k='qm_fix_rev'"); $pdo = null;
+  call($admin, 'qm', 'boot'); $b8 = call($admin, 'qm', 'boot');
+  $w8 = $byCode($b8, 'as-walkway')[0] ?? []; $l8 = $byCode($b8, 'as-ladder')[0] ?? []; $d8 = $byCode($b8, 'as-door')[0] ?? [];
+  chk(($w8['unit'] ?? '') === 'm' && (float)($w8['qty'] ?? 0) === 3.0 && ($w8['details'] ?? '') === ($asw['details'] ?? '-') && ($d8['details'] ?? '') === ($asd['details'] ?? '-'), 'older catalogue: walkway 3 m and the new wording');
+  chk(($l8['details'] ?? '') === 'Our own ladder text.', "older catalogue: an admin's own ladder text stays");
+  $pdo = new PDO('sqlite:' . $dbPath); $pdo->prepare("UPDATE qm_products SET details=? WHERE code='as-ladder'")->execute([$asl['details'] ?? '']);
+  $pdo->exec("UPDATE qm_products SET qty=5 WHERE code='as-walkway'"); $pdo->exec("UPDATE settings SET v='6' WHERE k='qm_fix_rev'"); $pdo = null;
+  chk((float)(($byCode(call($admin, 'qm', 'boot'), 'as-walkway')[0] ?? [])['qty'] ?? 0) === 5.0, "an admin's own walkway length stays");
+  $pdo = new PDO('sqlite:' . $dbPath); $pdo->exec("UPDATE qm_products SET qty=3 WHERE code='as-walkway'"); $pdo = null;
+}
 if ($dbPath && is_file($dbPath)) { /* a catalogue that got the rev 7 products before they had pictures (the live site): qm_fix rev 2 adds them, an admin's own picture stays */
   $pdo = new PDO('sqlite:' . $dbPath);
   $pdo->exec("UPDATE qm_products SET picture='', page='' WHERE code IN ('as-walkway','as-ladder')"); $pdo->exec("UPDATE qm_products SET picture='qm-0123456789abcdef01234567.png', page='qm-89abcdef0123456789abcdef.jpg' WHERE code='as-door'");

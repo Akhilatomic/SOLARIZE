@@ -360,6 +360,8 @@ test('qtyText', () => {
   assert.equal(QM.qtyText({ unit: 'earth pits', qty: 3, qty_note: '' }).main, '3 earth pits');
   assert.equal(QM.qtyText({ unit: 'set', qty: 1, qty_note: '' }).main, '1 set');
   assert.equal(QM.qtyText({ unit: 'plant', qty: 1, qty_note: '' }).main, '1 plant');
+  assert.equal(QM.qtyText({ unit: 'm', qty: 3, qty_note: '' }).main, '3 m', 'the walkway: 3 m as standard (owner, 2026-12-10)');
+  assert.deepEqual([QM.qtyText({ unit: 'm', qty: 0 }).main, QM.qtyText({ unit: 'no', qty: 0 }).main], ['As required', 'As required'], 'no quantity is never a bare unit');
   const plus = { unit: 'no', qty: 4, qty_note: '', wp: 600, name: 'Solar panels', details: 'Premier 600+ Wp' };
   const plain = { unit: 'no', qty: 4, qty_note: '', wp: 600, name: 'Solar panels', details: 'Premier 600 Wp' };
   assert.deepEqual(QM.qtyText(plus, { dcKwp: 2.4 }), { main: '4 nos', note: '2.4+ kWp' });
