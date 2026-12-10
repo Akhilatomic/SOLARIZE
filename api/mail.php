@@ -431,6 +431,14 @@ function mail_trk_page($title, $text, $extra, $kind) {
 function handle_mail($a) {
   $in = body();
   switch ($a) {
+    case 'trk_recent': // GET ?days=7|30 — the dashboard "Email delivery" card: the emails I sent from the CRM, newest first, each with its delivery status, and the counts
+      need('email'); $days = (int)($_GET['days'] ?? 7) === 30 ? 30 : 7;
+      $rs = rows("SELECT s.*, a.email from_email, a.bounce_at scan, COALESCE(c.name, l.name, '') who FROM mail_sent s LEFT JOIN mail_accounts a ON a.id=s.acct_id
+        LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN leads l ON l.id=s.lead_id WHERE s.user_id=? AND s.sent_at>? ORDER BY s.sent_at DESC, s.id DESC LIMIT 300", [uid(), time() - $days * 86400]);
+      $n = ['sent' => 0, 'delivered' => 0, 'opened' => 0, 'confirmed' => 0, 'delayed' => 0, 'failed' => 0]; $o = [];
+      foreach ($rs as $r) { $v = mail_trk_view($r, (int)$r['scan']); $n[$v['st']]++;
+        $o[] = ['subject' => (string)$r['subject'], 'from' => (string)$r['from_email'], 'who' => (string)$r['who'], 'customer_id' => (int)$r['customer_id'] ?: null, 'lead_id' => (int)$r['lead_id'] ?: null, 'trk' => $v]; }
+      out(['days' => $days, 'n' => $n, 'total' => count($o), 'rows' => $o]);
     case 'config': // GET — my mailboxes (no passwords), the one I used last, and the provider presets
       need('email'); $as = mail_accts(uid());
       $cur = (int)(row('SELECT id FROM mail_accounts WHERE user_id=? ORDER BY last_used DESC, id DESC LIMIT 1', [uid()])['id'] ?? 0);

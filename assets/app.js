@@ -420,7 +420,8 @@ function dashPipeRun() {
 /* dashboard list cards (Payments due, Project pipeline, Subsidy in progress, Feasibility, My incentive): one row of equal cards, four at most;
    five go three over two. DLC = the cards this user gets, set by pgDashboard before the page is drawn. */
 let DLC = ['pipe', 'subsidy'];
-const DFW = k => { const n = DLC.length, i = DLC.indexOf(k); return n >= 5 ? (i < 3 ? 's4' : 's6') : n === 4 ? 's3' : n === 3 ? 's4' : n === 2 ? 's6' : 's12'; };
+const DFW = k => { const n = DLC.length, i = DLC.indexOf(k), rows = { 5: [3, 2], 6: [3, 3], 7: [4, 3], 8: [4, 4] }[n] || [n]; /* cards per row */
+  let r = 0, seen = 0; while (r < rows.length - 1 && i >= seen + rows[r]) seen += rows[r++]; return 's' + Math.max(3, 12 / rows[r]); };
 /* Dashboard › Feasibility (owner's rule 2026-11-20): the KSEB feasibility fee list at a glance — how many are pending, demanded,
    valid, expiring and expired, and every paid one with the days left before it runs out (soonest first). A customer whose
    registration fee is paid is left out: their feasibility has done its job. Clicking opens Finance › Feasibility fee. */
@@ -444,7 +445,7 @@ async function dashFeas(box) {
 }
 async function pgDashboard() {
   const d = await api('dashboard', 'get');
-  DLC = [d.finance && 'dues', 'pipe', 'subsidy', canR('fees') && 'feas', typeof dashIncShow === 'function' && dashIncShow(ME) && 'inc'].filter(Boolean);
+  DLC = [d.finance && 'dues', 'pipe', 'subsidy', canR('fees') && 'feas', typeof dashIncShow === 'function' && dashIncShow(ME) && 'inc', d.mail_acc > 0 && canR('email') && 'mail'].filter(Boolean);
   const first = (ME.name || '').split(' ')[0], noName = ME.role === 'admin' && /^(admin|administrator)$/i.test((ME.name || '').trim()); /* the first admin account was made with the name "Admin" */
   const hr = new Date().getHours(), gm = hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening';
   const vs = n => `${n >= 0 ? '+' : '-'}${Math.abs(n)}% vs last month`;
@@ -502,6 +503,7 @@ async function pgDashboard() {
    <div class="${DFW('subsidy')} card">${head('Subsidy in progress', `<span class="pill">${d.subsidy_open.length}</span>`)}${lst(d.subsidy_open, p => `<div class="act"><a href="#/subsidy/${p.id}"><b>${esc(p.title)}</b></a> ${pill(p.subsidy_status, stageCls(p.subsidy_status))} ${p.subsidy_amount ? inr(p.subsidy_amount) : ''}</div>`, 'None')}</div>
    ${canR('fees') ? `<div class="${DFW('feas')} card" id="dfeas"><p class="mut">Loading…</p></div>` : ''}
    ${DLC.includes('inc') ? `<div class="${DFW('inc')} card dinc" id="dinc"><p class="mut">Loading…</p></div>` : ''}
+   ${DLC.includes('mail') ? `<div class="${DFW('mail')} card dmail" id="dmail"><p class="mut">Loading…</p></div>` : ''}
 
    ${d.finance ? [['Pipeline value', inr(d.pipeline)], ['Billed', inr(d.billed)], ['Received', inr(d.paid)], ['Outstanding · all projects', inr(d.outstanding)], ['Ad spend (month)', inr(d.spend_month)], ['Cost per lead', inr(d.cpl)]].map(([l, v]) => `<div class="s2 card stat"><b>${v}</b><span>${l}</span></div>`).join('') : ''}
 
@@ -517,6 +519,7 @@ async function pgDashboard() {
   </div>`;
   if ($('#dfeas')) dashFeas($('#dfeas'));
   if ($('#dinc')) dashInc($('#dinc'));
+  if ($('#dmail')) dashMail($('#dmail'));
   dashPipeRun();
   if ($('#dnm')) $('#dnm').onclick = async () => {
     const n = await askText('What is your name?\n\nThe dashboard greets you with it, and it shows on the leads, notes and changes you make (in place of "Admin"). You can change it later on the Users page.');

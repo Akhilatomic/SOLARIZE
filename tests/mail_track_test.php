@@ -176,5 +176,17 @@ $uid = (int)(array_values(array_filter(call($admin, 'mail', 'list', null, "&fold
 $g = call($admin, 'mail', 'get', null, "&folder=Sent&uid=$uid&acct=$acct");
 chk(($g['trk']['st'] ?? '') === 'confirmed' && ($g['trk']['rcpts'] ?? '') === 'priya@customer.test', 'opening the email shows its delivery status');
 
+// 11. the dashboard "Email delivery" card (trk_recent): my emails of the last 7 / 30 days, each with its status, and the counts
+$tr = call($admin, 'mail', 'trk_recent'); $byS = array_column(array_map(fn($r) => [$r['subject'], $r['trk']['st']], $tr['rows'] ?? []), 1, 0);
+chk(($tr['days'] ?? 0) === 7 && $tr['total'] === count($tr['rows']) && array_sum($tr['n']) === $tr['total'] && $tr['total'] >= 5, 'trk_recent: 7 days by default; one count per status, adding up to the emails listed');
+chk(($byS['Quotation 5 kW'] ?? '') === 'confirmed' && ($byS['Site visit'] ?? '') === 'failed' && $tr['n']['confirmed'] >= 1 && $tr['n']['failed'] >= 1, 'each email carries the same status as in Sent (confirmed, not delivered)');
+$at = array_map(fn($r) => $r['trk']['sent_at'], $tr['rows']); $at2 = $at; rsort($at2);
+chk($at === $at2 && !array_filter($tr['rows'], fn($r) => $r['from'] !== 'boss.mt@jasper.test'), 'newest first, each with the address it was sent from');
+$dbx("UPDATE mail_sent SET sent_at=sent_at-8*86400 WHERE subject='Invoice'");
+$t7 = call($admin, 'mail', 'trk_recent', null, '&days=7'); $t30 = call($admin, 'mail', 'trk_recent', null, '&days=30'); $t5 = call($admin, 'mail', 'trk_recent', null, '&days=5');
+chk(!in_array('Invoice', array_column($t7['rows'], 'subject')) && in_array('Invoice', array_column($t30['rows'], 'subject')) && $t30['total'] === $t7['total'] + 1 && ($t5['days'] ?? 0) === 7, 'an email of 8 days ago shows under 30 days only; other periods mean 7');
+chk((call($s, 'mail', 'trk_recent')['total'] ?? -1) === 0, "another user sees none of the admin's emails on their card");
+chk((call($admin, 'dashboard', 'get')['mail_acc'] ?? 0) >= 1 && (call($s, 'dashboard', 'get')['mail_acc'] ?? 0) === 1, 'the dashboard knows who has an address (the card shows only for them)');
+
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

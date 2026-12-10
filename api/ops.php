@@ -62,6 +62,7 @@ function handle_dashboard() {
   ];
   if (can('service') && !$ba) $extra += svc_dash_counts(); /* Service desk tiles (a BA never has the desk) */
   if (can('tasks')) $extra += tsk_dash_counts(); /* my tasks due today / overdue (api/tasks.php) */
+  if (can('email')) $extra['mail_acc'] = (int)(row('SELECT COUNT(*) n FROM mail_accounts WHERE user_id=?', [uid()])['n'] ?? 0); /* the "Email delivery" card (app19.js dashMail) */
   if (!can('finance')) { $pipeline = $billed = $paid = $spendM = 0; $overdue = []; }
   out($extra + ['finance' => can('finance') ? 1 : 0, 'leads_month' => $leadsM, 'won_month' => $wonM, 'conversion' => $leadsM ? round($wonM / $leadsM * 100) : 0, 'spend_month' => $spendM,
     'cpl' => $adLeadsM ? round($spendM / $adLeadsM) : 0, 'pipeline' => $pipeline, 'billed' => $billed, 'paid' => $paid, 'outstanding' => max(0, $billed - $paid),

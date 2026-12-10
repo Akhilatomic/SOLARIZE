@@ -181,6 +181,7 @@ async function refreshNotifs() {
     fresh.filter(n => DISC_TSK[n.kind]).slice(0, 3).forEach(n => discDesk(DISC_TSK[n.kind], n.text, discTskGo(n)));
     fresh.filter(n => DISC_MAIL[n.kind]).slice(0, 3).forEach(n => discDesk(DISC_MAIL[n.kind], n.text, discMailGo(n)));
     if (fresh.some(n => DISC_MAIL[n.kind]) && $('#emls') && typeof emList === 'function') emList(); /* the open Email page shows the new status */
+    if (fresh.some(n => DISC_MAIL[n.kind]) && $('#dmail') && typeof dashMail === 'function') dashMail($('#dmail')); /* and the dashboard card */
     fresh.filter(n => DISC_REF[n.kind]).slice(0, 3).forEach(n => discDesk(DISC_REF[n.kind], n.text, discRefGo(n)));
     if (fresh.some(n => DISC_REF[n.kind]) && location.hash.startsWith('#/referrals')) route(); /* the open Referrals page shows the new reward */
     fresh.filter(n => n.kind === 'leave').slice(0, 3).forEach(n => discDesk('Leave', n.text, '#/leaves'));

@@ -2281,3 +2281,31 @@ tr.adt-x>td{background:var(--fill-2)!important;padding-top:8px;padding-bottom:12
 .emtrk-tl li b{font-weight:600;margin-right:6px}.emtrk-tl li span{color:var(--muted)}.emtrk-tl li small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px;overflow-wrap:anywhere}
 .emtrk-n{margin:6px 0 0;font-size:12px;color:var(--muted)}
 .xdav.cbav.emtk-bad{background:var(--red-tint)}.xdav.cbav.emtk-bad .i{background:var(--red-text)}.xdav.cbav.emtk-ok{background:var(--green-tint)}.xdav.cbav.emtk-ok .i{background:var(--green-text)}
+/* ===== Dashboard "Email delivery" card (app19.js dashMail; owner 2026-12-10) ===== */
+.dml-p{display:inline-flex;padding:2px;border-radius:9px;background:var(--fill-2);gap:2px}
+.dml-p button{all:unset;cursor:pointer;font-size:11.5px;font-weight:600;color:var(--muted);padding:3px 8px;border-radius:7px;white-space:nowrap}
+.dml-p button.on{background:var(--white);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}.dml-p button:focus-visible{box-shadow:0 0 0 2px var(--blue)}
+.dml-ok{color:var(--green-text);font-weight:600}
+.dml-bar{display:flex;height:8px;border-radius:8px;overflow:hidden;gap:2px;margin:2px 0 10px;background:var(--fill-2)}
+.dml-bar i{display:block;min-width:6px;transform-origin:left;animation:dmlGrow .7s cubic-bezier(.2,.8,.2,1) both}
+.dml-bar .t-confirmed{background:var(--green)}.dml-bar .t-delivered{background:#86d79c}.dml-bar .t-opened{background:var(--teal)}
+.dml-bar .t-sent{background:var(--line-strong)}.dml-bar .t-delayed{background:var(--orange)}.dml-bar .t-failed{background:var(--red)}
+button.dfs-c{border:0;font:inherit;cursor:pointer;font-size:11px}
+.dfs-c.on{background:var(--white);box-shadow:0 0 0 2px var(--blue)}.dfs-c:focus-visible{outline:none;box-shadow:0 0 0 2px var(--blue)}
+.dml-l{display:flex;flex-direction:column;gap:2px;max-height:260px}
+.dml-r{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;padding:8px 6px;border-radius:10px;border-bottom:1px solid var(--line)}
+.dml-r:hover{background:var(--fill-2)}.dml-r:focus-visible{box-shadow:inset 0 0 0 2px var(--blue)}
+.dml-r .emtk{flex:none;min-width:92px;justify-content:center}
+.dml-r.t-failed,.dml-r.t-delayed{background:linear-gradient(90deg,var(--red-tint),transparent 70%)}.dml-r.t-delayed{background:linear-gradient(90deg,var(--orange-tint),transparent 70%)}
+.dml-t{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.35}
+.dml-t b{font-size:13.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dml-t small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dml-r>.i{width:13px;height:13px;background:var(--faint);flex:none}
+.dml-f{margin-top:8px;text-align:right;font-size:12.5px}.dml-f a{color:var(--blue-text);text-decoration:none;font-weight:600}.dml-f a:hover{text-decoration:underline}
+.dml-e{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:18px 8px;color:var(--muted);font-size:13px}
+.dml-e>.i{width:34px;height:34px;background:var(--faint)}.dml-e p{margin:0}
+.dml-e .lnk{all:unset;cursor:pointer;color:var(--blue-text);font-weight:600}.dml-e .lnk:hover{text-decoration:underline}
+.dml-m h3{margin:0 34px 4px 0;font-size:18px;overflow-wrap:anywhere}.dml-m>p{margin:0 0 4px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}.dml-m>p a{color:var(--blue-text)}
+.dml-mf{display:flex;justify-content:flex-end;margin-top:14px}
+@keyframes dmlGrow{from{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){.dml-bar i{animation:none}}

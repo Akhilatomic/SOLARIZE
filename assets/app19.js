@@ -260,7 +260,7 @@ async function composeMail(o = {}) {
    What happens next (delivered, opened, confirmed, not delivered) comes as bell lines and shows on the email in Sent (emTrkChip /
    emTrkPanel), from api/mail.php mail_trk_*. ---- */
 const mailAddrs = s => String(s || '').split(/[,;\s]+/).map(x => x.replace(/^[<"']+|[>"']+$/g, '')).filter(x => x.includes('@'));
-const EM_TRK = { sent: ['Sent', 'clock', 'Sent · checking delivery'], delivered: ['Delivered', 'check', 'Delivered: their mail server took it'], opened: ['Opened', 'eye', 'Opened by the recipient'],
+const EM_TRK = { sent: ['Checking', 'clock', 'Sent · checking delivery'], delivered: ['Delivered', 'check', 'Delivered: their mail server took it'], opened: ['Opened', 'eye', 'Opened by the recipient'],
   confirmed: ['Confirmed', 'check', 'The recipient confirmed they received it'], delayed: ['Delayed', 'clock', 'Delayed: their mail server has not taken it yet'], failed: ['Not delivered', 'alert', 'Not delivered: it bounced'] };
 function emSendPop(to, from) {
   const old = $('#emsp'); if (old) old.remove();
@@ -303,6 +303,43 @@ function emSendPop(to, from) {
       p.onkeydown = e => { if (e.key === 'Escape') close(); };
     }
   };
+}
+/* ---- Dashboard "Email delivery" card (owner 2026-12-10: "dashboard — add new email reception confirmation card which shows email status").
+   What I sent from the CRM in the last 7 / 30 days: a bar of the statuses, a count per status (tap one to show only those), then the
+   emails, those that need a look (not delivered, delayed) first, then the newest; tapping one opens its delivery steps (emTrkPanel).
+   Shown when I have an address (dashboard mail_acc); refreshed by delivery bell lines (app9.js). api/mail.php trk_recent. ---- */
+const DMAIL = { days: 7, f: '' };
+const DMAIL_CH = [['sent', 'Checking', ''], ['delivered', 'Delivered', 'g'], ['opened', 'Opened', 'b'], ['confirmed', 'Confirmed', 'g'], ['failed', 'Not delivered', 'r']];
+async function dashMail(box) {
+  let d; try { d = await api('mail', 'trk_recent', undefined, '&days=' + DMAIL.days); }
+  catch (e) { if (box.isConnected) box.innerHTML = '<div class="ch"><h3>Email delivery</h3></div><p class="mut">Could not load your sent emails.</p>'; return; }
+  if (!box.isConnected) return;
+  const n = Object.assign({ sent: 0, delivered: 0, opened: 0, confirmed: 0, delayed: 0, failed: 0 }, d.n), all = d.rows || [], tot = all.length;
+  const cnt = k => k === 'failed' ? n.failed + n.delayed : n[k]; /* a delay also needs a look: it is counted with "Not delivered" and marked Delayed */
+  const reached = n.delivered + n.opened + n.confirmed, need = { failed: 0, delayed: 1 };
+  if (DMAIL.f && !cnt(DMAIL.f)) DMAIL.f = '';
+  const rows = all.filter(r => !DMAIL.f || r.trk.st === DMAIL.f || (DMAIL.f === 'failed' && r.trk.st === 'delayed')).sort((a, b) => (need[a.trk.st] ?? 2) - (need[b.trk.st] ?? 2));
+  const seg = k => n[k] ? `<i class="t-${k}" style="flex:${n[k]}" title="${esc(EM_TRK[k][0])}: ${n[k]}"></i>` : '';
+  box.innerHTML = `<div class="ch"><h3>Email delivery</h3><span class="pill ${n.failed ? 'r' : n.delayed ? 'y' : ''}">${tot}</span><span class="dml-p" role="group" aria-label="Period">${[7, 30].map(x => `<button type="button" data-md="${x}" class="${DMAIL.days === x ? 'on' : ''}" aria-pressed="${DMAIL.days === x}">${x} days</button>`).join('')}</span></div>
+    <small class="mut dsh-sub">Emails you sent from the CRM${tot ? ` · <b class="dml-ok">${reached} of ${tot} reached them</b>${n.confirmed ? `, ${n.confirmed} confirmed by them` : ''}` : ''}</small>
+    ${tot ? `<div class="dml-bar" aria-hidden="true">${['confirmed', 'opened', 'delivered', 'sent', 'delayed', 'failed'].map(seg).join('')}</div>
+    <div class="dfs-s dml-s">${DMAIL_CH.map(([k, l, c]) => `<button type="button" class="dfs-c${cnt(k) && c ? ' ' + c : ''}${DMAIL.f === k ? ' on' : ''}" data-mf="${k}" aria-pressed="${DMAIL.f === k}" title="${esc(EM_TRK[k][2])}${k === 'failed' && n.delayed ? ` (${n.delayed} delayed)` : ''}"><b>${cnt(k)}</b><span>${l}</span></button>`).join('')}</div>
+    <div class="scroll dml-l">${rows.slice(0, 40).map(r => `<button type="button" class="dml-r t-${r.trk.st}" data-mi="${all.indexOf(r)}">${emTrkChip(r.trk)}<span class="dml-t"><b>${esc(r.subject || '(no subject)')}</b><small>To ${esc(r.who || r.trk.rcpts)} · ${esc(emWhen(r.trk.sent_at))}</small></span><i class="i i-chev"></i></button>`).join('')}</div>
+    <div class="dml-f"><a href="#/email/sent">Open Sent folder</a></div>`
+    : `<div class="dml-e"><i class="i i-mail"></i><p>No emails sent from the CRM in the last ${DMAIL.days} days.${DMAIL.days === 7 ? ' <button type="button" class="lnk" data-md="30">Show 30 days</button>' : ''}</p><button type="button" class="btn sm" id="dmlnew"><i class="i i-plus"></i> New email</button></div>`}`;
+  $$('[data-md]', box).forEach(b => b.onclick = () => { DMAIL.days = +b.dataset.md; DMAIL.f = ''; dashMail(box); });
+  $$('[data-mf]', box).forEach(b => b.onclick = () => { DMAIL.f = DMAIL.f === b.dataset.mf ? '' : b.dataset.mf; dashMail(box); });
+  $$('[data-mi]', box).forEach(b => b.onclick = () => dashMailOne(all[+b.dataset.mi]));
+  if ($('#dmlnew', box)) $('#dmlnew', box).onclick = () => composeMail({ onSent: () => dashMail(box) });
+}
+// one email from the card: who it went to and its delivery steps
+function dashMailOne(r) {
+  const who = r.customer_id ? `<a href="#/customers/${r.customer_id}" data-dmx>${esc(r.who)}</a>` : r.lead_id ? `<a href="#" data-lead="${r.lead_id}">${esc(r.who)}</a>` : '';
+  const m = modal(`<div class="dml-m"><h3>${esc(r.subject || '(no subject)')}</h3>
+    <p class="mut">To ${esc(r.trk.rcpts)}${who ? ` · ${who}` : ''}<br>From ${esc(r.from)}</p>${emTrkPanel(r.trk)}
+    <div class="dml-mf"><a class="btn sec" href="#/email/sent" data-dmx><i class="i i-upload"></i> Open Sent folder</a></div></div>`);
+  $$('[data-dmx]', m).forEach(a => a.addEventListener('click', () => m.remove()));
+  $$('[data-lead]', m).forEach(a => a.onclick = e => { e.preventDefault(); m.remove(); if (typeof leadModal === 'function') leadModal(+a.dataset.lead); });
 }
 // the status chip on an email in the list
 function emTrkChip(t) { if (!t) return ''; const k = EM_TRK[t.st] ? t.st : 'sent'; return `<span class="emtk t-${k}" title="${esc(EM_TRK[k][2])}"><i class="i i-${EM_TRK[k][1]}"></i>${EM_TRK[k][0]}</span>`; }
