@@ -194,10 +194,12 @@ chk(!$poolHas($admin, $po) && !$poolHas($a, $po) && !$poolHas($b, $po), 'a claim
 $db->exec("INSERT INTO leads(name,phone,status,source,created) VALUES('Pool Lost Lead','9877700002','Lost','Meta Ads',datetime('now'))");
 chk(!$poolHas($admin, (int)$db->lastInsertId()), 'a lost lead is not waiting to be claimed');
 // the same claim statement raced by two separate PHP processes (the live server runs several workers): each lead is won once
+// the pause between claims spins rather than sleeps: on Windows a sleep ends on the 15.6 ms clock tick, so both processes woke in step,
+// the first to the lock took it again every tick and the other waited out the whole run (about 1 run in 3 ended 20 + 0)
 $ids = []; for ($i = 0; $i < 20; $i++) { $db->exec("INSERT INTO leads(name,phone,status,source,created) VALUES('Race $i','98777100" . str_pad((string)$i, 2, '0', STR_PAD_LEFT) . "','New','Meta Ads',datetime('now'))"); $ids[] = (int)$db->lastInsertId(); }
 $sql = (string)preg_match('/\$n = q\("(UPDATE leads SET assigned_to=\?, claimed_at=\?, updated=CURRENT_TIMESTAMP WHERE id=\? AND \(assigned_to IS NULL OR assigned_to=0\))"/', file_get_contents(dirname(__DIR__) . '/api/claims.php'), $mm) ? $mm[1] : '';
 chk($sql !== '', 'the claim endpoint still uses the one conditional update');
-$code = '$d=new PDO("sqlite:".$argv[1]);$d->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$d->exec("PRAGMA busy_timeout=10000");$s=$d->prepare($argv[3]);$w=[];while(microtime(true)<(float)$argv[4])usleep(200);foreach(explode(",",$argv[2]) as $i){$s->execute([(int)$argv[5],gmdate("Y-m-d H:i:s"),(int)$i]);if($s->rowCount())$w[]=$i;usleep(4000);}echo implode(",",$w);';
+$code = '$d=new PDO("sqlite:".$argv[1]);$d->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$d->exec("PRAGMA busy_timeout=10000");$s=$d->prepare($argv[3]);$w=[];while(microtime(true)<(float)$argv[4])usleep(200);foreach(explode(",",$argv[2]) as $i){$s->execute([(int)$argv[5],gmdate("Y-m-d H:i:s"),(int)$i]);if($s->rowCount())$w[]=$i;$z=microtime(true)+0.004;while(microtime(true)<$z);}echo implode(",",$w);';
 $go = sprintf('%.3f', microtime(true) + 1.5); $pp = []; $out = [];
 foreach ([$U['a'], $U['b']] as $k => $uidN) { $cmd = [PHP_BINARY, '-r', $code, $dbPath, implode(',', $k ? array_reverse($ids) : $ids), $sql, $go, (string)$uidN]; $pp[$k] = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$k]); }
 foreach ($pp as $k => $p) { $out[$k] = array_filter(explode(',', trim(stream_get_contents($pipes[$k][1])))); $er = trim(stream_get_contents($pipes[$k][2])); if ($er !== '') echo "  race stderr $k: " . substr($er, 0, 300) . "
