@@ -287,12 +287,17 @@ function acc_sup_v4_data($bat = 'Batteries') {
    category "Batteries" (added to settings acc_groups so it shows as an added category). */
 function acc_sup_v4($db) {
   if ($db->query("SELECT 1 FROM settings WHERE k='acc_sup_v4'")->fetch()) return;
+  acc_sup_bills($db, 'acc_sup_v4', acc_sup_v4_data(acc_bat_grp($db)));
+}
+/* The battery category: one the owner already made whose name starts with "batter" (any case), else "Batteries" is added to settings
+   acc_groups so it shows as an added category. */
+function acc_bat_grp($db) {
   $own = json_decode((string)($db->query("SELECT v FROM settings WHERE k='acc_groups'")->fetchColumn() ?: ''), true);
   $own = is_array($own) ? array_values(array_map('strval', $own)) : [];
   $bat = '';
   foreach (array_merge($own, $db->query("SELECT DISTINCT grp FROM acc_materials WHERE grp IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN)) as $g) if (!$bat && stripos(trim((string)$g), 'batter') === 0) $bat = (string)$g;
   if (!$bat) { $bat = 'Batteries'; $own[] = $bat; $db->prepare("INSERT OR REPLACE INTO settings(k,v) VALUES('acc_groups',?)")->execute([json_encode($own)]); }
-  acc_sup_bills($db, 'acc_sup_v4', acc_sup_v4_data($bat));
+  return $bat;
 }
 /* The owner named the supplier of the Deye list afterwards (2026-11-28): Rensolve, distributor. Once (flag acc_sup_v5): Rensolve is added
    and each Deye item still on the list (by name) gets Rensolve's price as a supplier price, which its dealer price follows; nothing new
@@ -458,6 +463,26 @@ function acc_sup_v7_data() {
     'paper' => ['WhatsApp price list', '2026-12-06'], 'said' => 'On the price list: ', 'keep' => true, 'items' => $items]];
 }
 function acc_sup_v7($db) { acc_sup_bills($db, 'acc_sup_v7', acc_sup_v7_data()); }
+/* POM Systems & Services Pvt. Ltd., Bengaluru (maker of POM hybrid inverters and LiFePO4 batteries): proforma invoice
+   POM/EKM/SPS/FAAB/2026/191 of 10-12-2026, sent by the owner the same day ("update product and price list"). Prices before GST:
+   the inverter at 5 % (8,500 on 1,70,000), the battery at 18 % (13,050 on 72,500); total 2,64,050. Both are new items, so POM's
+   prices are their dealer prices in use. The paper's terms go in the supplier note; its bank details stay out of code.
+   items: [category, name, unit, GST %, new item?, brand, price, the line as printed]; the battery category is set in acc_sup_v8. */
+function acc_sup_v8_data($bat = 'Batteries') {
+  return [['supplier' => ['POM Systems & Services Pvt. Ltd.', 'POM', '+91 9663370222, 080-28372296, +91 9844034106', 'info@pompower.in', '29AACCP0728K1Z9',
+      'No-75, 6th Main, 3rd Phase, Peenya Industrial Area, Bengaluru 560058 (registered office & factory)',
+      'Marketing office: No-2, D-01, 1st Floor, Solus Jain Heights, 1st Cross, JC Road, opp. Bangalore Stock Exchange, Bengaluru 560027. Also pompower@pompower.in. '
+      . 'Terms on proforma 191 (10-12-2026): 100 % advance; delivery 1-2 weeks from the purchase order; warranty 10 years for hybrid inverters with LiFePO4 batteries, 6000 cycles for batteries (whichever is earlier).'],
+    'paper' => ['POM/EKM/SPS/FAAB/2026/191', '2026-12-10'], 'said' => 'On the proforma invoice: ',
+    'items' => [
+      ['Inverter & optimizers', 'POM hybrid solar inverter 10 kW, three phase, 48 V, IP66', 'Nos', 5, 1, 'POM', 170000, '10 kWp, 3Ph 48V IP66 Hybrid Solar Inverter'],
+      [$bat, 'POM LiFePO4 lithium battery 51.2 V, 100 Ah', 'Nos', 18, 1, 'POM', 72500, '51.2 V, 100Ah Life PO4 Battery'],
+    ]]];
+}
+function acc_sup_v8($db) {
+  if ($db->query("SELECT 1 FROM settings WHERE k='acc_sup_v8'")->fetch()) return;
+  acc_sup_bills($db, 'acc_sup_v8', acc_sup_v8_data(acc_bat_grp($db)));
+}
 /* Loads supplier bills once (flag $flag): the supplier is found by name or added; a listed item is found by name in any category and
    skipped when it was renamed or deleted; a new item is added unless one of that name is there. Each item gets the bill's price (one per
    item + supplier + brand, so a price already there is replaced) and its dealer price follows it. A list with supplier null only sets
