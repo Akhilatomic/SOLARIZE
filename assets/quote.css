@@ -592,6 +592,21 @@ small.qm-hint{display:block}
 .qm-asp .qm-hint .btn{margin-left:4px;vertical-align:baseline}
 .qp-gas{display:block;font-size:10px;line-height:13px;font-weight:600;opacity:.9}
 /* customer-scope Additional structure, named in the printed price box (owner, 2026-12-09) */
+/* included Additional structure shown separately (owner 2026-12-10): plant + structure amounts above the gross box, and its own box in the items list */
+.qp-asp{display:flex;gap:10px}
+.qp-asp>div{flex:1;padding:9px 12px 7px;border-radius:12px;border:1px solid #e5e7eb;color:#1e2638;min-width:0}
+.qp-asp small{display:block;font-size:10px;font-weight:700;line-height:9px;letter-spacing:.06em;color:#6b7280}
+.qp-asp b{display:block;font-size:17px;line-height:24px;white-space:nowrap}
+.qp-asp span{display:block;font-size:10px;line-height:13px;color:#6b7280}
+.qp-asp .qp-apg{display:inline}
+.qp-asp .qp-asx{border-color:#f0b37e;background:#fff8f1}
+.qp-asp .qp-asx small,.qp-asp .qp-asx b{color:#b54708}
+.qp-asb{border-color:#f0b37e}
+.qp-asf{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 14px 7px 0;padding:9px 12px;border-radius:10px;background:#fff8f1;color:#b54708}
+.qp-asf span{font-size:12px;font-weight:700;line-height:16px}
+.qp-asf small{display:block;font-size:10px;font-weight:500;line-height:13px;color:#9a5a1e}
+.qp-asf b{font-size:17px;line-height:22px;white-space:nowrap}
+.qp-asf b.qp-asi{font-size:12px}
 .qp-csn{display:flex;align-items:flex-start;padding:8px 12px 8px 10px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;color:#1e2638}
 .qp-csn .qp-tick{height:14px;margin-top:1px}
 .qp-csn b{display:block;font-size:11px;line-height:16px;font-weight:700}

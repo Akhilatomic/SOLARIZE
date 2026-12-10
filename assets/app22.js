@@ -215,10 +215,10 @@ function qmkTab(t) {
 function qmkPvTo(t) {
   let el = null;
   if (qmkIsCat(t)) {
-    const { lines, calc } = qmkCalc(), cats = qpCats(lines, calc.scope), rows = $$('#qmpages .qp-items tbody tr'); let n = 0;
+    const { lines, calc } = qmkCalc(), cats = qpCats(lines), rows = $$('#qmpages .qp-items tbody tr'); let n = 0;
     for (const c of cats) { if (c === t) break; n += (lines[c] || []).length; }
     el = (lines[t] || []).length && cats.indexOf(t) >= 0 ? rows[n] : $('#qmpages .qp-items');
-    if (calc.scope.indexOf(t) >= 0) el = $('#qmpages .qp-scope') || $('#qmpages .qp-items');
+    if (QM.SCOPE.indexOf(t) >= 0) el = $('#qmpages .qp-scope') /* its own box, customer scope or included */ || $('#qmpages .qp-items');
   } else el = t === 'price' ? $('#qmpages .qp-price') : $('#qmpages .qp');
   qmkPvShow(el);
 }

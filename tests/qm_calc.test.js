@@ -88,7 +88,7 @@ test('Additional structure included in the quotation amount (doc.addstr_inc): no
   assert.deepEqual(QM.scopeOf({}), ['addstr']); assert.deepEqual(QM.scopeOf(null), ['addstr']); assert.deepEqual(QM.scopeOf({ addstr_inc: true }), []);
   assert.deepEqual(QM.rowsOf(QM.SCOPE), QM.ROWS, 'ROWS = rows of the default scope');
   const rows = QM.rowsOf([]);
-  assert.equal(rows.indexOf('addstr'), rows.indexOf('structure') + 1, 'included: printed right after the mounting structure');
+  assert.equal(rows.indexOf('addstr'), rows.indexOf('structure') + 1, 'included: right after the mounting structure (the print shows it in its own box: qpAddstr)');
   assert.deepEqual(rows.slice().sort(), QM.CATS.slice().sort());
   const P = PRODUCTS.concat([{ id: 971, cat: 'addstr', name: 'Walkway', line: 'x', unit: 'As required', qty: 0, warranty: [{ years: 5, label: 'Walkway' }], page: QM.SHEET_PAGE }]);
   const out = Object.assign({}, SETUP2, { items: Object.assign({}, SETUP2.items, { addstr: [{ pid: 971 }] }) }), inc = Object.assign({}, out, { addstr_inc: true });
@@ -471,4 +471,53 @@ test('calc: KSEB refunds reg_refund_pct of the registration fee without GST; non
   assert.equal(c.kseb.refund, 2400); /* 80% of 3 × ₹1,000, not of the ₹3,540 with GST */
   assert.equal(c.kseb.refundPct, 80);
   assert.equal(QM.calc({ price: 200000 }, lines, SET, R).kseb.refund, 0);
+});
+
+/* app21.js (the printed quotation) is a browser script with only declarations at the top: run it with QM and esc() from app.js */
+const qpLoad = () => {
+  const vm = require('vm'), fs = require('fs'), path = require('path');
+  const cx = vm.createContext({ QM, esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])) });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'app21.js'), 'utf8') + '\n;this.QP = { qpItems, qpCover, qpCats };', cx);
+  return cx.QP;
+};
+
+test('printed quotation: the Additional structure in its own box with its cost, plant and structure as two amounts on the price page (owner, 2026-12-10)', () => {
+  const QP = qpLoad();
+  const P = PRODUCTS.concat([{ id: 971, cat: 'addstr', name: 'Walkway', line: 'A safe path', details: 'GI walkway', unit: 'As required', qty: 0 }, { id: 972, cat: 'addstr', name: 'Ladder', line: 'A ladder', unit: 'no', qty: 1 }]);
+  const ctx = { co: { name: 'Jasper' }, site: 'jasper.solar', footer: 'f', title: 'Quotation' }, st = { bank: {} };
+  const mk = f => { const d = Object.assign({}, SETUP2, { items: Object.assign({}, SETUP2.items, { addstr: [{ pid: 971 }, { pid: 972 }] }), addstr_inc: true, addstr_cost: 25000 }, f || {}); const lines = QM.resolve(d, P), calc = QM.calc(d, lines, SET, R); return { items: QP.qpItems(lines, calc, ctx), cover: QP.qpCover(d, lines, calc, st, ctx), lines, calc }; };
+  const rows = html => [...html.matchAll(/<td class="qp-no">(\d+)<\/td><td class="qp-it"><div class="qp-nm">([^<]*)/g)].map(m => m[2]);
+
+  const a = mk();
+  assert.equal(a.calc.kseb.total > 0, true, 'fixture: KSEB charges are in the price');
+  assert.deepEqual(QP.qpCats(a.lines).indexOf('addstr'), -1, 'never a category of the plant table');
+  assert.equal(rows(a.items).filter(n => /Walkway|Ladder/.test(n)).length, 0, 'included items are not rows of the plant table');
+  assert.equal(rows(a.items).length, 13, 'the plant rows, numbered without a gap');
+  assert.match(a.items, /class="qp-scope qp-asb"><div class="qp-sct"><span class="qp-tick"><\/span>Additional structure · in this quotation[\s\S]*>Walkway<[\s\S]*>Ladder<[\s\S]*Additional structure cost<small>Added to the solar plant price in the gross amount<\/small><\/span><b>₹25,000<\/b>/);
+  assert.doesNotMatch(a.items, /Customer scope · charged extra/);
+  assert.match(a.cover, /<div class="qp-asp"><div><small>SOLAR PLANT<\/small><b>₹1,70,000<\/b><span>Including KSEB charges<\/span><\/div><div class="qp-asx"><small>ADDITIONAL STRUCTURE<\/small><b>\+ ₹25,000<\/b><span>Walkway, ladder<span class="qp-apg"><\/span><\/span>/);
+  assert.match(a.cover, /<small class="qp-gas">₹1,70,000 \+ ₹25,000<\/small><\/span><b>₹ 1,95,000<\/b>/, 'the gross adds the two amounts up');
+  const kt = a.calc.kseb.total, rs = n => '₹' + QM.inr(n);
+  assert.ok(a.cover.includes(`<p class="qp-gnote">Solar plant = plant cost ${rs(170000 - kt)} + KSEB charges ${rs(kt)}<span class="qp-kpg">`), 'the note splits the plant amount only');
+  assert.doesNotMatch(a.cover, /Gross amount = plant cost|qp-csn/);
+
+  const k = mk({ kseb_sep: true });
+  assert.match(k.cover, /SOLAR PLANT<\/small><b>₹1,70,000<\/b><span>Excluding KSEB charges/);
+  assert.ok(k.cover.includes(`TOTAL PAYABLE (INCL. KSEB)</small><b>${rs(195000 + kt)}</b><span>${rs(195000)} + ${rs(kt)}</span>`), 'KSEB on top of plant + structure');
+  assert.ok(k.cover.includes('<p class="qp-gnote">KSEB charges are listed item by item') && !/Solar plant =/.test(k.cover));
+
+  const z = mk({ addstr_cost: 0 });
+  assert.match(z.items, /class="qp-scope qp-asb"[\s\S]*No separate charge<\/small><\/span><b class="qp-asi">Included in the solar plant price<\/b>/, 'included with no cost: the box says so');
+  assert.doesNotMatch(z.cover, /qp-asp|qp-gas/, 'no cost: no split on the price page');
+  assert.ok(z.cover.includes(`Gross amount = plant cost ${rs(170000 - kt)} + KSEB charges ${rs(kt)}`));
+
+  const c = mk({ addstr_inc: false });
+  assert.equal(rows(c.items).filter(n => /Walkway|Ladder/.test(n)).length, 0);
+  assert.match(c.items, /<div class="qp-scope"><div class="qp-sct"><span class="qp-tick"><\/span>Customer scope · charged extra[\s\S]*>Walkway</, 'customer scope: its own box, as before');
+  assert.doesNotMatch(c.items + c.cover, /qp-asb|qp-asp|Additional structure cost/);
+  assert.match(c.cover, /Excludes additional structure \(charged extra\)[\s\S]*qp-csn/);
+
+  const x = mk({ items: Object.assign({}, SETUP2.items, { addstr: [{ pid: null, qty: 1, custom: { name: '<i>Rail</i>', line: 'x', unit: 'no' } }] }) });
+  assert.match(x.cover, /<span>&lt;i&gt;rail&lt;\/i&gt;<span class="qp-apg">/, 'a typed item name is escaped on the price page');
+  assert.match(x.items, /<div class="qp-nm">&lt;i&gt;Rail&lt;\/i&gt;<\/div>/, 'and in its box');
 });
