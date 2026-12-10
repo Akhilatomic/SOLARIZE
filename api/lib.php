@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 98; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 99; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -82,7 +82,7 @@ function roles() {
 }
 
 function out($d, $code = 200) { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; }
-function fail($msg, $code = 400) { out(['error' => $msg], $code); }
+function fail($msg, $code = 400) { out(['error' => $msg] + (!empty($GLOBALS['FAIL_QUIET']) ? ['quiet' => 1] : []), $code); } // FAIL_QUIET: the page shows the error itself (e.g. the email send pop-up)
 /* The request body: JSON, or the fields of a form sent with a file (multipart) — so the same checks see them either way
    (the Business Associate gate reads the customer / lead ids from here). */
 function body() { static $b; if ($b === null) { $b = json_decode(file_get_contents('php://input'), true) ?: [];
@@ -606,6 +606,14 @@ function migrate($db) {
      The customer, its owner and the incentive stay as they are; changed only through customers/exec, never by a save. */
   if (!in_array('exec_id', array_column($db->query('PRAGMA table_info(customers)')->fetchAll(), 'name'))) { try { $db->exec('ALTER TABLE customers ADD COLUMN exec_id INTEGER'); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   $db->exec('CREATE INDEX IF NOT EXISTS cust_exec ON customers(exec_id)');
+  /* v99: email delivery confirmation (api/mail.php, "Delivery confirmation"). mail_sent = one row per email sent from the CRM:
+     msgid (our Message-ID, how a bounce and the Sent copy are matched), token (the open picture and the "I received it" page),
+     receipt (the outgoing server's answer), track (picture + button were added), state sent / delayed / failed / delivered (a "delivered"
+     report from a server that sends them), bounce (JSON [{rcpt, why, code, diag}]), opened_at / opens, confirmed_at, delivered_at.
+     mail_accounts.bounce_at = when its inbox was last checked for bounces, bounce_uid = the last inbox message looked at. */
+  $db->exec("CREATE TABLE IF NOT EXISTS mail_sent(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, acct_id INTEGER, msgid TEXT, token TEXT, rcpts TEXT DEFAULT '', subject TEXT DEFAULT '', sent_at INTEGER DEFAULT 0, receipt TEXT DEFAULT '', track INTEGER DEFAULT 0, state TEXT DEFAULT 'sent', bounce TEXT DEFAULT '', delivered_at INTEGER DEFAULT 0, opened_at INTEGER DEFAULT 0, opens INTEGER DEFAULT 0, confirmed_at INTEGER DEFAULT 0, customer_id INTEGER, lead_id INTEGER)");
+  foreach (['UNIQUE INDEX IF NOT EXISTS ms_token ON mail_sent(token)', 'INDEX IF NOT EXISTS ms_msgid ON mail_sent(user_id, msgid)', 'INDEX IF NOT EXISTS ms_pend ON mail_sent(acct_id, state, sent_at)'] as $ix) $db->exec("CREATE $ix");
+  foreach (['bounce_at', 'bounce_uid'] as $col) if (!in_array($col, array_column($db->query('PRAGMA table_info(mail_accounts)')->fetchAll(), 'name'))) { try { $db->exec("ALTER TABLE mail_accounts ADD COLUMN $col INTEGER DEFAULT 0"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 

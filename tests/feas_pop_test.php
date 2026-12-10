@@ -33,7 +33,8 @@ $a = call($admin, 'fees', 'feas_alerts');
 $names = array_column($a['rows'] ?? [], 'name');
 chk(in_array('Feas Two Left', $names) && in_array('Feas Today', $names), '2 days left and expires today are listed');
 chk(!in_array('Feas Four Left', $names) && !in_array('Feas Expired', $names), '4 days left and already expired are not');
-chk(($a['rows'][0]['name'] ?? '') === 'Feas Today' && ($a['rows'][0]['days_left'] ?? -1) === 0, 'soonest first');
+$mine = array_values(array_filter($a['rows'] ?? [], fn($r) => isset($ids[$r['name']]))); // other tests' fees can also fall due today (a fixed paid_on date in fee_sync_test)
+chk(($mine[0]['name'] ?? '') === 'Feas Today' && ($mine[0]['days_left'] ?? -1) === 0 && array_column($a['rows'], 'days_left') === array_values(array_map('intval', (function ($d) { sort($d); return $d; })(array_column($a['rows'], 'days_left')))), 'soonest first');
 chk(($a['every'] ?? 0) === 10800, 'comes back every 3 hours');
 $seen0 = (int)($a['seen'] ?? -1);
 call($admin, 'fees', 'feas_seen', []);

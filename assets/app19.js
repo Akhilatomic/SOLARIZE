@@ -35,6 +35,8 @@ async function pgEmail() {
   $('#emun').onclick = e => { EM.unread = !EM.unread; EM.p = 1; e.currentTarget.classList.toggle('on', EM.unread); emList(); };
   let tq; $('#emq').oninput = e => { clearTimeout(tq); tq = setTimeout(() => { EM.q = e.target.value.trim(); EM.p = 1; emList(); }, 450); };
   $('#emfs').onchange = e => emOpenFolder(e.target.value);
+  if (/^#\/email\/sent/.test(location.hash)) { /* from a delivery bell line: the Sent folder of this address */
+    history.replaceState(null, '', '#/email'); await emFolders(); const s = (EM.folders || []).find(f => f.role === 'sent'); if (s && s.id !== EM.f) return emOpenFolder(s.id); return emList(); }
   emFolders(); emList();
 }
 
@@ -142,7 +144,7 @@ async function emList() {
   box.innerHTML = r.items.map(m => { const who = sent ? 'To: ' + (m.to.map(emWho).join(', ') || '—') : emWho(m.from), em = sent ? (m.to[0] || {}).email : m.from.email, cp = r.people && r.people[em];
     return `<button class="emi ${m.seen ? '' : 'un'} ${m.uid === EM.uid ? 'on' : ''}" data-uid="${m.uid}"><span class="emav">${esc((who.replace(/^To: /, '')[0] || '?').toUpperCase())}</span>
       <span class="emb"><span class="emt"><b>${esc(who)}</b><time>${emWhen(m.date)}</time></span><span class="ems">${m.answered ? '<i class="i i-undo" title="Replied"></i>' : ''}${esc(m.subject || '(no subject)')}</span>
-      ${cp || m.att ? `<span class="emx">${cp ? `<span class="emcp sm"><i class="i i-user"></i>${esc(cp.name)}</span>` : ''}${m.att ? '<i class="i i-clip" title="Has attachments"></i>' : ''}</span>` : ''}</span></button>`; }).join('')
+      ${cp || m.att || m.trk ? `<span class="emx">${emTrkChip(m.trk)}${cp ? `<span class="emcp sm"><i class="i i-user"></i>${esc(cp.name)}</span>` : ''}${m.att ? '<i class="i i-clip" title="Has attachments"></i>' : ''}</span>` : ''}</span></button>`; }).join('')
     || `<div class="emempty sm"><p>${EM.q ? 'No emails match your search.' : EM.unread ? 'No unread emails.' : 'This folder is empty.'}</p></div>`;
   const from = (r.page - 1) * 40 + 1, to = Math.min(r.total, r.page * 40);
   $('#emp').innerHTML = r.total ? `<span class="mut">${from}–${to} of ${r.total}</span><span class="sp"></span><button class="ib" id="empv" ${r.page <= 1 ? 'disabled' : ''} title="Newer">‹</button><button class="ib" id="empn" ${r.page >= r.pages ? 'disabled' : ''} title="Older">›</button>` : '';
@@ -168,6 +170,7 @@ async function emOpen(uid) {
       <div class="emhd"><span class="emav emavl">${esc((emWho(m.from)[0] || '?').toUpperCase())}</span><div class="emhm">
         <div class="emfr"><b>${esc(emWho(m.from))}</b> <span class="mut">&lt;${esc(m.from.email)}&gt;</span>${emPerson(m.people, m.from.email)}<span class="sp"></span><time>${emFull(m.date)}</time></div>
         <div class="emto">${line('To', m.to)}${line('Cc', m.cc)}</div></div></div>
+      ${m.trk ? emTrkPanel(m.trk) : ''}
       ${m.att.length ? `<div class="emat">${m.att.map(a => `<a class="emac" href="api.php?m=mail&a=att&folder=${encodeURIComponent(EM.f)}&uid=${uid}&i=${a.i}${emQ()}" title="Download ${esc(a.name)}"><i class="i i-clip"></i><span>${esc(a.name)}</span><small>${emSize(a.size)}</small></a>`).join('')}</div>` : ''}
       ${m.remote ? '<p class="emnote">Pictures from the internet are not loaded, to keep this mailbox safe from tracking.</p>' : ''}
       <div class="embd" id="embd"></div></div>`;
@@ -222,7 +225,7 @@ async function composeMail(o = {}) {
       <div class="emcr"><label for="emc_su">Subject</label><input id="emc_su" value="${esc(o.subject || '')}"></div>
       <textarea id="emc_bd" rows="14" placeholder="Write your message…">${esc(body)}</textarea>
       <div class="emcat" id="emc_at"></div>
-      <div class="bar"><button class="btn" id="emc_go"><i class="i i-upload"></i> Send</button><label class="btn sec" title="Attach files from this computer"><input type="file" id="emc_f" multiple hidden accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"><i class="i i-clip"></i> Attach</label><span class="sp"></span><span class="mut u-fs12">Documents and images, up to 24 MB in total</span></div></div>
+      <div class="bar"><button class="btn" id="emc_go"><i class="i i-upload"></i> Send</button><label class="btn sec" title="Attach files from this computer"><input type="file" id="emc_f" multiple hidden accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"><i class="i i-clip"></i> Attach</label><label class="emtrk" title="Adds an &quot;I received this email&quot; button and tells you when it is delivered, opened or confirmed. Bounces are checked for every email."><input type="checkbox" id="emc_trk"${localStorage.emTrk === '0' ? '' : ' checked'}><span class="emtrk-sw" aria-hidden="true"></span>Ask for delivery confirmation</label><span class="sp"></span><span class="mut u-fs12">Documents and images, up to 24 MB in total</span></div></div>
     <datalist id="emc_dl"></datalist>`, true);
   m.classList.add('emmod');
   const close = () => m.remove(); $('[data-x]', m).onclick = close;
@@ -241,11 +244,87 @@ async function composeMail(o = {}) {
   $('#emc_go', m).onclick = async e => { const b = e.currentTarget;
     if (!$('#emc_to', m).value.trim()) return toast('Add a recipient', true);
     if (!$('#emc_su', m).value.trim() && !await ask('Send without a subject?')) return;
-    const fd = new FormData(); fd.append('data', JSON.stringify({ to: $('#emc_to', m).value, cc: $('#emc_cc', m).value, bcc: $('#emc_bcc', m).value, subject: $('#emc_su', m).value, body: $('#emc_bd', m).value, file_ids: crm.map(f => f.id), reply: o.reply || null, fwd: o.fwd ? { folder: o.fwd.folder, uid: o.fwd.uid, acct: o.fwd.acct } : null }));
+    const fd = new FormData(); fd.append('data', JSON.stringify({ to: $('#emc_to', m).value, cc: $('#emc_cc', m).value, bcc: $('#emc_bcc', m).value, subject: $('#emc_su', m).value, body: $('#emc_bd', m).value, file_ids: crm.map(f => f.id), reply: o.reply || null, track: $('#emc_trk', m).checked ? 1 : 0, fwd: o.fwd ? { folder: o.fwd.folder, uid: o.fwd.uid, acct: o.fwd.acct } : null }));
     local.forEach(f => fd.append('att[]', f, f.name));
-    b.disabled = true; b.innerHTML = 'Sending…';
-    try { const r = await api('mail', 'send', fd, emQ(from.id)); toast(r.saved ? 'Email sent from ' + from.email : 'Email sent (a copy could not be saved in Sent)'); close(); if (o.onSent) o.onSent(); if ($('#emw') && (emRole() === 'sent' || o.reply)) emList(); }
-    catch (x) { b.disabled = false; b.innerHTML = '<i class="i i-upload"></i> Send'; if (x && x.relogin) emRelogin(x.relogin); } };
+    b.disabled = true; b.innerHTML = 'Sending…'; localStorage.emTrk = $('#emc_trk', m).checked ? '1' : '0';
+    const pop = emSendPop(mailAddrs($('#emc_to', m).value), from);
+    try { const r = await api('mail', 'send', fd, emQ(from.id) + '&pop=1'); await pop.ok(r); close(); if (o.onSent) o.onSent(); if ($('#emw') && (emRole() === 'sent' || o.reply)) emList();
+      [45, 130, 660].forEach(s => setTimeout(() => { if (typeof mailBadge === 'function') mailBadge(); }, s * 1000)); } /* bounces come within a minute or two; "Delivered" after 10 */
+    catch (x) { b.disabled = false; b.innerHTML = '<i class="i i-upload"></i> Send'; if (x && x.relogin) { pop.close(); emRelogin(x.relogin); } else pop.bad(x && x.error ? x.error : 'The email could not be sent.'); } };
+}
+
+/* ---- Delivery confirmation (owner 2026-12-09: "when sending an email show an animated popup — sending, delivered notification, a delivery
+   confirm / acknowledged message — because some report they didn't receive emails from our company"; "auto hide after 3 seconds").
+   emSendPop: while the email goes out a paper plane flies over three steps (connecting / handing over / waiting for the receipt); on
+   success the outgoing server's receipt shows and the card hides itself 3 s later (the pointer on it keeps it); a failure stays until OK.
+   What happens next (delivered, opened, confirmed, not delivered) comes as bell lines and shows on the email in Sent (emTrkChip /
+   emTrkPanel), from api/mail.php mail_trk_*. ---- */
+const mailAddrs = s => String(s || '').split(/[,;\s]+/).map(x => x.replace(/^[<"']+|[>"']+$/g, '')).filter(x => x.includes('@'));
+const EM_TRK = { sent: ['Sent', 'clock', 'Sent · checking delivery'], delivered: ['Delivered', 'check', 'Delivered: their mail server took it'], opened: ['Opened', 'eye', 'Opened by the recipient'],
+  confirmed: ['Confirmed', 'check', 'The recipient confirmed they received it'], delayed: ['Delayed', 'clock', 'Delayed: their mail server has not taken it yet'], failed: ['Not delivered', 'alert', 'Not delivered: it bounced'] };
+function emSendPop(to, from) {
+  const old = $('#emsp'); if (old) old.remove();
+  const p = document.createElement('div'); p.id = 'emsp'; p.className = 'emsp'; p.setAttribute('role', 'status'); p.setAttribute('aria-live', 'polite');
+  const who = to.length ? to[0] + (to.length > 1 ? ` +${to.length - 1}` : '') : '';
+  p.innerHTML = `<div class="emsp-c" data-st="go">
+    <div class="emsp-art" aria-hidden="true"><span class="emsp-glow"></span>
+      <svg class="emsp-path" viewBox="0 0 220 70"><path d="M10 60 C 70 60, 110 14, 210 12"/></svg>
+      <span class="emsp-fly"><svg class="emsp-plane" viewBox="0 0 24 24"><path d="M21.5 2.5 10.6 13.4"/><path d="M21.5 2.5 14.6 21.5l-4-8.1-8.1-4z"/></svg></span>
+      <svg class="emsp-ok" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15.5 27.5l7 7 14-15"/></svg>
+      <svg class="emsp-no" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M19 19l14 14M33 19L19 33"/></svg></div>
+    <div class="emsp-t"><b class="emsp-h">Sending your email…</b><span class="emsp-s">From ${esc(from.email)} to ${esc(who)}</span></div>
+    <ol class="emsp-st"><li class="on">Connecting to your mail server</li><li>Handing over the email</li><li>Waiting for the server’s receipt</li></ol>
+    <div class="emsp-r" hidden></div>
+    <div class="emsp-f" hidden><button class="btn sm" type="button">OK</button></div>
+    <div class="emsp-bar"><i></i></div></div>`;
+  document.body.appendChild(p);
+  const c = $('.emsp-c', p), li = $$('.emsp-st li', p), t0 = Date.now();
+  const tick = [setTimeout(() => { li[0].className = 'fin'; li[1].className = 'on'; }, 650), setTimeout(() => { li[1].className = 'fin'; li[2].className = 'on'; }, 1500)];
+  const close = () => { tick.forEach(clearTimeout); p.classList.add('bye'); setTimeout(() => p.remove(), 260); };
+  return {
+    close,
+    async ok(r) {
+      await new Promise(res => setTimeout(res, Math.max(0, 1700 - (Date.now() - t0)))); // at least one flight, even on a fast connection
+      tick.forEach(clearTimeout); li.forEach(x => { x.className = 'fin'; });
+      p.classList.add('sent'); c.dataset.st = 'ok'; $('.emsp-h', p).textContent = 'Email sent';
+      $('.emsp-s', p).textContent = `Accepted by your mail server${r.server ? ' (' + r.server + ')' : ''}${r.saved === false ? ' · a copy could not be saved in Sent' : ''}`;
+      const rb = $('.emsp-r', p); rb.hidden = false;
+      rb.innerHTML = `${r.receipt ? `<div class="emsp-rc"><i class="i i-receipt"></i><span><b>Server receipt</b>${esc(r.receipt)}</span></div>` : ''}
+        <div class="emsp-lad">${['Sent', 'Delivered', ...(r.track ? ['Opened', 'Confirmed'] : [])].map((x, i) => `<span class="${i ? '' : 'on'}">${i ? '' : '<i class="i i-check"></i>'}${x}</span>`).join('<em></em>')}</div>
+        <small>${r.track ? 'You’ll be told when it is opened and confirmed, or if it bounces. Delivery shows on the email in Sent.' : 'You’ll be told if it bounces. Delivery shows on the email in Sent.'}</small>`;
+      /* hides by itself 3 s after "Sent"; the pointer on the card keeps it, leaving starts the 3 s again; a click closes it */
+      let tm; const go = () => { c.classList.remove('count'); void c.offsetWidth; c.classList.add('count'); clearTimeout(tm); tm = setTimeout(close, 3000); };
+      c.onmouseenter = () => { clearTimeout(tm); c.classList.remove('count'); }; c.onmouseleave = go; c.onclick = () => { clearTimeout(tm); close(); }; go();
+    },
+    bad(msg) {
+      tick.forEach(clearTimeout); c.dataset.st = 'bad'; li.forEach(x => { if (x.className === 'on') x.className = 'bad'; });
+      $('.emsp-h', p).textContent = 'Email not sent'; $('.emsp-s', p).textContent = msg;
+      const f = $('.emsp-f', p); f.hidden = false; const b = $('button', f); b.onclick = close; b.focus();
+      p.onkeydown = e => { if (e.key === 'Escape') close(); };
+    }
+  };
+}
+// the status chip on an email in the list
+function emTrkChip(t) { if (!t) return ''; const k = EM_TRK[t.st] ? t.st : 'sent'; return `<span class="emtk t-${k}" title="${esc(EM_TRK[k][2])}"><i class="i i-${EM_TRK[k][1]}"></i>${EM_TRK[k][0]}</span>`; }
+// the delivery story of one sent email, under its header
+function emTrkPanel(t) {
+  const st = EM_TRK[t.st] ? t.st : 'sent', b = t.bounce || [], fails = b.filter(x => x.action === 'failed'), dly = b.filter(x => x.action === 'delayed'), when = iso => iso ? esc(emFull(iso)) : '';
+  const head = { sent: ['Sent · checking delivery', 'Your mail server accepted it. It counts as delivered when no bounce comes back within about 10 minutes.'],
+    delivered: ['Delivered', t.dsn ? 'Their mail server confirmed delivery.' : 'Their mail server took it: no bounce came back.'],
+    opened: ['Opened', `Their email app opened it${t.opens > 1 ? ' ' + t.opens + ' times' : ''}. Some email apps open pictures by themselves, so this is a strong sign rather than proof.`],
+    confirmed: ['Receipt confirmed', 'They pressed “I received this email”.'],
+    delayed: ['Delayed', (dly[0] || {}).why || 'Their mail server has not taken it yet.'],
+    failed: ['Not delivered', fails.length ? fails.map(x => (x.rcpt ? x.rcpt + ': ' : '') + x.why).join(' ') : 'Their mail server could not deliver it.'] }[st];
+  const step = (on, cls, title, sub, extra = '') => `<li class="${on ? cls : ''}"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}${extra}</li>`;
+  const dlOn = !!t.delivered_at || st === 'opened' || st === 'confirmed';
+  return `<div class="emtrk-p t-${st}"><div class="emtrk-h"><span class="emtrk-ic"><i class="i i-${EM_TRK[st][1]}"></i></span><div><b>${head[0]}</b><span>${esc(head[1])}</span></div></div>
+    <ol class="emtrk-tl">${step(true, 'on', 'Sent', when(t.sent_at) + ' · accepted by your mail server', t.receipt ? `<small>Receipt: ${esc(t.receipt)}</small>` : '')}${
+      st === 'failed' ? step(true, 'bad', 'Not delivered', esc(fails.map(x => x.rcpt).filter(Boolean).join(', ')), fails.filter(x => x.diag).map(x => `<small>Their server said: ${esc(x.diag)}</small>`).join(''))
+      : st === 'delayed' ? step(true, 'wait', 'Delayed', esc(dly.map(x => x.rcpt).filter(Boolean).join(', ')) + ' · still trying', dly.filter(x => x.diag).map(x => `<small>Their server said: ${esc(x.diag)}</small>`).join(''))
+      : step(dlOn, 'on', 'Delivered', dlOn ? (t.delivered_at ? when(t.delivered_at) + (t.dsn ? ' · confirmed by their mail server' : ' · no bounce') : 'Yes') : 'Checking…')}${
+      t.track ? step(!!t.opened_at, 'on', 'Opened', t.opened_at ? when(t.opened_at) + (t.opens > 1 ? ` · ${t.opens} times` : '') : 'Not yet') : ''}${
+      t.track ? step(!!t.confirmed_at, 'on', 'Confirmed by them', t.confirmed_at ? when(t.confirmed_at) : 'Not yet') : ''}</ol>
+    ${!t.track ? '<p class="emtrk-n">Sent without delivery confirmation, so opening is not followed for this email.</p>' : st === 'delivered' ? '<p class="emtrk-n">If they say it never came, ask them to look in Spam or Promotions.</p>' : ''}</div>`;
 }
 
 // unread badge on the sidebar

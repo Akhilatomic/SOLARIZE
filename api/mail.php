@@ -246,18 +246,26 @@ function smtp_send($c, $from, array $rcpts, $msg) {
   $w("MAIL FROM:<$from>", 250);
   foreach ($rcpts as $r) $w("RCPT TO:<$r>", [250, 251]);
   $w('DATA', 354);
-  fwrite($s, preg_replace('/^\./m', '..', $msg) . "\r\n.\r\n"); $rd(250);
+  fwrite($s, preg_replace('/^\./m', '..', $msg) . "\r\n.\r\n"); $ack = $rd(250);
   @fwrite($s, "QUIT\r\n"); @fclose($s);
+  $ls = preg_split('/\r?\n/', trim($ack)); return mb_substr(trim(substr((string)end($ls), 4)), 0, 200); // the receipt, e.g. "2.0.0 Ok: queued as 4dQx…"
 }
 function mail_hword($s) { return preg_match('/^[\x20-\x7e]*$/', $s) ? $s : '=?UTF-8?B?' . base64_encode($s) . '?='; }
 function mail_addr_h($name, $email) { if ($name === '') return $email; $n = preg_match('/^[\x20-\x7e]*$/', $name) ? '"' . addcslashes($name, '"\\') . '"' : mail_hword($name); return "$n <$email>"; }
-function mail_build($c, $to, $cc, $subject, $text, $atts, $reply) {
-  $dom = substr(strrchr($c['email'], '@'), 1) ?: 'localhost'; $id = '<' . bin2hex(random_bytes(12)) . '@' . $dom . '>';
+function mail_msgid($c) { $dom = substr(strrchr($c['email'], '@'), 1) ?: 'localhost'; return '<' . bin2hex(random_bytes(12)) . '@' . $dom . '>'; }
+function mail_build($c, $to, $cc, $subject, $text, $atts, $reply, $trk = null, $id = null) {
+  $id = $id ?: mail_msgid($c);
   $h = ['From: ' . mail_addr_h($c['name'], $c['email']), 'To: ' . implode(', ', $to)];
   if ($cc) $h[] = 'Cc: ' . implode(', ', $cc);
   $h[] = 'Subject: ' . mail_hword($subject); $h[] = 'Date: ' . date('r'); $h[] = "Message-ID: $id"; $h[] = 'MIME-Version: 1.0';
   if (!empty($reply['msgid'])) { $h[] = 'In-Reply-To: ' . $reply['msgid']; $h[] = 'References: ' . trim(($reply['refs'] ?? '') . ' ' . $reply['msgid']); }
   $html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1d1d1f">' . nl2br(htmlspecialchars($text, ENT_QUOTES, 'UTF-8')) . '</div>';
+  if ($trk) { // delivery confirmation: a "received it" button and a 1×1 picture (see mail_trk_*); the plain-text part gets the link
+    $u = htmlspecialchars($trk['confirm'], ENT_QUOTES, 'UTF-8');
+    $html .= '<div style="margin-top:22px;padding-top:12px;border-top:1px solid #e5e5ea;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#6e6e73">Please let us know this email reached you: '
+      . '<a href="' . $u . '" style="display:inline-block;margin:4px 0 0 4px;padding:6px 14px;border-radius:8px;background:#0071e3;color:#ffffff;text-decoration:none;font-weight:bold">&#10003; I received this email</a></div>'
+      . '<img src="' . htmlspecialchars($trk['open'], ENT_QUOTES, 'UTF-8') . '" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;margin:0">';
+    $text .= "\r\n\r\n--\r\nPlease let us know this email reached you: " . $trk['confirm'] . "\r\n"; }
   $alt = 'B' . bin2hex(random_bytes(8));
   $body = "Content-Type: multipart/alternative; boundary=\"$alt\"\r\n\r\n--$alt\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($text))
     . "--$alt\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html)) . "--$alt--\r\n";
@@ -270,6 +278,154 @@ function mail_build($c, $to, $cc, $subject, $text, $atts, $reply) {
 }
 function mail_list_addrs($s) { $o = []; foreach (preg_split('/[,;\s]+/', (string)$s) as $x) { $x = trim($x, " <>\"'"); if ($x === '') continue;
   if (!filter_var($x, FILTER_VALIDATE_EMAIL)) fail("Not a valid email address: $x"); $o[] = strtolower($x); } return array_values(array_unique($o)); }
+
+// ---------- Delivery confirmation ----------
+/* Owner 2026-12-09: "some report they didn't receive emails from our company — implement email delivery confirmation".
+   jasper.solar's sender records (SPF, DKIM, DMARC) are in place. Neither Hostinger's nor Gmail's outgoing server sends "delivered" reports
+   (no DSN in their EHLO), so each email sent from the CRM (table mail_sent) is followed like this:
+   - Sent: the outgoing server accepted it; its answer ("2.0.0 Ok: queued as …") is the receipt shown in the send pop-up;
+   - Not delivered / Delayed: the recipient's server sends a bounce to the sender's inbox. The inbox is checked with the unread badge
+     (once a minute while the CRM is open, mail_trk_scan); a bounce is matched by our Message-ID and a bell line says so;
+   - Delivered: no bounce MAIL_TRK_WAIT seconds after sending, once the inbox was checked after that (or a "delivered" report arrived);
+   - Opened: the recipient's email app loaded the 1×1 picture (some apps load pictures by themselves: a strong sign, not proof);
+   - Confirmed: the recipient pressed "I received this email" (a page with a button to press, so link scanners cannot confirm it).
+   Opened and Confirmed need "Ask for delivery confirmation" (compose, on by default); bounces are checked for every email. */
+const MAIL_TRK_WAIT = 600;
+// this CRM's api.php as the recipient reaches it (the address the CRM was opened at)
+function mail_base_url() {
+  $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+  $host = preg_replace('/[^a-z0-9.:\[\]-]/i', '', (string)($_SERVER['HTTP_HOST'] ?? '')) ?: 'localhost';
+  $dir = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/api.php'))), '/');
+  return ($https ? 'https' : 'http') . "://$host$dir/api.php";
+}
+// what the screen shows for one sent email; $scan = when its inbox was last checked for bounces
+function mail_trk_view(array $r, $scan) {
+  $iso = fn($t) => (int)$t ? gmdate('c', (int)$t) : null;
+  $dl = (int)$r['delivered_at'] ?: ($r['state'] === 'sent' && (int)$scan >= (int)$r['sent_at'] + MAIL_TRK_WAIT ? (int)$r['sent_at'] + MAIL_TRK_WAIT : 0);
+  $st = $r['state'] === 'failed' ? 'failed' : ((int)$r['confirmed_at'] ? 'confirmed' : ((int)$r['opened_at'] ? 'opened' : ($r['state'] === 'delayed' ? 'delayed' : ($dl ? 'delivered' : 'sent'))));
+  return ['id' => (int)$r['id'], 'st' => $st, 'sent_at' => $iso($r['sent_at']), 'receipt' => (string)$r['receipt'], 'track' => (int)$r['track'], 'rcpts' => (string)$r['rcpts'],
+    'delivered_at' => $iso($dl), 'dsn' => (int)$r['delivered_at'] ? 1 : 0, 'opened_at' => $iso($r['opened_at']), 'opens' => (int)$r['opens'], 'confirmed_at' => $iso($r['confirmed_at']),
+    'bounce' => array_values(json_decode((string)$r['bounce'], true) ?: []), 'checked_at' => $iso($scan)];
+}
+// the delivery status of these Message-IDs (emails I sent from the CRM), keyed by Message-ID
+function mail_trk_for(array $ids, $acc) {
+  $ids = array_values(array_unique(array_filter($ids, fn($x) => $x !== ''))); if (!$ids) return [];
+  $o = []; $scan = [(int)$acc['id'] => (int)($acc['bounce_at'] ?? 0)];
+  foreach (array_chunk($ids, 200) as $ch) foreach (rows('SELECT * FROM mail_sent WHERE user_id=? AND msgid IN (' . implode(',', array_fill(0, count($ch), '?')) . ')', array_merge([uid()], $ch)) as $r) {
+    $ai = (int)$r['acct_id']; if (!isset($scan[$ai])) $scan[$ai] = (int)(row('SELECT bounce_at FROM mail_accounts WHERE id=?', [$ai])['bounce_at'] ?? 0);
+    $o[$r['msgid']] = mail_trk_view($r, $scan[$ai]); }
+  return $o;
+}
+// a bounce in plain words ($act failed / delayed)
+function mail_bounce_why($t, $act = 'failed') {
+  if ($act === 'delayed') return 'Their mail server has not taken it yet. Your mail server keeps trying for a while.';
+  $t = strtolower($t);
+  if (preg_match('/\b5\.1\.[16]\b|user unknown|unknown user|no such user|does not exist|doesn.t exist|address not found|recipient not found|invalid recipient|recipient address rejected|mailbox unavailable|no mailbox|mailbox not found/', $t)) return 'This address does not exist. Check it for a typo, or ask the customer for the right one.';
+  if (preg_match('/\b5\.1\.2\b|\b5\.4\.4\b|host not found|domain not found|no mx|unrouteable|name or service not known|nxdomain/', $t)) return 'The part after @ is not a working email domain. Check the address for a typo.';
+  if (preg_match('/\b[45]\.2\.2\b|mailbox full|mailbox is full|quota|insufficient storage/', $t)) return 'Their mailbox is full. Ask them to clear space, or reach them another way.';
+  if (preg_match('/\b5\.7\.\d+\b|spam|blocked|blacklist|block list|policy|dmarc|not authori[sz]ed|refused/', $t)) return 'Their mail server refused it (it may have been taken for spam).';
+  return 'Their mail server could not deliver it.';
+}
+/* one bounce (raw, maybe cut) → [{rcpt, action failed / delayed / delivered, code, diag}] for the recipients of sent email $p */
+function mail_bounce_parse($raw, array $p) {
+  $rc = array_values(array_filter(array_map('trim', explode(',', strtolower((string)$p['rcpts'])))));
+  $raw = str_replace("\r\n", "\n", (string)$raw); $o = [];
+  // the machine-readable part (message/delivery-status): per recipient Final-Recipient / Action / Status / Diagnostic-Code
+  if (preg_match_all('/^Final-Recipient:[^;\n]*;\s*<?([^>\s]+)>?[ \t]*$(.*?)(?=^Final-Recipient:|\z)/ims', $raw, $mm, PREG_SET_ORDER))
+    foreach ($mm as $m) { $who = strtolower(trim($m[1])); $blk = $m[2];
+      preg_match('/^Action:\s*(\S+)/im', $blk, $ac); preg_match('/^Status:\s*([245]\.\d{1,3}\.\d{1,3})/im', $blk, $sc); preg_match('/^Diagnostic-Code:[^;\n]*;?\s*(.+(?:\n[ \t]+.+)*)/im', $blk, $dg);
+      $act = strtolower($ac[1] ?? ''); if (!in_array($act, ['failed', 'delayed', 'delivered', 'relayed', 'expanded'], true)) continue;
+      if ($rc && !in_array($who, $rc, true)) continue;
+      $o[] = ['rcpt' => $who, 'action' => in_array($act, ['failed', 'delayed'], true) ? $act : 'delivered', 'code' => $sc[1] ?? '', 'diag' => mb_substr(trim(preg_replace('/\s+/', ' ', $dg[1] ?? '')), 0, 300)]; }
+  if ($o) return $o;
+  // none: the server's own words (decoded), before the copy of our message
+  try { $txt = (string)(mime_parse($raw . "\n")['text'] ?? ''); } catch (Throwable $e) { $txt = ''; } if (trim($txt) === '') $txt = $raw;
+  $txt = mb_substr(preg_split('/^(-+ ?(Original message|Below this line)|Content-Type:\s*(message\/rfc822|text\/rfc822-headers))/im', $txt)[0], 0, 20000);
+  $act = preg_match('/delay|not yet been delivered|will (retry|keep trying)|still trying/i', $txt) ? 'delayed' : 'failed';
+  preg_match('/\b([45]\.\d{1,3}\.\d{1,3})\b/', $txt, $sc); preg_match('/\b[45]\d\d[ -][^\n]{4,200}/', $txt, $dg);
+  $hit = array_values(array_filter($rc, fn($x) => stripos($txt, $x) !== false));
+  foreach ($hit ?: [''] as $who) $o[] = ['rcpt' => $who, 'action' => $act, 'code' => $sc[1] ?? '', 'diag' => mb_substr(trim($dg[0] ?? ''), 0, 300)];
+  return $o;
+}
+// who an email went to, for a bell line: the customer / lead it was matched to, else the first address
+function mail_trk_who(array $r) {
+  $n = (int)$r['customer_id'] ? (row('SELECT name FROM customers WHERE id=?', [(int)$r['customer_id']])['name'] ?? '') : ((int)$r['lead_id'] ? (row('SELECT name FROM leads WHERE id=?', [(int)$r['lead_id']])['name'] ?? '') : '');
+  return trim((string)$n) !== '' ? trim((string)$n) : trim(explode(',', (string)$r['rcpts'])[0]);
+}
+function mail_trk_subj(array $r) { return '“' . ($r['subject'] !== '' ? $r['subject'] : '(no subject)') . '”'; }
+// what a bounce says, saved on the sent email; a failure also rings the sender's bell (once per recipient)
+function mail_trk_bounce(array $p, array $res) {
+  $r = row('SELECT * FROM mail_sent WHERE id=?', [(int)$p['id']]); if (!$r) return;
+  $b = json_decode((string)$r['bounce'], true) ?: []; $state = $r['state']; $fails = []; $dl = (int)$r['delivered_at'];
+  foreach ($res as $x) {
+    if ($x['action'] === 'delivered') { $dl = $dl ?: time(); if ($state === 'sent' || $state === 'delayed') $state = 'delivered'; continue; }
+    if ($x['action'] === 'failed') $b = array_values(array_filter($b, fn($y) => !($y['rcpt'] === $x['rcpt'] && $y['action'] === 'delayed'))); // a failure replaces an earlier delay
+    if (!array_filter($b, fn($y) => $y['rcpt'] === $x['rcpt'] && $y['action'] === $x['action'])) {
+      $b[] = ['rcpt' => $x['rcpt'], 'action' => $x['action'], 'why' => mail_bounce_why($x['code'] . ' ' . $x['diag'], $x['action']), 'code' => $x['code'], 'diag' => $x['diag'], 'at' => gmdate('c')];
+      if ($x['action'] === 'failed') $fails[] = $x['rcpt']; }
+    if ($x['action'] === 'failed') $state = 'failed'; elseif ($state === 'sent') $state = 'delayed';
+  }
+  q('UPDATE mail_sent SET state=?, bounce=?, delivered_at=? WHERE id=?', [$state, json_encode($b), $dl, (int)$r['id']]);
+  if ($fails) { $f = array_values(array_filter($b, fn($y) => $y['action'] === 'failed' && in_array($y['rcpt'], $fails, true)))[0] ?? null;
+    notif_add((int)$r['user_id'], 'mail_fail', mb_substr(mail_trk_subj($r) . ' to ' . (implode(', ', array_filter($fails)) ?: $r['rcpts']) . ' — ' . ($f ? $f['why'] : ''), 0, 200), ['ref_id' => (int)$r['id']]); }
+}
+/* address $a's inbox: bounces of what it sent in the last 3 days. Runs with the unread badge (once a minute while the CRM is open); looks
+   only at new inbox messages from a mail server (mailer-daemon / postmaster / a delivery report), at most 10 per check. */
+function mail_trk_scan(MailImap $im, array $a) {
+  $now = time();
+  $pend = rows("SELECT id, user_id, msgid, rcpts, subject, sent_at, state FROM mail_sent WHERE acct_id=? AND state IN ('sent','delayed') AND sent_at>?", [(int)$a['id'], $now - 3 * 86400]);
+  if (!$pend) { q('UPDATE mail_accounts SET bounce_at=? WHERE id=?', [$now, (int)$a['id']]); return; }
+  $keys = []; foreach ($pend as $p) if (preg_match('/^<([^@>\s]+)@/', (string)$p['msgid'], $m)) $keys[$m[1]] = $p;
+  $last = (int)($a['bounce_uid'] ?? 0); $im->select('INBOX');
+  $since = date('j-M-Y', min(array_map('intval', array_column($pend, 'sent_at'))) - 86400);
+  $ids = array_values(array_filter($im->search(['UID ' . ($last + 1) . ':* SINCE ' . $since . ' OR OR FROM "mailer-daemon" FROM "postmaster" HEADER Content-Type "delivery-status"']), fn($u) => $u > $last)); sort($ids);
+  $todo = array_slice($ids, 0, 10);
+  if ($todo) foreach ($im->fetch(implode(',', $todo), 'UID BODY.PEEK[]<0.150000>') as $f)
+    foreach ($keys as $k => $p) if (strpos($f['lit'], $k) !== false) { $res = mail_bounce_parse($f['lit'], $p); if ($res) mail_trk_bounce($p, $res); }
+  q('UPDATE mail_accounts SET bounce_uid=?, bounce_at=? WHERE id=?', [$todo ? max($last, max($todo)) : $last, count($ids) > count($todo) ? (int)($a['bounce_at'] ?? 0) : $now, (int)$a['id']]);
+}
+/* public, no sign-in (api.php sends m=mt here before any session check). a=o: the open picture; a=c: "Did this email reach you?" — GET
+   shows a button, POST records it (link scanners only GET). Only the 32-character token from the email finds the row. */
+function handle_mail_track($a) {
+  $k = preg_replace('/[^a-f0-9]/', '', strtolower((string)($_GET['k'] ?? $_POST['k'] ?? '')));
+  $r = strlen($k) === 32 ? row('SELECT * FROM mail_sent WHERE token=?', [$k]) : null;
+  if ($a === 'o') {
+    if ($r && (int)$r['track']) {
+      $first = q('UPDATE mail_sent SET opened_at=? WHERE id=? AND opened_at=0', [time(), (int)$r['id']])->rowCount() > 0; q('UPDATE mail_sent SET opens=opens+1 WHERE id=?', [(int)$r['id']]);
+      if ($first) notif_add((int)$r['user_id'], 'mail_open', mb_substr(mail_trk_subj($r) . ' to ' . mail_trk_who($r), 0, 200), ['ref_id' => (int)$r['id']]); }
+    header('Content-Type: image/gif'); header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0'); header('Pragma: no-cache'); header('Cross-Origin-Resource-Policy: cross-origin');
+    echo base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'); exit;
+  }
+  header('Content-Type: text/html; charset=utf-8'); header('X-Frame-Options: DENY'); header('Referrer-Policy: no-referrer'); header('Cache-Control: no-store'); header('X-Robots-Tag: noindex');
+  header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+  if ($a !== 'c' || !$r || !(int)$r['track']) { http_response_code(404); mail_trk_page('This link is no longer valid', 'It may have been copied incompletely. You can simply reply to the email instead.', '', 'x'); }
+  $fr = row('SELECT a.name, a.email, u.name uname FROM mail_accounts a LEFT JOIN users u ON u.id=a.user_id WHERE a.id=?', [(int)$r['acct_id']]) ?: [];
+  $who = trim((string)($fr['name'] ?? '')) ?: (trim((string)($fr['uname'] ?? '')) ?: 'The sender');
+  try { $co = trim((string)(settings()['company']['name'] ?? '')); } catch (Throwable $e) { $co = ''; }
+  $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+  if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    if (q('UPDATE mail_sent SET confirmed_at=? WHERE id=? AND confirmed_at=0', [time(), (int)$r['id']])->rowCount() > 0) {
+      q('UPDATE mail_sent SET opened_at=? WHERE id=? AND opened_at=0', [time(), (int)$r['id']]);
+      notif_add((int)$r['user_id'], 'mail_ok', mb_substr(mail_trk_who($r) . ' confirmed receiving ' . mail_trk_subj($r), 0, 200), ['ref_id' => (int)$r['id']]); }
+    mail_trk_page('Thank you!', $who . ($co ? " at $co" : '') . ' has been told that the email reached you.', '', 'ok');
+  }
+  if ((int)$r['confirmed_at']) mail_trk_page('Already confirmed', 'You confirmed on ' . date('j M Y', (int)$r['confirmed_at']) . ' that this email reached you. Thank you.', '', 'ok');
+  mail_trk_page('Did this email reach you?', mail_trk_subj($r) . ' from ' . $who . (!empty($fr['email']) ? ' (' . $fr['email'] . ')' : ''),
+    '<form method="post" action="api.php?m=mt&amp;a=c"><input type="hidden" name="k" value="' . $k . '"><button type="submit">&#10003;&nbsp; Yes, I received it</button></form><p class="s">This only tells ' . $e($who) . ($co ? ' at ' . $e($co) : '') . ' that the email arrived.</p>', 'q');
+}
+function mail_trk_page($title, $text, $extra, $kind) {
+  $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+  echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . $e($title) . '</title><style>'
+    . 'body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f5f7;font:15px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#1d1d1f}'
+    . '.c{background:#fff;border-radius:22px;box-shadow:0 12px 44px rgba(0,0,0,.09);padding:34px 28px 28px;max-width:420px;width:calc(100% - 40px);box-sizing:border-box;text-align:center}'
+    . '.ic{width:66px;height:66px;border-radius:50%;display:grid;place-items:center;margin:0 auto 16px;font-size:30px;font-weight:700;color:#fff;background:linear-gradient(135deg,#0071e3,#4da3ff);animation:pop .55s cubic-bezier(.2,1.4,.4,1) both}'
+    . '.ic.ok{background:linear-gradient(135deg,#34c759,#1e9e45)}.ic.x{background:linear-gradient(135deg,#ff6b5e,#ff3b30)}'
+    . 'h1{font-size:22px;margin:0 0 6px}p{margin:0 0 20px;color:#3a3a3c;overflow-wrap:anywhere}.s{font-size:12px;color:#86868b;margin:14px 0 0}'
+    . 'button{font-family:inherit;font-size:16px;font-weight:600;border:0;border-radius:13px;background:#0071e3;color:#fff;padding:15px 22px;cursor:pointer;width:100%;box-shadow:0 8px 20px rgba(0,113,227,.3)}button:hover{background:#0a5fc0}'
+    . '@keyframes pop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}@media(prefers-reduced-motion:reduce){.ic{animation:none}}'
+    . '</style></head><body><main class="c"><div class="ic ' . $e($kind) . '">' . ['ok' => '&#10003;', 'x' => '!', 'q' => '&#9993;'][$kind] . '</div><h1>' . $e($title) . '</h1><p>' . $e($text) . '</p>' . $extra . '</main></body></html>';
+  exit;
+}
 
 // ---------- API ----------
 function handle_mail($a) {
@@ -359,15 +515,16 @@ function handle_mail($a) {
       $ids = $im->search($crit); rsort($ids); $n = count($ids); $pages = max(1, (int)ceil($n / MAIL_PAGE)); $page = min($page, $pages);
       $slice = array_slice($ids, ($page - 1) * MAIL_PAGE, MAIL_PAGE);
       $items = []; $emails = [];
-      if ($slice) foreach ($im->fetch(implode(',', $slice), 'UID FLAGS RFC822.SIZE INTERNALDATE BODYSTRUCTURE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE CONTENT-TYPE)]') as $u => $m) {
+      if ($slice) foreach ($im->fetch(implode(',', $slice), 'UID FLAGS RFC822.SIZE INTERNALDATE BODYSTRUCTURE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE CONTENT-TYPE MESSAGE-ID)]') as $u => $m) {
         $h = mime_heads($m['lit']); $fr = mail_addrs($h['from'] ?? ''); $to = mail_addrs($h['to'] ?? '');
         $ts = strtotime($h['date'] ?? '') ?: strtotime($m['idate']) ?: 0;
         $items[] = ['uid' => $u, 'from' => $fr[0] ?? ['name' => '', 'email' => ''], 'to' => $to, 'subject' => mb_substr(mime_hdec($h['subject'] ?? ''), 0, 300), 'date' => $ts ? gmdate('c', $ts) : '',
           'seen' => stripos($m['flags'], '\\Seen') !== false, 'flagged' => stripos($m['flags'], '\\Flagged') !== false, 'answered' => stripos($m['flags'], '\\Answered') !== false,
-          'att' => (bool)preg_match('/"(attachment|filename)"/i', $m['meta']), 'size' => $m['size']]; // att: a real file part (from BODYSTRUCTURE)
+          'att' => (bool)preg_match('/"(attachment|filename)"/i', $m['meta']), 'size' => $m['size'], 'msgid' => trim($h['message-id'] ?? '')]; // att: a real file part (from BODYSTRUCTURE)
         foreach (array_merge($fr, $to) as $x) $emails[] = $x['email'];
       }
       usort($items, fn($x, $y) => $y['uid'] <=> $x['uid']);
+      $tk = mail_trk_for(array_column($items, 'msgid'), $acc); foreach ($items as &$it) { if (isset($tk[$it['msgid']])) $it['trk'] = $tk[$it['msgid']]; unset($it['msgid']); } unset($it);
       out(['total' => $n, 'page' => $page, 'pages' => $pages, 'items' => $items, 'people' => mail_people($emails)]);
 
     case 'get':
@@ -385,7 +542,7 @@ function handle_mail($a) {
       out(['uid' => $uid, 'subject' => mime_hdec($h['subject'] ?? ''), 'from' => $fr[0] ?? ['name' => '', 'email' => ''], 'to' => $to, 'cc' => $cc, 'reply_to' => $rt[0] ?? null,
         'date' => ($t = strtotime($h['date'] ?? '')) ? gmdate('c', $t) : '', 'msgid' => trim($h['message-id'] ?? ''), 'refs' => mb_substr(trim($h['references'] ?? ''), 0, 2000),
         'text' => mb_substr($p['text'], 0, 400000), 'html' => mb_substr($html, 0, 3000000), 'att' => $att, 'remote' => $remote > 0, 'flagged' => stripos($f[$uid]['flags'], '\\Flagged') !== false,
-        'people' => mail_people(array_column(array_merge($fr, $to, $cc), 'email'))]);
+        'people' => mail_people(array_column(array_merge($fr, $to, $cc), 'email')), 'trk' => mail_trk_for([trim($h['message-id'] ?? '')], $acc)[trim($h['message-id'] ?? '')] ?? null]);
 
     case 'att': // GET — download one attachment
       need('email'); $box = (string)($_GET['folder'] ?? 'INBOX'); $uid = (int)($_GET['uid'] ?? 0); $i = (int)($_GET['i'] ?? -1);
@@ -417,13 +574,15 @@ function handle_mail($a) {
       foreach ($as as &$a) {
         if ($a['problem'] !== '' || time() - (int)$a['unread_at'] < 60 || $checked >= 3) continue; // a refused password is not retried until its owner re-enters it
         $checked++; $a['unread_at'] = time();
-        try { $im = new MailImap($a['imap_host'], (int)$a['imap_port'], $a['email'], mail_dec($a['pass'])); $a['unread'] = $im->status('INBOX')['unseen']; unset($im); }
+        try { $im = new MailImap($a['imap_host'], (int)$a['imap_port'], $a['email'], mail_dec($a['pass'])); $a['unread'] = $im->status('INBOX')['unseen'];
+          try { mail_trk_scan($im, $a); } catch (Throwable $e) { } unset($im); } /* delivery confirmation: bounces of what this address sent */
         catch (MailAuthError $e) { $a['problem'] = 'auth'; } catch (RuntimeException $e) { } // network hiccup: keep the last count
         q('UPDATE mail_accounts SET unread=?, unread_at=?, problem=? WHERE id=?', [(int)$a['unread'], $a['unread_at'], $a['problem'], $a['id']]);
       } unset($a);
       out(['ready' => true, 'unread' => array_sum(array_map(fn($a) => (int)$a['unread'], $as)), 'accounts' => array_map(fn($a) => ['id' => (int)$a['id'], 'unread' => (int)$a['unread'], 'problem' => $a['problem']], $as)]);
 
-    case 'send': // ?acct = the address it is sent from
+    case 'send': // ?acct = the address it is sent from; &pop=1: the send pop-up shows an error itself (no second error toast)
+      if (!empty($_GET['pop'])) $GLOBALS['FAIL_QUIET'] = 1;
       need('email', true); $c = mail_acct();
       $j = json_decode((string)($_POST['data'] ?? ''), true); if (!is_array($j)) fail('Bad request');
       $to = mail_list_addrs($j['to'] ?? ''); $cc = mail_list_addrs($j['cc'] ?? ''); $bcc = mail_list_addrs($j['bcc'] ?? '');
@@ -450,9 +609,13 @@ function handle_mail($a) {
       foreach ($atts as &$x) if (!preg_match('~^[a-z0-9.+-]+/[a-z0-9.+-]+$~i', (string)$x['type'])) $x['type'] = 'application/octet-stream'; unset($x);
       if ($total > 24 * 1024 * 1024) fail('Attachments are too large (max 24 MB in total)');
       $reply = is_array($j['reply'] ?? null) ? ['msgid' => preg_match('/^<[^<>\s]{3,250}>$/', (string)($j['reply']['msgid'] ?? '')) ? $j['reply']['msgid'] : '', 'refs' => preg_replace('/[^\x21-\x7e ]/', '', mb_substr((string)($j['reply']['refs'] ?? ''), 0, 2000))] : null;
-      $msg = mail_build($c, $to, $cc, $subject, $text, $atts, $reply);
+      /* delivery confirmation (track): the message that goes out has the "I received it" button and the open picture; the copy kept in
+         Sent has neither (the sender reading it must not count). Both carry the same Message-ID, which is how bounces are matched. */
+      $track = !empty($j['track']); $tok = bin2hex(random_bytes(16)); $mid = mail_msgid($c); $base = mail_base_url();
+      $msg = mail_build($c, $to, $cc, $subject, $text, $atts, $reply, $track ? ['open' => "$base?m=mt&a=o&k=$tok", 'confirm' => "$base?m=mt&a=c&k=$tok"] : null, $mid);
       @set_time_limit(120);
-      try { smtp_send($c, $c['email'], array_merge($to, $cc, $bcc), $msg); } catch (RuntimeException $e) { fail($e->getMessage(), 502); }
+      try { $receipt = smtp_send($c, $c['email'], array_merge($to, $cc, $bcc), $msg); } catch (RuntimeException $e) { fail($e->getMessage(), 502); }
+      if ($track) { unset($msg); $msg = mail_build($c, $to, $cc, $subject, $text, $atts, $reply, null, $mid); }
       $saved = true; // keep a copy in Sent, and mark the original answered
       try { $im = new MailImap($c['imap_host'], (int)$c['imap_port'], $c['email'], mail_dec($c['pass'])); $sent = mail_special($im, 'sent'); if ($sent) $im->append($sent, $msg); else $saved = false; }
       catch (Throwable $e) { $saved = false; }
@@ -461,8 +624,11 @@ function handle_mail($a) {
         $ri = $ra === $c && isset($im) ? $im : new MailImap($ra['imap_host'], (int)$ra['imap_port'], $ra['email'], mail_dec($ra['pass']));
         $ri->select((string)$j['reply']['folder'], false); $ri->cmd('UID STORE ' . (int)$j['reply']['uid'] . ' +FLAGS.SILENT (\\Answered)'); } catch (Throwable $e) { }
       $ppl = mail_people($to); $who = array_values($ppl)[0] ?? null;
+      q('INSERT INTO mail_sent(user_id,acct_id,msgid,token,rcpts,subject,sent_at,receipt,track,customer_id,lead_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)', [uid(), (int)$c['id'], $mid, $tok, implode(', ', array_merge($to, $cc, $bcc)), $subject, time(), $receipt, $track ? 1 : 0,
+        $who && $who['kind'] === 'customer' ? (int)$who['id'] : null, $who && $who['kind'] !== 'customer' ? (int)$who['id'] : null]);
+      $sid = (int)db()->lastInsertId();
       audit('mail_send', $who ? ($who['kind'] === 'customer' ? 'customers' : 'leads') : 'mail', $who['id'] ?? null, mb_substr($subject, 0, 120) . ' → ' . implode(', ', $to) . ($atts ? ' · ' . count($atts) . ' attachment(s)' : ''));
-      out(['ok' => true, 'saved' => $saved]);
+      out(['ok' => true, 'saved' => $saved, 'receipt' => $receipt, 'server' => $c['smtp_host'], 'to' => $to, 'track' => $track ? 1 : 0, 'sent_id' => $sid]);
   }
   fail('Unknown action', 404);
 }

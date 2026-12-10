@@ -53,6 +53,7 @@ try {
   alog_ctx($m, $a); /* Audit log: which call each audit() line came from (api/auditlog.php) */
   if ($m === 'meta' && $a === 'cron') handle_meta_cron();
   if ($m === 'share') handle_share();                    // public datasheet link (token-protected)
+  if ($m === 'mt') handle_mail_track($a);               // email delivery confirmation: open picture / "I received it" (token-protected)
   if ($m === 'wa' && $a === 'hook') handle_wa_hook();   // WhatsApp webhook (public, signature-checked)
   header('Cross-Origin-Resource-Policy: same-origin');   // signed-in answers can never be loaded into another website's page
   sec_csrf();                                        // every other POST must come from this app
