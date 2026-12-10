@@ -156,13 +156,14 @@ function handle_meta($a) {
   if (in_array($a, ['feed', 'sync', 'ack'])) need('leads', $a !== 'feed');
   if ($a === 'feed') {
     $sc = lead_scope('l');
-    out(['leads' => array_map('lead_mask', rows("SELECT l.id,l.name,l.phone,l.email,l.city,l.created,l.meta_campaign,l.meta_form,l.meta_ad,l.notes,l.source,l.status,l.assigned_to,u.name owner_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE l.notify=1 AND $sc ORDER BY l.created DESC LIMIT 50")),
+    /* dup (api/claims.php lead_dup_tags, read before the number is masked): whether the same number enquired before */
+    out(['leads' => array_map('lead_mask', lead_dup_tags(rows("SELECT l.id,l.name,l.phone,l.email,l.city,l.created,l.meta_campaign,l.meta_form,l.meta_ad,l.notes,l.source,l.status,l.assigned_to,l.customer_id,u.name owner_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE l.notify=1 AND $sc ORDER BY l.created DESC LIMIT 50"))),
       'count' => (int)row("SELECT COUNT(*) c FROM leads l WHERE l.notify=1 AND $sc")['c'],
       'day' => (int)row("SELECT COUNT(*) c FROM leads l WHERE l.notify=1 AND $sc AND l.created >= datetime('now','-1 day')")['c'], // the dashboard lists only leads from the last 24 hours
       /* "New leads to contact" on the dashboard (owner 2026-12-09): every open lead nobody has claimed yet, however old; it leaves
          the card when someone claims it (or it is won, lost or becomes a customer). Admins see them all, claimers the pool. */
-      'pool' => array_map('lead_mask', rows("SELECT l.id,l.name,l.phone,l.email,l.city,l.created,l.meta_campaign,l.notes,l.source,l.status,l.assigned_to FROM leads l
-        WHERE (l.assigned_to IS NULL OR l.assigned_to=0) AND COALESCE(l.customer_id,0)=0 AND l.status NOT IN ('Won','Lost') AND $sc ORDER BY l.created DESC LIMIT 30")),
+      'pool' => array_map('lead_mask', lead_dup_tags(rows("SELECT l.id,l.name,l.phone,l.email,l.city,l.created,l.meta_campaign,l.notes,l.source,l.status,l.assigned_to,l.customer_id FROM leads l
+        WHERE (l.assigned_to IS NULL OR l.assigned_to=0) AND COALESCE(l.customer_id,0)=0 AND l.status NOT IN ('Won','Lost') AND $sc ORDER BY l.created DESC LIMIT 30"))),
       'pool_n' => (int)row("SELECT COUNT(*) c FROM leads l WHERE (l.assigned_to IS NULL OR l.assigned_to=0) AND COALESCE(l.customer_id,0)=0 AND l.status NOT IN ('Won','Lost') AND $sc")['c'],
       'state' => meta_public_state()]);
   }

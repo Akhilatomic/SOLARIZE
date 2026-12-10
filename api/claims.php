@@ -94,7 +94,8 @@ function owner_notify($to, $col, $id, $text) {
    same contact is not entered twice or worked by two people). POST leads/same or customers/same {phone, skip_lead, skip_customer}.
    Numbers are compared by their last 10 digits, whatever spaces, dashes or +91 they were typed with. The answer names the record
    and who has it - nothing more; a Business Associate (an outside partner) is only told that the number is already with the
-   company. `open` = this person may open that record. A warning only: saving is never refused. */
+   company. `open` = this person may open that record. A warning only: saving is never refused. A lead also says when it came in
+   (at, UTC; newest first), so the box reads "Anil K (Lost, enquired 12 Oct)". */
 function phone_same($in) {
   $d = preg_replace('/\D/', '', (string)($in['phone'] ?? '')); if (strlen($d) < 10) out(['rows' => []]);
   $d = substr($d, -10); $like = '%' . $d;
@@ -102,8 +103,8 @@ function phone_same($in) {
   $out = [];
   foreach (rows('SELECT c.id, c.name, c.owner_id, u.name owner FROM customers c LEFT JOIN users u ON u.id=c.owner_id WHERE c.id<>? AND (' . $clean('c.phone') . ' LIKE ? OR ' . $clean('c.alt_phone') . ' LIKE ?) ORDER BY c.id DESC LIMIT 5', [(int)($in['skip_customer'] ?? 0), $like, $like]) as $c)
     $out[] = ['type' => 'customer', 'id' => (int)$c['id'], 'name' => $c['name'], 'owner' => (string)($c['owner'] ?? ''), 'open' => can('customers') && (!is_ba() || (int)$c['owner_id'] === uid()) ? 1 : 0];
-  foreach (rows('SELECT l.id, l.name, l.status, l.assigned_to, u.name owner FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE l.id<>? AND COALESCE(l.customer_id,0)=0 AND ' . $clean('l.phone') . ' LIKE ? ORDER BY l.id DESC LIMIT 5', [(int)($in['skip_lead'] ?? 0), $like]) as $l)
-    $out[] = ['type' => 'lead', 'id' => (int)$l['id'], 'name' => $l['name'], 'status' => (string)$l['status'], 'owner' => (string)($l['owner'] ?? ''), 'open' => can('leads') && lead_can_read($l) ? 1 : 0];
+  foreach (rows('SELECT l.id, l.name, l.status, l.created, l.assigned_to, u.name owner FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE l.id<>? AND COALESCE(l.customer_id,0)=0 AND ' . $clean('l.phone') . ' LIKE ? ORDER BY l.created DESC, l.id DESC LIMIT 5', [(int)($in['skip_lead'] ?? 0), $like]) as $l)
+    $out[] = ['type' => 'lead', 'id' => (int)$l['id'], 'name' => $l['name'], 'status' => (string)$l['status'], 'at' => (string)($l['created'] ?? ''), 'owner' => (string)($l['owner'] ?? ''), 'open' => can('leads') && lead_can_read($l) ? 1 : 0];
   if (is_ba()) $out = array_map(fn($r) => $r['open'] ? $r : ['type' => $r['type'], 'id' => 0, 'name' => '', 'owner' => '', 'open' => 0], $out);
   out(['rows' => $out]);
 }
@@ -127,28 +128,43 @@ function lead_move_block($l) {
 
 /* Duplicates (owner's rule, 2026-12-09): a lead whose phone number is already another open lead or a customer.
    Numbers compare by their last 10 digits. lead_p10 = that key ('' when shorter). phone_hits(keys) = key => the leads not yet
-   customers and the customers with that number (phone or alt phone), with who has them. */
+   customers and the customers with that number (phone or alt phone), with who has them, when they came in (at, UTC), and for a
+   lead its status and source (owner 2026-12-10: when a lead arrives, show whether the same person enquired before). */
 function lead_p10($p) { $d = preg_replace('/\D/', '', (string)$p); return strlen($d) >= 10 ? substr($d, -10) : ''; }
 function phone_hits(array $want) {
   $hit = []; if (!$want) return $hit;
-  foreach (rows("SELECT l.id, l.name, l.phone, l.assigned_to oid, u.name owner FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE COALESCE(l.customer_id,0)=0 AND COALESCE(l.phone,'')<>''") as $x)
-    if (isset($want[$k = lead_p10($x['phone'])])) $hit[$k][] = ['t' => 'lead', 'id' => (int)$x['id'], 'name' => (string)$x['name'], 'owner' => (string)($x['owner'] ?? ''), 'oid' => (int)$x['oid']];
-  foreach (rows("SELECT c.id, c.name, c.phone, c.alt_phone, c.owner_id oid, u.name owner FROM customers c LEFT JOIN users u ON u.id=c.owner_id WHERE COALESCE(c.phone,'')<>'' OR COALESCE(c.alt_phone,'')<>''") as $x)
-    foreach (array_unique(array_filter([lead_p10($x['phone']), lead_p10($x['alt_phone'] ?? '')])) as $k) if (isset($want[$k])) $hit[$k][] = ['t' => 'customer', 'id' => (int)$x['id'], 'name' => (string)$x['name'], 'owner' => (string)($x['owner'] ?? ''), 'oid' => (int)$x['oid']];
+  foreach (rows("SELECT l.id, l.name, l.phone, l.created, l.status, l.source, l.assigned_to oid, u.name owner FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE COALESCE(l.customer_id,0)=0 AND COALESCE(l.phone,'')<>''") as $x)
+    if (isset($want[$k = lead_p10($x['phone'])])) $hit[$k][] = ['t' => 'lead', 'id' => (int)$x['id'], 'name' => (string)$x['name'], 'owner' => (string)($x['owner'] ?? ''), 'oid' => (int)$x['oid'], 'at' => (string)($x['created'] ?? ''), 'st' => (string)($x['status'] ?? ''), 'src' => (string)($x['source'] ?? '')];
+  foreach (rows("SELECT c.id, c.name, c.phone, c.alt_phone, c.created, c.owner_id oid, u.name owner FROM customers c LEFT JOIN users u ON u.id=c.owner_id WHERE COALESCE(c.phone,'')<>'' OR COALESCE(c.alt_phone,'')<>''") as $x)
+    foreach (array_unique(array_filter([lead_p10($x['phone']), lead_p10($x['alt_phone'] ?? '')])) as $k) if (isset($want[$k])) $hit[$k][] = ['t' => 'customer', 'id' => (int)$x['id'], 'name' => (string)$x['name'], 'owner' => (string)($x['owner'] ?? ''), 'oid' => (int)$x['oid'], 'at' => (string)($x['created'] ?? ''), 'st' => '', 'src' => ''];
   return $hit;
 }
-/* the Duplicate tag on the Leads list and the lead popup: dup = {n, t, name, owner} (a customer first, then the newest lead); none
-   on a lead that is already a customer. A Business Associate is only told that the number is already with the company. */
+/* the order of the matches: a customer first, then the leads newest first by when they came in (an import or a Meta sync can add an
+   older enquiry after a newer one, so the record number is only the tie-break). dup_before: that match came before lead $r. */
+function dup_order($a, $b) { return [$a['t'] === 'customer' ? 0 : 1, $b['at'] ?? '', $b['id']] <=> [$b['t'] === 'customer' ? 0 : 1, $a['at'] ?? '', $a['id']]; }
+function dup_before(array $m, array $r) { return $m['t'] === 'customer' || [(string)($m['at'] ?? ''), $m['id']] < [(string)($r['created'] ?? ''), (int)($r['id'] ?? 0)] ? 1 : 0; }
+/* the Duplicate tag on the Leads list and the lead popup: dup = {n, t, name, owner} (a customer first, then the newest lead: dup_order); none
+   on a lead that is already a customer. A Business Associate is only told that the number is already with the company.
+   Also pre = how many of them came before this lead (a customer, or a lead added earlier) and hist = the first five, in the same
+   order, each {t, name, owner, at (UTC), st, src, pre}: the new-leads card says "Enquired before · 12 Oct via Meta Ads · Lost". */
 function lead_dup_tags(array $rs) {
   $want = []; foreach ($rs as $r) if (empty($r['customer_id']) && ($k = lead_p10($r['phone'] ?? '')) !== '') $want[$k] = 1;
   $hit = phone_hits($want);
   foreach ($rs as &$r) {
     $k = empty($r['customer_id']) ? lead_p10($r['phone'] ?? '') : ''; $o = $k === '' ? [] : array_values(array_filter($hit[$k] ?? [], fn($m) => !($m['t'] === 'lead' && $m['id'] === (int)$r['id'])));
     if (!$o) { $r['dup'] = null; continue; }
-    usort($o, fn($a, $b) => [$a['t'] === 'customer' ? 0 : 1, -$a['id']] <=> [$b['t'] === 'customer' ? 0 : 1, -$b['id']]);
-    $r['dup'] = is_ba() ? ['n' => count($o), 't' => '', 'name' => '', 'owner' => ''] : ['n' => count($o), 't' => $o[0]['t'], 'name' => $o[0]['name'], 'owner' => $o[0]['owner']];
+    usort($o, 'dup_order');
+    $pre = fn($m) => dup_before($m, $r);
+    $r['dup'] = is_ba() ? ['n' => count($o), 't' => '', 'name' => '', 'owner' => ''] : ['n' => count($o), 't' => $o[0]['t'], 'name' => $o[0]['name'], 'owner' => $o[0]['owner'],
+      'pre' => count(array_filter($o, $pre)), 'hist' => array_map(fn($m) => ['t' => $m['t'], 'name' => $m['name'], 'owner' => $m['owner'], 'at' => $m['at'], 'st' => $m['st'], 'src' => $m['src'], 'pre' => $pre($m)], array_slice($o, 0, 5))];
   }
   return $rs;
+}
+/* " (enquired 12 Oct, Lost)" after the name of a matching lead: when that earlier enquiry came in (India time) and how it stands */
+function dup_when(array $m) {
+  if ($m['t'] !== 'lead' || ($m['at'] ?? '') === '') return '';
+  try { $d = (new DateTime($m['at'], new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Asia/Kolkata')); } catch (Throwable $e) { return ''; }
+  return ' (enquired ' . $d->format($d->format('Y') === date('Y') ? 'j M' : 'j M Y') . (($m['st'] ?? '') !== '' ? ', ' . $m['st'] : '') . ')';
 }
 /* A duplicate came in (typed in, imported, a Meta form or a WhatsApp chat; $via = 'Meta' | 'WhatsApp' | ''): a bell for whoever added
    it (about the new lead) and for whoever has the matching lead or customer (about their own record). When nobody is told that way
@@ -157,17 +173,17 @@ function lead_dup_alert($lid, $via = '') {
   $l = row('SELECT id, name, phone, customer_id FROM leads WHERE id=?', [(int)$lid]); if (!$l || !empty($l['customer_id'])) return;
   $k = lead_p10($l['phone']); if ($k === '') return;
   $o = array_values(array_filter(phone_hits([$k => 1])[$k] ?? [], fn($m) => !($m['t'] === 'lead' && $m['id'] === (int)$l['id']))); if (!$o) return;
-  usort($o, fn($a, $b) => [$a['t'] === 'customer' ? 0 : 1, -$a['id']] <=> [$b['t'] === 'customer' ? 0 : 1, -$b['id']]);
+  usort($o, 'dup_order');
   $m = $o[0]; $more = count($o) > 1 ? ' (+' . (count($o) - 1) . ' more)' : '';
   $new = (string)($l['name'] ?: 'A new lead'); $by = $via !== '' ? " from $via" : (uid() ? ' added by ' . ($_SESSION['name'] ?? '') : '');
   $told = []; $me = uid();
   if ($me) { $told[$me] = 1;
-    $txt = is_ba() ? "Duplicate: the number of $new is already with the company" : "Duplicate: $new has the same number as the {$m['t']} {$m['name']}" . ($m['owner'] !== '' ? ', with ' . ($m['oid'] === $me ? 'you' : $m['owner']) : '') . $more;
+    $txt = is_ba() ? "Duplicate: the number of $new is already with the company" : "Duplicate: $new has the same number as the {$m['t']} {$m['name']}" . dup_when($m) . ($m['owner'] !== '' ? ', with ' . ($m['oid'] === $me ? 'you' : $m['owner']) : '') . $more;
     notif_add($me, 'dup', mb_substr($txt, 0, 200), ['lead_id' => $l['id']]); }
   foreach ($o as $x) { if (!$x['oid'] || isset($told[$x['oid']])) continue; $told[$x['oid']] = 1;
-    notif_add($x['oid'], 'dup', mb_substr("Duplicate: a new lead $new$by has the same number as your {$x['t']} {$x['name']}", 0, 200), [$x['t'] === 'lead' ? 'lead_id' : 'customer_id' => $x['id']], $me ?: null); }
+    notif_add($x['oid'], 'dup', mb_substr("Duplicate: a new lead $new$by has the same number as your {$x['t']} {$x['name']}" . dup_when($x), 0, 200), [$x['t'] === 'lead' ? 'lead_id' : 'customer_id' => $x['id']], $me ?: null); }
   if (!$told) foreach (rows("SELECT id FROM users WHERE role='admin' AND active=1") as $a)
-    notif_add((int)$a['id'], 'dup', mb_substr("Duplicate: a new lead $new$by has the same number as the {$m['t']} {$m['name']}" . ($m['owner'] !== '' ? ", with {$m['owner']}" : '') . $more, 0, 200), ['lead_id' => $l['id']]);
+    notif_add((int)$a['id'], 'dup', mb_substr("Duplicate: a new lead $new$by has the same number as the {$m['t']} {$m['name']}" . dup_when($m) . ($m['owner'] !== '' ? ", with {$m['owner']}" : '') . $more, 0, 200), ['lead_id' => $l['id']]);
 }
 
 function cust_guard($a, $in) {

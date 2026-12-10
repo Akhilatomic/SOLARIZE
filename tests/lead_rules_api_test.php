@@ -122,6 +122,44 @@ chk(count($notes($U['b'])) === $nB + 1, 'changing the number to one already in t
 $db->exec("UPDATE leads SET customer_id=$cu WHERE id=$dl");
 $x = $rowOf($a, $dl); chk($x && array_key_exists('dup', $x) && $x['dup'] === null, 'a lead that is already the customer is not tagged');
 
+// ---- 4b. repeat enquiries (owner 2026-12-10): when a lead arrives, whether the same number enquired before, when, how and with whom ----
+$ist = fn($id) => (new DateTime((string)$db->query("SELECT created FROM leads WHERE id=" . (int)$id)->fetchColumn(), new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('j M');
+$nbl = $notes($U['b']);
+chk(strpos((string)end($nbl)['text'], 'same number as the lead Rules Twin Two (enquired ' . $ist($x2) . ', New)') !== false, 'the Duplicate bell says when the earlier enquiry came in and how it stands');
+$ts = $rowOf($b, $solo); $h = $ts['dup']['hist'] ?? [];
+chk((int)($ts['dup']['pre'] ?? -1) === 2 && count($h) === 2 && ($h[0]['name'] ?? '') === 'Rules Twin Two' && ($h[0]['st'] ?? '') === 'New' && (int)($h[0]['pre'] ?? 0) === 1 && (int)($h[1]['pre'] ?? 0) === 1
+  && preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', (string)($h[0]['at'] ?? '')) && array_key_exists('src', $h[0]), 'a lead whose number came twice before: pre 2, newest first, each with its date, status and source');
+$t1 = $rowOf($admin, $x1);
+chk((int)($t1['dup']['pre'] ?? -1) === 0 && !array_filter($t1['dup']['hist'] ?? [], fn($x) => $x['pre']), 'the first lead with that number: the others came later (pre 0)');
+$t2 = $rowOf($admin, $x2);
+chk((int)($t2['dup']['pre'] ?? -1) === 1 && ($t2['dup']['hist'][0]['name'] ?? '') === 'Rules Unique Lead' && (int)($t2['dup']['hist'][0]['pre'] ?? 1) === 0 && (int)($t2['dup']['hist'][1]['pre'] ?? 0) === 1, 'the middle one: one before, one after');
+$ca = (int)(call($b, 'leads', 'save', ['name' => 'Rules Customer Again', 'phone' => '9822200001', 'status' => 'New'])['id'] ?? 0);
+$g = call($b, 'leads', 'get', null, '&id=' . $ca);
+chk(($g['dup']['t'] ?? '') === 'customer' && ($g['dup']['hist'][0]['t'] ?? '') === 'customer' && (int)($g['dup']['hist'][0]['pre'] ?? 0) === 1 && (int)($g['dup']['pre'] ?? 0) === 1, 'an existing customer enquiring again: the customer comes first and counts as before');
+$db->exec("INSERT INTO leads(name,phone,status,source,created,notify) VALUES('Rules Meta Again','+91 98333 00001','New','Meta Ads',datetime('now'),1)"); $ma = (int)$db->lastInsertId();
+$db->exec("INSERT INTO leads(name,phone,status,source,created,notify) VALUES('Rules Meta Fresh','9877700999','New','Meta Ads',datetime('now'),1)"); $mf = (int)$db->lastInsertId();
+$find = fn($rs, $id) => array_values(array_filter($rs ?? [], fn($x) => (int)($x['id'] ?? 0) === $id))[0] ?? null;
+$fd = call($admin, 'meta', 'feed');
+$pl = $find($fd['pool'] ?? [], $ma); $fl = $find($fd['leads'] ?? [], $ma);
+chk($pl && $fl && (int)($pl['dup']['pre'] ?? 0) === 3 && ($pl['dup']['hist'][0]['name'] ?? '') === 'Rules Unique Lead' && ($pl['dup']['hist'][0]['st'] ?? '') === 'Contacted' && (int)($fl['dup']['pre'] ?? 0) === 3, 'the new-leads card and pop-up (meta/feed pool and leads) carry the earlier enquiries');
+$pf = $find($fd['pool'] ?? [], $mf);
+chk($pf && array_key_exists('dup', $pf) && $pf['dup'] === null, 'a lead whose number never came before: dup null (the card says First enquiry)');
+$fb = call($b, 'meta', 'feed'); $pb = $find($fb['pool'] ?? [], $ma);
+chk($pb && !empty($pb['masked']) && strpos((string)$pb['phone'], '•') !== false && (int)($pb['dup']['pre'] ?? 0) === 3, 'a claimer sees the earlier enquiries on an unclaimed lead while its number stays masked');
+$db->exec("DELETE FROM leads WHERE id IN ($ma,$mf)");
+
+// an older enquiry entered later (an import, a Meta sync): the latest by date comes first, and "before" goes by date, not record number
+$db->exec("INSERT INTO leads(name,phone,status,source,created) VALUES('Rules Order Oct','9866600001','Lost','Meta Ads','2026-10-12 05:00:00')"); $oo = (int)$db->lastInsertId();
+$db->exec("INSERT INTO leads(name,phone,status,source,created) VALUES('Rules Order Aug','9866600001','Lost','Walk-in','2026-08-03 05:00:00')"); $oa = (int)$db->lastInsertId();
+$db->exec("INSERT INTO leads(name,phone,status,source,created) VALUES('Rules Order Now','9866600001','New','Meta Ads',datetime('now'))"); $on = (int)$db->lastInsertId();
+$gn = call($admin, 'leads', 'get', null, '&id=' . $on); $go = call($admin, 'leads', 'get', null, '&id=' . $oo); $ga = call($admin, 'leads', 'get', null, '&id=' . $oa);
+chk(($gn['dup']['hist'][0]['name'] ?? '') === 'Rules Order Oct' && ($gn['dup']['hist'][1]['name'] ?? '') === 'Rules Order Aug' && (int)($gn['dup']['pre'] ?? 0) === 2, 'an older enquiry entered later: the latest by date comes first');
+chk((int)($go['dup']['pre'] ?? -1) === 1 && (int)($ga['dup']['pre'] ?? -1) === 0, 'before or after goes by when each came in, not by record number');
+$ps = call($admin, 'leads', 'same', ['phone' => '98666 00001', 'skip_lead' => $on]);
+$pq = array_values(array_filter($ps['rows'] ?? [], fn($x) => ($x['type'] ?? '') === 'lead'));
+chk(count($pq) === 2 && $pq[0]['name'] === 'Rules Order Oct' && ($pq[0]['at'] ?? '') === '2026-10-12 05:00:00' && $pq[1]['name'] === 'Rules Order Aug', 'the lead form box "already a lead": each with when it came in, newest first');
+$db->exec("DELETE FROM leads WHERE id IN ($oo,$oa,$on)");
+
 // ---- 5. project execution ----
 $ex = call($b, 'customers', 'execs');
 chk(in_array($U['e'], array_map('intval', array_column($ex, 'id'))) && !in_array('ba', array_column($ex, 'role')), 'execs: staff who can work on projects');

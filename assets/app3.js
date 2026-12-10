@@ -101,10 +101,24 @@ function drawBell() {
   const b = $('#bell'); if (b) { b.querySelector('.bd').textContent = n > 99 ? '99+' : n; b.classList.toggle('has', n > 0); b.title = (FEED.count ? FEED.count + ' new lead(s)' : 'New leads') + (lv ? ' · ' + lv + ' leave request(s)' : '') + (dn ? ' · ' + dn + ' discussion update(s)' : ''); }
   document.title = (n ? '(' + n + ') ' : '') + 'Solarize CRM';
 }
+/* Repeat enquiries (owner 2026-12-10): under a new lead, whether the same number came to us before (api/claims.php lead_dup_tags):
+   "First enquiry", "Enquired before · 12 Oct via Meta Ads · Lost, with Dhanya · 3 times", "Already a customer: Ravi K, with Sandhya",
+   or, for an older lead, "Same number came in again 2 Dec". No phone, no line. */
+function seenLine(l) {
+  if (!l.phone || l.dup === undefined) return '';
+  const d = l.dup, ln = (ic, t, c = '') => `<div class="nlsn${c}"><i class="i i-${ic}"></i><span>${t}</span></div>`;
+  if (!d) return ln('check', 'First enquiry', ' new');
+  if (!d.t) return ln('clock', 'This number is already with the company');
+  const h = d.hist || [], who = x => x.owner ? ', with ' + esc(x.owner === ME.name ? 'you' : x.owner) : '', pre = d.pre ?? h.filter(x => x.pre).length;
+  const c = h.find(x => x.t === 'customer'), p = h.find(x => x.t === 'lead' && x.pre), nl = pre - h.filter(x => x.t === 'customer').length;
+  if (c) return ln('user', `Already a customer: <b>${esc(c.name)}</b>${who(c)}${nl > 0 ? ` · enquired ${nl === 1 ? 'once' : nl + ' times'} before` : ''}`);
+  if (p) return ln('clock', `<b>Enquired before</b> · ${seenDay(p.at)}${p.src ? ' via ' + esc(p.src) : ''}${p.st ? ' · ' + esc(p.st) : ''}${who(p)}${pre > 1 ? ` · ${pre} times` : ''}`);
+  const a = h[0]; return a ? ln('copy', `Same number came in again ${seenDay(a.at)}${who(a)}`) : '';
+}
 function nlRow(l) {
   const w = canW('leads') && !!l.can_edit;
-  if (!l.can_edit) return `<div class="nl" data-id="${l.id}"><div class="nlm"><b>${esc(l.name)}</b> <span class="mut">· ${agoStr(l.created)}</span><br><span class="u-fs13">${esc(l.phone || '')}${l.city ? ' · ' + esc(l.city) : ''}</span>${l.meta_campaign ? `<br><span class="pill">${esc(l.meta_campaign)}</span>` : ''}</div><div class="nla">${ME.can_claim && canW('leads') ? `<button class="btn sm claim" data-claim="${l.id}"><i class="i i-userplus"></i> Claim</button>` : '<span class="mut u-fs12">Unclaimed</span>'}<button class="btn sm sec" data-open="${l.id}" title="Open lead"><i class="i i-eye"></i></button></div></div>`;
-  return `<div class="nl" data-id="${l.id}"><div class="nlm"><b>${esc(l.name)}</b> <span class="mut">· ${agoStr(l.created)}</span><br><span class="u-fs13">${esc(l.phone || 'no phone')}${l.city ? ' · ' + esc(l.city) : ''}</span>${l.meta_campaign ? `<br><span class="pill">${esc(l.meta_campaign)}</span>` : ''}${/duplicate/i.test(l.notes || '') ? ' <span class="pill y">possible duplicate</span>' : ''}</div>
+  if (!l.can_edit) return `<div class="nl" data-id="${l.id}"><div class="nlm"><b>${esc(l.name)}</b> <span class="mut">· ${agoStr(l.created)}</span><br><span class="u-fs13">${esc(l.phone || '')}${l.city ? ' · ' + esc(l.city) : ''}</span>${l.meta_campaign ? `<br><span class="pill">${esc(l.meta_campaign)}</span>` : ''}${seenLine(l)}</div><div class="nla">${ME.can_claim && canW('leads') ? `<button class="btn sm claim" data-claim="${l.id}"><i class="i i-userplus"></i> Claim</button>` : '<span class="mut u-fs12">Unclaimed</span>'}<button class="btn sm sec" data-open="${l.id}" title="Open lead"><i class="i i-eye"></i></button></div></div>`;
+  return `<div class="nl" data-id="${l.id}"><div class="nlm"><b>${esc(l.name)}</b> <span class="mut">· ${agoStr(l.created)}</span><br><span class="u-fs13">${esc(l.phone || 'no phone')}${l.city ? ' · ' + esc(l.city) : ''}</span>${l.meta_campaign ? `<br><span class="pill">${esc(l.meta_campaign)}</span>` : ''}${seenLine(l)}</div>
    <div class="nla">${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone)}" data-ack="${l.id}" title="Call"><i class="i i-phone"></i> Call</a>${BA() ? '' : `<button class="btn sm sec" data-wa="${l.id}" title="WhatsApp"><i class="i i-chat"></i></button>`}` : ''}
    <button class="btn sm sec" data-open="${l.id}" title="Open lead"><i class="i i-eye"></i></button>${w ? `<button class="btn sm sec" data-done="${l.id}" title="Mark contacted"><i class="i i-check"></i></button>` : ''}</div></div>`;
 }
@@ -112,7 +126,7 @@ function nlRow(l) {
    phone stays masked until it is claimed, except for the admin. */
 function poolRow(l) {
   const cl = !!ME.can_claim && canW('leads'), call = l.can_edit && l.phone;
-  return `<div class="nl" data-id="${l.id}"><div class="nlm"><b>${esc(l.name)}</b> <span class="mut">· ${agoStr(l.created)}</span><br><span class="u-fs13">${esc(l.phone || 'no phone')}${l.city ? ' · ' + esc(l.city) : ''}</span>${l.meta_campaign ? `<br><span class="pill">${esc(l.meta_campaign)}</span>` : ''}</div>
+  return `<div class="nl" data-id="${l.id}"><div class="nlm"><b>${esc(l.name)}</b> <span class="mut">· ${agoStr(l.created)}</span><br><span class="u-fs13">${esc(l.phone || 'no phone')}${l.city ? ' · ' + esc(l.city) : ''}</span>${l.meta_campaign ? `<br><span class="pill">${esc(l.meta_campaign)}</span>` : ''}${seenLine(l)}</div>
    <div class="nla">${cl ? `<button class="btn sm claim" data-claim="${l.id}" title="Claim: the lead is locked to you and opens"><i class="i i-lock"></i> Claim</button>` : ''}${call ? `<a class="btn sm${cl ? ' ico' : ''}" href="tel:${esc(l.phone)}" data-ack="${l.id}" title="Call"><i class="i i-phone"></i>${cl ? '' : ' Call'}</a>` : ''}<button class="btn sm sec" data-open="${l.id}" title="Open lead"><i class="i i-eye"></i></button></div></div>`;
 }
 function bindNl(root) {

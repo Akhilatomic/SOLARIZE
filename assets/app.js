@@ -716,7 +716,10 @@ const claimRule = () => `You have ${RULE('claim_hours')} hours to convert a clai
 const ownerDp = l => { const me = l.assigned_to == ME.id, who = me ? 'You' + (ME.name ? ' (' + ME.name + ')' : '') : (l.owner_name || 'another user'), tip = esc('Claimed by ' + who + (l.claimed_at ? ' · ' + agoStr(l.claimed_at) : ''));
   return `<span class="owndp${me ? ' me' : ''}" title="${tip}" data-tip="${tip}" aria-label="${tip}"><span class="dp" data-pres="${l.assigned_to}">${avImg(l.assigned_to, me ? ME.avatar || l.owner_av : l.owner_av, me ? ME.name : l.owner_name)}</span><span class="lk"><i class="i i-lock"></i></span></span>`; };
 /* Duplicate (owner's rule 2026-12-09): the number is already another open lead or a customer (api/claims.php lead_dup_tags) */
-const dupTxt = d => d.t ? `Same number as the ${d.t} ${d.name}${d.owner ? ', with ' + (d.owner === ME.name ? 'you' : d.owner) : ''}${d.n > 1 ? ' (+' + (d.n - 1) + ' more)' : ''}` : 'This number is already with the company';
+/* "12 Oct" (this year) or "12 Oct 2025" from a UTC timestamp ("2026-10-12 09:30:00") */
+const seenDay = s => { const d = new Date(String(s || '').replace(' ', 'T') + 'Z'); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }); };
+const dupWhen = d => { const h = (d.hist || [])[0]; return h && h.t === 'lead' && seenDay(h.at) ? ` (enquired ${seenDay(h.at)}${h.st ? ', ' + h.st : ''})` : ''; };
+const dupTxt = d => d.t ? `Same number as the ${d.t} ${d.name}${dupWhen(d)}${d.owner ? ', with ' + (d.owner === ME.name ? 'you' : d.owner) : ''}${d.n > 1 ? ' (+' + (d.n - 1) + ' more)' : ''}` : 'This number is already with the company';
 const dupTag = d => `<span class="pill dupt" title="${esc(dupTxt(d))}"><i class="i i-copy"></i>Duplicate</span>`;
 /* a lead someone else holds that this user may not release or reassign: why (api/claims.php lead_move_block) */
 const leadMovable = l => !l.move_block;
@@ -916,7 +919,7 @@ function phoneSameWatch(m, skip = {}) {
     let r; try { r = await fetch('api.php?m=' + (skip.mod || 'leads') + '&a=same', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: d, skip_lead: skip.lead || 0, skip_customer: skip.customer || 0 }) }).then(x => x.json()); } catch (e) { return; }
     if (n !== seq || !document.body.contains(m)) return;
     const rows = (r && r.rows) || []; if (!rows.length) { box.hidden = true; return; }
-    box.innerHTML = '<i class="i i-alert"></i><div>' + rows.map((x, i) => `<div class="phs-r"><span>This number is already a <b>${x.type}</b>${x.name ? ': <b>' + esc(x.name) + '</b>' : ' in the CRM'}${x.status ? ' (' + esc(x.status) + ')' : ''}${x.owner ? ' · with ' + esc(x.owner) : x.name && x.type === 'lead' ? ' · not claimed yet' : ''}</span>${x.open ? `<button type="button" class="btn sm sec" data-phs="${i}">Open</button>` : ''}</div>`).join('') + '</div>';
+    box.innerHTML = '<i class="i i-alert"></i><div>' + rows.map((x, i) => `<div class="phs-r"><span>This number is already a <b>${x.type}</b>${x.name ? ': <b>' + esc(x.name) + '</b>' : ' in the CRM'}${x.status ? ' (' + (x.type === 'lead' && seenDay(x.at) ? 'enquired ' + seenDay(x.at) + ', ' : '') + esc(x.status) + ')' : ''}${x.owner ? ' · with ' + esc(x.owner) : x.name && x.type === 'lead' ? ' · not claimed yet' : ''}</span>${x.open ? `<button type="button" class="btn sm sec" data-phs="${i}">Open</button>` : ''}</div>`).join('') + '</div>';
     box.hidden = false;
     $$('[data-phs]', box).forEach(b => b.onclick = () => { const x = rows[+b.dataset.phs]; m.remove(); if (x.type === 'lead') leadModal(x.id); else location.hash = '#/customers/' + x.id; });
   };
