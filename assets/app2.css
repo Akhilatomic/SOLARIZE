@@ -2316,3 +2316,17 @@ button.dfs-c{border:0;font:inherit;cursor:pointer;font-size:11px}
 .dml-mf{display:flex;justify-content:flex-end;margin-top:14px}
 @keyframes dmlGrow{from{transform:scaleX(0)}}
 @media(prefers-reduced-motion:reduce){.dml-bar i{animation:none}}
+
+/* ---------- lead window: the notes in full at the top of Details (leadNotesBox / leadNotesView in app.js) ---------- */
+.lnv{background:var(--page);border:1px solid var(--bd);border-radius:12px;padding:10px 14px 14px;margin:0 0 14px}
+.lnv [hidden]{display:none!important}
+.lnv-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+.lnv-h>span{display:inline-flex;align-items:center;gap:6px}.lnv-h .i{width:14px;height:14px}.lnv-h .owbtn{text-transform:none;letter-spacing:0}
+.lnv-b{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px 22px}
+.lnv-q{min-width:0;display:flex;flex-direction:column;gap:3px}
+.lnv-q small{font-size:12px;line-height:1.35;color:var(--mut)}
+.lnv-q b{font-size:15px;font-weight:600;line-height:1.35;color:var(--tx);overflow-wrap:anywhere}
+.lnv-t{grid-column:1/-1;margin:0;font-size:14px;line-height:1.5;color:var(--tx);white-space:pre-wrap;overflow-wrap:anywhere}
+.lnv textarea{display:block;width:100%;min-height:72px;overflow:hidden;background:var(--card)}
+@media(max-width:600px){.lnv{padding:10px 12px 12px}.lnv-b{grid-template-columns:1fr 1fr;gap:12px 14px}}
+@media(max-width:380px){.lnv-b{grid-template-columns:1fr}}

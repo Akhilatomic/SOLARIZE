@@ -926,6 +926,18 @@ function phoneSameWatch(m, skip = {}) {
   inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(check, 450); });
   if (inp.value) check();
 }
+/* Lead notes in full at the top of the Details tab: the Meta form's "Question?: answer" lines as question + answer,
+   option codes made readable (flat_roof → Flat roof), any other line as plain text. Edit swaps in the textarea (grows to fit). */
+const lnvAns = a => /\s|@|:\/\//.test(a) ? a : (a = a.replace(/_+/g, ' ').replace(/\bi\b/g, 'I').trim(), a.charAt(0).toUpperCase() + a.slice(1));
+function leadNotesView(t) {
+  return String(t || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean).map(s => {
+    const k = s.lastIndexOf('?: '), i = k >= 0 ? k + 1 : s.indexOf(': '), q = i > 0 ? s.slice(0, i).trim() : '', a = i > 0 ? s.slice(i + 1).trim() : '';
+    return q && a && q.length <= 160 ? `<div class="lnv-q"><small>${esc(q)}</small><b>${esc(lnvAns(a))}</b></div>` : `<p class="lnv-t">${esc(s)}</p>`;
+  }).join('');
+}
+const leadNotesBox = (l, w) => `<div class="lnv"><div class="lnv-h"><span><i class="i i-note"></i> Notes</span>${w ? '<button type="button" class="owbtn" id="lnved">Edit</button>' : ''}</div>
+  <div class="lnv-b" id="lnvb">${leadNotesView(l.notes)}</div><textarea data-k="notes" rows="2" ${SPELL} hidden>${esc(l.notes || '')}</textarea></div>`;
+const taGrow = t => { if (!t || t.hidden) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
 async function leadModal(id, again) { /* again: the popup redrawn after a claim / note (not a new open for the Audit log) */
   const l = id ? await api('leads', 'get', undefined, '&id=' + id + (again ? '' : '&open=1')) : { status: 'New', source: S.lead_sources[0] };
   if (id && typeof refreshFeed === 'function' && (FEED.leads || []).some(x => x.id == id)) refreshFeed(); // viewed → drops off the dashboard list
@@ -933,10 +945,10 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   const F = [{ k: 'name', l: 'Name' }, { k: 'phone', l: 'Phone', t: 'tel' }, { k: 'email', l: 'Email' }, { k: 'source', l: 'Source', opts: S.lead_sources }, ...(BA() ? [] : [{ k: 'lead_type', l: 'Lead type', opts: l.meta_id ? [['meta', 'Meta (from the Meta form)']] : LT_OPTS }]), { k: 'city', l: 'City' }, { k: 'location', l: 'Location / address' },
     { k: 'status', l: 'Status', opts: S.lead_statuses }, { k: 'appt', l: 'Appointment date', t: 'date' }, { k: 'kw', l: 'Interested kW', t: 'number' }, ...(FIN() ? [{ k: 'budget', l: 'Budget (₹)', t: 'number' }] : []), { k: 'remark', l: 'Remark', full: 1, t: 'textarea', rows: 2, spell: 1 }];
   if ((CACHE.camps || []).length) F.splice(4, 0, { k: 'campaign_id', l: 'Meta campaign', opts: opt(CACHE.camps.map(c => [c.id, c.name]), '— none —') });
-  const w = canW('leads') && (!id || !!l.can_edit);
+  const w = canW('leads') && (!id || !!l.can_edit), ntop = !!id && !!String(l.notes || '').trim(); /* saved notes: shown in full at the top */
   const lock = id ? `<div class="lockbar">${ownerCell(l)}${l.assigned_to ? `<span class="mut">${l.assigned_to == ME.id ? 'This lead is locked to you.' : 'Locked — only the owner can work on it.'}${l.move_block ? ` <span class="lkwhy"><i class="i i-lock"></i>${esc(l.move_block)}.</span>` : ''}${l.claimed_at ? ' Claimed ' + agoStr(l.claimed_at) + '.' : ''}${claimLeft(l) ? ` Unlocks for everyone on ${claimLeft(l).when} unless it becomes a customer.` : ''}</span>${claimChip(l)}` : `<span class="mut">Not claimed yet. Claim it to see the full number and start working on it. ${ME.can_claim ? claimRule() : ''}</span>`}<span class="sp"></span>${l.assigned_to && (isAdm() || l.assigned_to == ME.id) && leadMovable(l) ? '<button class="btn sm sec" id="mul"><i class="i i-lock"></i> Unclaim</button>' : ''}${canReassignLead(l) ? `<button class="btn sm sec" id="mas"><i class="i i-users"></i> ${l.assigned_to ? 'Reassign' : 'Assign'}</button>` : ''}</div>${l.dup ? `<div class="dupbar"><i class="i i-copy"></i><span><b>Duplicate</b> · ${esc(dupTxt(l.dup))}</span></div>` : ''}` : '';
   const m = modal(`<div class="lmh"><div class="lmt"><div><small class="mut">${id ? 'Lead' : 'New lead'}${id && l.source ? ' · ' + esc(l.source) : ''}</small><h2>${id ? esc(l.name || 'Lead') : 'Add a new lead'}</h2></div>${id && w && !l.customer_id && l.status !== 'Lost' ? '<button class="btn sec sm lmlost" id="llost" title="Take it off the Active leads list (it stays under Lost leads)"><i class="i i-x"></i> Mark lost</button>' : ''}${id && w && l.status === 'Lost' ? '<span class="pill r lmlostp">Lost</span><button class="btn sec sm lmlost" id="lreop" title="Back to the Active leads list"><i class="i i-refresh"></i> Reopen</button>' : ''}<button class="lvx" id="cx2" title="Close (Esc)"><i class="i i-x"></i></button></div>${lock}${leadTabs(l)}</div>
-   <div class="lmb"><div class="ltp ltp-d"><div class="two">${F.map(f => fld(f, l)).join('')}</div><label>Referred by</label><div id="lrefby"></div><label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea></div>${leadSitePane(l)}${leadPlantPane(l)}
+   <div class="lmb"><div class="ltp ltp-d">${ntop ? leadNotesBox(l, w) : ''}<div class="two">${F.map(f => fld(f, l)).join('')}</div><label>Referred by</label><div id="lrefby"></div>${ntop ? '' : `<label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea>`}</div>${leadSitePane(l)}${leadPlantPane(l)}
    ${id ? `<div class="ltp-d"><p class="mut u-fs12">Added by ${esc(l.added_by || '—')} on ${dmy(l.created)}</p>` + (canR('tasks') ? '<div class="card u-mt10" id="ltsk"></div>' : '') + noteBox('leads', id, l.notes_log) + `<div class="card u-mt10"><h3>Messages sent</h3>${(l.messages || []).map(x => `<div class="act">${esc(x.text)}<br><small>${esc(x.user)} · ${x.created}</small></div>`).join('') || '<p class="mut">None</p>'}</div></div>` : ''}</div>
    <div class="lmf">${w ? '<button class="btn" id="sv">Save</button>' : ''}<button class="btn sec" id="cx">Close</button>${id && w ? `<button class="btn sec${l.callback_at && l.callback_at <= cbNow() ? ' cbdue' : ''}" id="lcbk">${cbBtnTxt(l)}</button>` : ''}
    ${id && l.can_edit !== 0 ? '<button class="btn sec" id="lds"><i class="i i-chat"></i> Discussion</button>' : ''}${id && l.phone && w ? (BA() ? '' : '<button class="btn ok" id="wa">WhatsApp</button>') + '<a class="btn call" href="tel:' + esc(l.phone) + '"><i class="i i-phone"></i> Call</a>' : ''}
@@ -949,6 +961,10 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   if (id && !w) $$('[data-k]', m).forEach(e => e.disabled = true);
   if (!id || w) phoneSameWatch(m, { mod: 'leads', lead: id || 0 });
   bindLeadTabs(m, l, w);
+  const nta = $('textarea[data-k="notes"]', m); if (nta) { nta.addEventListener('input', () => taGrow(nta)); taGrow(nta); }
+  if ($('#lnved', m)) $('#lnved', m).onclick = e => { const b = e.currentTarget, v = $('#lnvb', m), ed = nta.hidden;
+    nta.hidden = !ed; v.hidden = ed; b.textContent = ed ? 'Done' : 'Edit';
+    if (ed) { taGrow(nta); nta.focus(); } else v.innerHTML = leadNotesView(nta.value) || '<p class="lnv-t mut">No notes</p>'; };
   if ($('#ltsk', m) && typeof tskLinkBox === 'function') tskLinkBox($('#ltsk', m), { lead_id: id }, 'Lead · ' + (l.name || '')); /* its open tasks (app64.js) */
   /* "Referred by" (app66.js): saved at once on an existing lead, sent with the save on a new one; a reminder while the source is Referral and nobody is chosen */
   const srcSel = $('[data-k="source"]', m), rfh = $('#lrefby', m) && typeof refField === 'function' ? refField($('#lrefby', m), { lead_id: id || 0, referrer: l.referrer || null, can: w, who: l.name || '', source: () => srcSel ? srcSel.value : '', onChange: () => { if (id && location.hash.startsWith('#/leads')) route(); } }) : null; /* the list behind shows the new name */
