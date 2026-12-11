@@ -938,6 +938,11 @@ function leadNotesView(t) {
 const leadNotesBox = (l, w) => `<div class="lnv"><div class="lnv-h"><span><i class="i i-note"></i> Notes</span>${w ? '<button type="button" class="owbtn" id="lnved">Edit</button>' : ''}</div>
   <div class="lnv-b" id="lnvb">${leadNotesView(l.notes)}</div><textarea data-k="notes" rows="2" ${SPELL} hidden>${esc(l.notes || '')}</textarea></div>`;
 const taGrow = t => { if (!t || t.hidden) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+/* delete prompt line: "Its quotation (signed by the customer) goes …" / "Its 3 quotations (1 signed by the customer) go …" */
+function leadQuotesGo(n, signed) {
+  const sg = signed ? ' (' + (n === 1 ? '' : signed + ' ') + 'signed by the customer)' : '';
+  return (n === 1 ? 'Its quotation' + sg + ' goes' : 'Its ' + n + ' quotations' + sg + ' go') + ' to the Recycle bin with it.';
+}
 async function leadModal(id, again) { /* again: the popup redrawn after a claim / note (not a new open for the Audit log) */
   const l = id ? await api('leads', 'get', undefined, '&id=' + id + (again ? '' : '&open=1')) : { status: 'New', source: S.lead_sources[0] };
   if (id && typeof refreshFeed === 'function' && (FEED.leads || []).some(x => x.id == id)) refreshFeed(); // viewed → drops off the dashboard list
@@ -981,7 +986,10 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   if ($('#lds', m)) $('#lds', m).onclick = () => { m.remove(); discOpen({ lead_id: id }); };
   if ($('#cv', m)) $('#cv', m).onclick = () => convertBox({ id, name: l.name, phone: l.phone }, r => { m.remove(); location.hash = '#/customers/' + r.customer_id; });
   if ($('#qt', m)) $('#qt', m).onclick = () => { m.remove(); sessionStorage.lead2quote = JSON.stringify({ lead_id: id, customer_id: l.customer_id || '', name: l.name }); location.hash = '#/quotes/new'; };
-  if ($('#dl', m)) $('#dl', m).onclick = async () => { if (await ask('Delete this lead?')) { await api('leads', 'delete', { id }); m.remove(); route(); } };
+  if ($('#dl', m)) $('#dl', m).onclick = async () => { /* its own quotations go to the Recycle bin with it (api/trash.php trash_spec_lead) */
+    const oq = l.own_quotes || {}, n = +oq.n || 0;
+    if (n && !canW('quotes')) return sayBad('This lead has ' + (n === 1 ? 'a quotation' : n + ' quotations') + ' — ask someone with Quotations access to delete it.');
+    if (await ask('Delete this lead?' + (n ? '\n\n' + leadQuotesGo(n, +oq.signed || 0) : ''))) { await api('leads', 'delete', { id }); m.remove(); route(); } };
   if ($('#llost', m)) $('#llost', m).onclick = async () => { if (await markLost({ ...l, id })) { m.remove(); route(); } };
   if ($('#lreop', m)) $('#lreop', m).onclick = async () => { if (await reopenLead({ ...l, id })) { m.remove(); route(); } };
   if (w) bindNote('leads', id, () => { m.remove(); leadModal(id, true); }); else if ($('#an', m)) $('#an', m).closest('.bar').remove();

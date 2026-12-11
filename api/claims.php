@@ -447,7 +447,9 @@ function lead_guard($a, $in) {
       if (!empty($in['id'])) lead_need_write(lead_or_404($in['id']));
       return; // generic save continues (assigned_to / claimed_at are protected there)
     case 'delete': case 'convert':
-      lead_need_write(lead_or_404($in['id'] ?? 0));
+      $l = lead_or_404($in['id'] ?? 0); lead_need_write($l);
+      /* the lead's own quotations go to the Recycle bin with it (trash_spec_lead): someone without Quotations access may not remove them */
+      if ($a === 'delete' && !can('quotes', true) && ($nq = lead_own_quotes($l['id'])['n'])) fail('This lead has ' . ($nq === 1 ? 'a quotation' : $nq . ' quotations') . ' — ask someone with Quotations access to delete it.', 403);
       return;
   }
 }

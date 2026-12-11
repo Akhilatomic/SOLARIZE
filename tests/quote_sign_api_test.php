@@ -382,4 +382,43 @@ $r = call($admin, 'qm', 'share_tpl_save', ['bank_body' => 'Hello bank {name} {qu
 $tb = call($sales, 'qm', 'boot')['share_tpl'] ?? [];
 chk(($r['ok'] ?? false) && $tb['bank_body'] === 'Hello bank {name} {quote_no}' && strlen($tb['cust_subject']) === 4000 && !isset($tb['bogus']) && str_contains($tb['cust_body'], 'Dear {name}'), 'share_tpl: admin saves bank_body and boot returns it (limit 4000, unknown keys ignored, rest default)');
 
+/* owner's rule (2026-11-27): deleting a lead deletes its own quotations — with the signed copy and share log — and restoring the lead brings them back; a quotation already the customer's stays */
+$cnt = fn($sql) => (int)$db->query($sql)->fetchColumn();
+$ld = (int)(call($admin, 'leads', 'save', ['name' => 'Test Delete Lead', 'phone' => '9800000701'])['id'] ?? 0);
+$lq1 = (int)(call($admin, 'qm', 'save', ['lead_id' => $ld, 'status' => 'Draft', 'doc' => $doc('Test Delete Lead')])['id'] ?? 0);
+$dcust = (int)(onb($admin, 'customers', 'save', ['name' => 'Test Delete Customer', 'phone' => '9800000702'])['id'] ?? 0); /* its own: $cust is deleted further up */
+$lq2 = (int)(call($admin, 'qm', 'save', ['lead_id' => $ld, 'customer_id' => $dcust, 'status' => 'Draft', 'doc' => $doc('Test Delete Lead')])['id'] ?? 0);
+$mk($lq1, "qs_del_$lq1.pdf");
+$db->prepare("INSERT INTO quote_log(quote_id,via,to_whom,to_addr,user_id) VALUES(?,'pdf','customer','',1)")->execute([$lq1]);
+chk($ld > 0 && $lq1 > 0 && $lq2 > 0 && call($admin, 'leads', 'delete', ['id' => $ld])['_code'] === 200, 'a lead with a signed quotation is deleted');
+clearstatcache();
+chk(!$cnt("SELECT COUNT(*) FROM quotes WHERE id=$lq1") && !$cnt("SELECT COUNT(*) FROM quote_sign WHERE quote_id=$lq1") && !$cnt("SELECT COUNT(*) FROM quote_log WHERE quote_id=$lq1") && !is_file("$dir/qs_del_$lq1.pdf") && is_file("$tdir/qs_del_$lq1.pdf"), "deleting a lead deletes its quotation, signed copy and share log (the file waits in the Recycle bin)");
+chk($cnt("SELECT COUNT(*) FROM quotes WHERE id=$lq2") === 1, "a quotation that is already the customer's stays");
+$ltid = $cnt("SELECT id FROM trash WHERE kind='Lead' AND label LIKE 'Test Delete Lead%' ORDER BY id DESC LIMIT 1");
+chk(str_contains((string)$db->query("SELECT label FROM trash WHERE id=$ltid")->fetchColumn(), '(with 1 quotation)'), 'the Recycle bin entry says it holds the quotation');
+$rs = call($admin, 'trash', 'restore', ['id' => $ltid]);
+clearstatcache();
+chk(($rs['ok'] ?? false) && $cnt("SELECT COUNT(*) FROM quotes WHERE id=$lq1") === 1 && $cnt("SELECT COUNT(*) FROM quote_sign WHERE quote_id=$lq1") === 1 && $cnt("SELECT COUNT(*) FROM quote_log WHERE quote_id=$lq1") === 1 && is_file("$dir/qs_del_$lq1.pdf") && (call($admin, 'quotes', 'get', null, "&id=$lq1")['sign']['state'] ?? '') === 'signed', 'restoring the lead brings its quotation back, still signed');
+
+/* the lead's quotations, step 2 (2026-12-11): the lead window tells how many go with it and how many are signed; someone without
+   Quotations access may not delete a lead that has any; each quotation removed with the lead gets its own Audit log line */
+chk((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action='delete' AND entity='quotes' AND entity_id=$lq1 AND detail LIKE '% · with lead #$ld'")->fetchColumn() === 1, 'the quotation deleted with the lead has its own Audit log line');
+$am = actor('am');
+chk(!empty(call($admin, 'admin', 'user_save', ['name' => 'QS Manager', 'username' => 'qsam', 'role' => 'assistant_manager', 'active' => 1, 'can_claim' => 1, 'password' => $pw])['id']) && call($am, 'auth', 'login', ['username' => 'qsam', 'password' => $pw])['_code'] === 200, 'assistant manager signed in');
+$al = (int)(call($am, 'leads', 'save', ['name' => 'Test AM Lead', 'phone' => '9800000711'])['id'] ?? 0);
+$g = call($am, 'leads', 'get', null, "&id=$al");
+chk($al > 0 && ($g['own_quotes'] ?? null) === ['n' => 0, 'signed' => 0], 'a lead with no quotations: own_quotes is 0 / 0');
+$aq1 = (int)(call($admin, 'qm', 'save', ['lead_id' => $al, 'status' => 'Draft', 'doc' => $doc('Test AM Lead')])['id'] ?? 0);
+$aq2 = (int)(call($admin, 'qm', 'save', ['lead_id' => $al, 'status' => 'Draft', 'doc' => $doc('Test AM Lead', 180000)])['id'] ?? 0);
+$mk($aq2, "qs_am_$aq2.pdf");
+$g = call($am, 'leads', 'get', null, "&id=$al");
+chk($aq1 > 0 && $aq2 > 0 && ($g['own_quotes'] ?? null) === ['n' => 2, 'signed' => 1], 'the lead tells how many quotations go with it and how many are signed (2 / 1)');
+$r = call($am, 'leads', 'delete', ['id' => $al]);
+chk($r['_code'] === 403 && str_contains((string)($r['error'] ?? ''), '2 quotations') && str_contains((string)($r['error'] ?? ''), 'Quotations access'), 'without Quotations access the lead with quotations is not deleted (403, says why)');
+chk($cnt("SELECT COUNT(*) FROM leads WHERE id=$al") === 1 && $cnt("SELECT COUNT(*) FROM quotes WHERE id IN ($aq1,$aq2)") === 2 && $cnt("SELECT COUNT(*) FROM quote_sign WHERE quote_id=$aq2") === 1, 'the refused delete left the lead, both quotations and the signed copy');
+$al2 = (int)(call($am, 'leads', 'save', ['name' => 'Test AM Lead Two', 'phone' => '9800000712'])['id'] ?? 0);
+chk($al2 > 0 && call($am, 'leads', 'delete', ['id' => $al2])['_code'] === 200, 'without Quotations access a lead with no quotations is still deleted');
+chk(call($admin, 'leads', 'delete', ['id' => $al])['_code'] === 200 && $cnt("SELECT COUNT(*) FROM quotes WHERE id IN ($aq1,$aq2)") === 0, 'the admin deletes the lead with its quotations');
+chk($cnt("SELECT COUNT(*) FROM audit_log WHERE action='delete' AND entity='quotes' AND entity_id IN ($aq1,$aq2)") === 2, 'each of the two quotations has its own Audit log line');
+
 echo "\n$pass passed, $fail failed\n"; exit($fail ? 1 : 0);
