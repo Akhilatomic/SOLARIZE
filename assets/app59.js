@@ -378,14 +378,15 @@ function sdkRcptHtml(d, p, seal) {
     <table class="dt"><thead><tr><th>Payment for</th><th>Date</th><th class="r">Amount</th><th class="r">Received earlier</th><th class="r">This payment</th><th class="r">Balance due</th></tr></thead>
      <tbody><tr><td>${esc((SDK_KIND[b.kind] || 'Service') + ' bill ' + b.no)}</td><td>${fdt(b.date)}</td><td class="r">${inr2(b.total)}</td><td class="r">${inr2(before)}</td><td class="r">${inr2(amt)}</td><td class="r"><b>${inr2(Math.max(0, bal))}</b></td></tr></tbody></table>`;
 }
-/* a document window: preview at A4 width shrunk to fit, Print / PDF / WhatsApp, and the seal box for an admin */
+/* a document window: preview at A4 width shrunk to fit, Print / PDF / WhatsApp, and the seal box for an admin.
+   make.noSeal: no seal box; make.fit: print on one A4 page; phone === false: WhatsApp without a number (pick the chat in WhatsApp) */
 function sdkDocWin(title, cls, make, name, phone, waText) {
   acCss();
   const co = (make.co || {}), so = co.signoff || {}, adm = !!(ME && ME.role === 'admin'), hasSo = !!(so.sign || so.seal);
   let seal = false, doc = make(seal), pdfP = null;
   const m = modal(`<div class="mh"><h3>${esc(title)}</h3><button class="ib" data-x title="Close" type="button"><i class="i i-x"></i></button></div>
     <div class="bar acx-rcb"><button class="btn" data-pdf type="button"><i class="i i-download"></i> PDF</button><button class="btn sec" data-wa type="button"><i class="i i-whatsapp"></i> WhatsApp</button><span class="sp"></span>
-     ${adm ? `<label class="acx-seal" title="${hasSo ? 'Print the company seal and signature' : 'Upload the seal and signature first: Quotations › gear button › Quotation settings › Seal and signature'}"><input type="checkbox" data-seal ${hasSo ? '' : 'disabled'}> Seal &amp; signature</label>` : ''}<button class="btn sec" data-print type="button">Print</button></div>
+     ${adm && !make.noSeal ? `<label class="acx-seal" title="${hasSo ? 'Print the company seal and signature' : 'Upload the seal and signature first: Quotations › gear button › Quotation settings › Seal and signature'}"><input type="checkbox" data-seal ${hasSo ? '' : 'disabled'}> Seal &amp; signature</label>` : ''}<button class="btn sec" data-print type="button">Print</button></div>
     <div class="gdp acx-pv"><div class="acx-doc"><div class="doc ${cls}">${doc}</div></div></div>`, true);
   const pv = $('.acx-pv', m), pd = $('.doc', pv), ro = window.ResizeObserver ? new ResizeObserver(() => fit()) : null;
   const fit = () => { if (!m.isConnected) { if (ro) ro.disconnect(); return; } const cs = getComputedStyle(pv), k = Math.min(1, (pv.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 794); pd.style.zoom = k > 0 && k < 1 ? k : ''; };
@@ -394,10 +395,10 @@ function sdkDocWin(title, cls, make, name, phone, waText) {
   const pdf = () => pdfP = pdfP || acPdfFromHtml(`<div class="doc ${cls}">${doc}</div>`, css, name).catch(e => { pdfP = null; throw e; });
   const sb = $('[data-seal]', m); if (sb) sb.onchange = () => { seal = sb.checked; doc = make(seal); pd.innerHTML = doc; pdfP = null; };
   $('[data-x]', m).onclick = () => m.remove();
-  $('[data-print]', m).onclick = () => printDoc(title, `<div class="doc ${cls}">${doc}</div>`, cls === 'dtax');
+  $('[data-print]', m).onclick = () => printDoc(title, `<div class="doc ${cls}">${doc}</div>`, cls === 'dtax' || !!make.fit);
   $('[data-pdf]', m).onclick = e => acShareClick(e.currentTarget, false, async () => { acDownload(await pdf()); return true; });
-  $('[data-wa]', m).onclick = e => { if (!String(phone || '').replace(/\D/g, '')) return toast('This customer has no phone number', true);
-    acShareClick(e.currentTarget, true, async win => { await acWaFile(await pdf(), phone, waText, win); return true; }); };
+  $('[data-wa]', m).onclick = e => { if (phone !== false && !String(phone || '').replace(/\D/g, '')) return toast('This customer has no phone number', true);
+    acShareClick(e.currentTarget, true, async win => { await acWaFile(await pdf(), phone || '', waText, win); return true; }); };
   return m;
 }
 function sdkPrintBill(d) {

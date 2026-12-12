@@ -69,6 +69,14 @@ function svc_plant($cid) { [$d] = plant_get((int)$cid); $pn = (array)($d['panels
     'panel_serials' => array_values(array_filter(array_map(fn($x) => (string)($x['serial'] ?? ''), $pn))), 'inverters' => array_values(array_map(fn($x) => ['make' => (string)($x['make'] ?? ''), 'serial' => (string)($x['serial'] ?? '')], $iv)),
     'commissioned_on' => (string)($d['commissioned_on'] ?? ''), 'installed_on' => (string)($d['installed_on'] ?? ''), 'warranty_till' => (string)($d['warranty_till'] ?? ''),
     'warranty' => svc_warranty($d)]; }
+/* the plant's DCR certificate date, and the day of the customer's last finished visit (not counting job $not) */
+function svc_dcr_of($cid) { return svc_ymd(row("SELECT CASE WHEN json_valid(data) THEN json_extract(data,'$.dcr_date') END d FROM plant WHERE customer_id=?", [(int)$cid])['d'] ?? ''); }
+function svc_last_done($cid, $not = 0) { return svc_ymd((string)(row("SELECT MAX(COALESCE(NULLIF(date,''), substr(done_at,1,10))) d FROM services WHERE status='Done' AND id<>? AND (customer_id=? OR project_id IN (SELECT id FROM projects WHERE customer_id=?))", [(int)$not, (int)$cid, (int)$cid])['d'] ?? '')); }
+/* the plan a visit belongs to (else the customer's latest active one): name, Free / Chargeable (never the amount), period, what it includes */
+function svc_sheet_plan($cid, $contractId = 0) {
+  $k = (int)$contractId ?: (int)(row("SELECT id FROM amc_contracts WHERE customer_id=? AND status='Active' ORDER BY id DESC LIMIT 1", [(int)$cid])['id'] ?? 0);
+  $p = $k ? row('SELECT a.price, a.start, a.end, pl.name, pl.includes FROM amc_contracts a LEFT JOIN amc_plans pl ON pl.id=a.plan_id WHERE a.id=?', [$k]) : null;
+  return $p ? ['name' => (string)($p['name'] ?: 'AMC'), 'charge' => (float)$p['price'] > 0 ? 'Chargeable' : 'Free', 'start' => (string)$p['start'], 'end' => (string)$p['end'], 'includes' => (string)($p['includes'] ?? '')] : null; }
 function svc_log($tid, $kind, $text) { q('INSERT INTO ticket_log(ticket_id,kind,text,user_id,user) VALUES(?,?,?,?,?)', [(int)$tid, $kind, mb_substr((string)$text, 0, 1000), uid() ?: null, $_SESSION['name'] ?? 'System']); }
 function svc_ticket($id) { $t = row('SELECT * FROM tickets WHERE id=?', [(int)$id]); if (!$t) fail('Service ticket not found', 404); return $t; }
 function svc_cust($cid) { return row('SELECT id, name, phone, alt_phone, district, address FROM customers c WHERE id=? AND ' . cust_scope('c'), [(int)$cid]); }
@@ -144,7 +152,7 @@ function svc_dcr_rows($cid = 0) {
 function handle_service($a) {
   $in = body(); $uid = uid();
   /* writes only by POST (some action names, e.g. 'status', are on the router's GET list for other modules) */
-  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'dcr_list', 'visit_list', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  if (!in_array($a, ['boot', 'list', 'get', 'job_sheet', 'cust_find', 'dcr_list', 'visit_list', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
   svc_amc_ready(); svc_more_ready();
   if (in_array($a, SVC_JOB_ACTIONS, true)) svc_job_handle($a, $in);
   if (in_array($a, SVC_AMC_ACTIONS, true)) svc_amc_handle($a, $in);
@@ -267,6 +275,23 @@ function handle_service($a) {
       out(['ticket' => $t, 'customer' => $c, 'plant' => svc_plant($t['customer_id']), 'project' => $pj, 'jobs' => $jobs,
         'log' => rows('SELECT id, kind, text, user_id, user, at FROM ticket_log WHERE ticket_id=? ORDER BY id DESC', [(int)$t['id']]),
         'moves' => SVC_MOVES[$t['status']] ?? [], 'users' => svc_users(), 'can_write' => can('service', true) ? 1 : 0, 'can_manage' => svc_manager() ? 1 : 0, 'now' => $now]);
+
+    case 'job_sheet': /* GET id (a ticket): the job sheet to print and fill in by hand at the site (owner 2026-12-12: Tickets list › Actions ›
+                         "View / Print job sheet"). The ticket's next open visit (else the ticket's own technician and visit date), the customer,
+                         plant, plan (Free / Chargeable, never the amount), last finished service and the checklist from the settings. */
+      need('service'); $t = svc_ticket($_GET['id'] ?? 0); $cid = (int)$t['customer_id'];
+      $c = row('SELECT id, name, phone, alt_phone, address, district, pincode, landmark, consumer_no FROM customers c WHERE id=? AND ' . cust_scope('c'), [$cid]);
+      if (!$c) fail('Service ticket not found', 404);
+      $j = row("SELECT s.id, s.type, s.date, s.status, s.notes, s.contract_id, s.assigned_to, s.technician, u.name assigned_name FROM services s LEFT JOIN users u ON u.id=s.assigned_to
+        WHERE s.ticket_id=? AND s.status IN ('Scheduled','In progress') ORDER BY CASE WHEN s.date='' THEN 1 ELSE 0 END, s.date, s.id LIMIT 1", [(int)$t['id']]);
+      $p = svc_plant($cid); $co = function_exists('acc_company') ? acc_company() : [];
+      out(['ticket' => ['id' => (int)$t['id'], 'no' => (string)$t['no'], 'title' => (string)$t['title'], 'details' => (string)$t['details'], 'category' => (string)$t['category'],
+          'priority' => (string)$t['priority'], 'status' => (string)$t['status'], 'visit_date' => (string)$t['visit_date'], 'source' => (string)$t['source']],
+        'job' => $j ? ['id' => (int)$j['id'], 'type' => (string)$j['type'], 'date' => (string)$j['date'], 'status' => (string)$j['status'], 'notes' => trim(svc_set_no_sign((string)$j['notes'], ''))] : null,
+        'tech' => (string)(($j ? ($j['assigned_name'] ?: $j['technician']) : '') ?: svc_uname($t['assigned_to'])),
+        'customer' => $c, 'plant' => $p + ['dcr_date' => svc_dcr_of($cid)], 'plan' => svc_sheet_plan($cid, $j['contract_id'] ?? 0), 'last_service' => svc_last_done($cid),
+        'checklist' => array_values(svc_settings()['checklist']), 'works' => SVC_WORKS, 'today' => date('Y-m-d'),
+        'company' => ['name' => (string)($co['name'] ?? ''), 'address' => (string)($co['address'] ?? ''), 'phone' => (string)($co['phone'] ?? ''), 'email' => (string)($co['email'] ?? ''), 'gstin' => (string)($co['gstin'] ?? '')]]);
 
     case 'save': /* create (no id) or edit. Fields: customer_id*, project_id, source, category, priority, title*, details, assigned_to, visit_date, due_by */
       need('service', true); $id = (int)($in['id'] ?? 0); $old = $id ? svc_ticket($id) : null; $set = svc_settings();
@@ -532,9 +557,7 @@ function svc_job_handle($a, array $in) {
           LEFT JOIN amc_contracts a ON a.id=s.contract_id LEFT JOIN amc_plans pl ON pl.id=a.plan_id
         WHERE ' . implode(' AND ', $w) . ' ORDER BY s.date, u.name, s.id LIMIT 300');
       $out = [];
-      foreach ($rs as $r) { $p = svc_plant((int)$r['customer_id']);
-        $dcr = svc_ymd(row("SELECT CASE WHEN json_valid(data) THEN json_extract(data,'$.dcr_date') END d FROM plant WHERE customer_id=?", [(int)$r['customer_id']])['d'] ?? '');
-        $last = (string)(row("SELECT MAX(COALESCE(NULLIF(date,''), substr(done_at,1,10))) d FROM services WHERE status='Done' AND id<>? AND (customer_id=? OR project_id IN (SELECT id FROM projects WHERE customer_id=?))", [(int)$r['id'], (int)$r['customer_id'], (int)$r['customer_id']])['d'] ?? '');
+      foreach ($rs as $r) { $p = svc_plant((int)$r['customer_id']); $dcr = svc_dcr_of($r['customer_id']); $last = svc_last_done($r['customer_id'], $r['id']);
         $plan = null;
         if ((int)$r['contract_id']) $plan = ['name' => (string)($r['plan_name'] ?: 'AMC'), 'charge' => (float)$r['plan_price'] > 0 ? 'Chargeable' : 'Free', 'includes' => (string)($r['plan_includes'] ?? ''),
           'start' => (string)$r['plan_start'], 'end' => (string)$r['plan_end'],
@@ -546,7 +569,7 @@ function svc_job_handle($a, array $in) {
             'district' => (string)$r['district'], 'consumer_no' => (string)$r['consumer_no'], 'lat' => (float)$r['lat'] ?: null, 'lng' => (float)$r['lng'] ?: null],
           'plant' => ['capacity' => $p['capacity'], 'panel_make' => $p['panel_make'], 'panel_wattage' => $p['panel_wattage'], 'panel_count' => $p['panel_count'], 'inverter_make' => $p['inverter_make'],
             'inverter_capacity' => $p['inverter_capacity'], 'system_type' => $p['system_type'], 'warranty' => $p['warranty'], 'dcr_date' => $dcr],
-          'plan' => $plan, 'last_service' => svc_ymd($last)]; }
+          'plan' => $plan, 'last_service' => $last]; }
       $co = function_exists('acc_company') ? acc_company() : [];
       out(['rows' => $out, 'from' => $from, 'to' => $till, 'today' => date('Y-m-d'), 'overdue' => $od ? 1 : 0,
         'tech' => $to === 'all' ? 'Everyone' : svc_uname(($to === 'me' || $to === '') ? $uid : (int)$to),

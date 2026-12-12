@@ -80,7 +80,8 @@ chk(call($e1, 'service', 'visit_list', null, '&assigned_to=all')['_code'] === 40
 $r = call($admin, 'service', 'visit_list', null, "&assigned_to=$U2&from=" . ad($T, 1));
 chk($r['_code'] === 200 && $ids($r) === ['Vltest Wilson'] && $r['tech'] === 'Vl Tech Two', 'manager: tech 2 tomorrow');
 $r = call($admin, 'service', 'visit_list', null, '&assigned_to=all&from=' . $T . '&to=' . ad($T, 6));
-chk($r['tech'] === 'Everyone' && count($r['rows']) === 4 && ($r['rows'][count($r['rows']) - 1]['customer']['name'] ?? '') === 'Vltest Wilson' && ($r['rows'][3]['assigned_name'] ?? '') === 'Vl Tech Two', 'manager: everyone’s, 7 days, with who goes');
+$mine = array_values(array_filter($r['rows'] ?? [], fn($v) => str_starts_with($v['customer']['name'], 'Vltest '))); /* other tests' visits may be there too */
+chk($r['tech'] === 'Everyone' && count($mine) === 4 && ($mine[3]['customer']['name'] ?? '') === 'Vltest Wilson' && ($mine[3]['assigned_name'] ?? '') === 'Vl Tech Two', 'manager: everyone’s, 7 days, with who goes');
 chk(($r['company'] ?? null) !== null && array_key_exists('name', $r['company']), 'the company for the header');
 
 /* refused */

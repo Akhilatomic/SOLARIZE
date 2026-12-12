@@ -281,6 +281,53 @@ async function sdkReport(d, btn) {
   $('#sdrpr', m).onclick = () => printDoc('Service report ' + (j.report_no || ''), `<style>${SDK_REP_CSS}</style>${html}`, true);
 }
 
+// ---------- the job sheet (owner 2026-12-12: Tickets list › Actions › "View / Print job sheet") ----------
+/* One A4 page the technician takes to the site and fills in by hand: the visit, customer, plant, plan (Free / Chargeable only),
+   complaint, the work to tick, the checklist (OK / Issue / N/A), readings, what was done, spares, time, charge, rating, signatures.
+   service/job_sheet gives the data; the document window (sdkDocWin) shows it with PDF, WhatsApp and Print. */
+const SDK_JS_CSS = '.djs .jsx-bx{display:inline-block;width:11px;height:11px;border:1.3px solid #3a3a3c;border-radius:2px;vertical-align:-1px;margin-right:5px}'
+  + '.djs .jsx-tk{display:flex;flex-wrap:wrap;gap:6px 26px;font-weight:600}.djs .jsx-c{text-align:center;width:44px}.djs .jsx-c .jsx-bx{margin:0}'
+  + '.djs .jsx-ln{border-bottom:1px solid #8e8e93;height:22px}.djs .jsx-rd{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}.djs .jsx-rd div{display:flex;align-items:flex-end;gap:6px;min-height:22px}'
+  + '.djs .jsx-rd span{white-space:nowrap;color:#3a3a3c}.djs .jsx-rd i{flex:1;border-bottom:1px solid #8e8e93;height:15px}.djs .jsx-row{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:flex-end}'
+  + '.djs .jsx-row>div{display:flex;align-items:flex-end;gap:6px}.djs .jsx-row i{display:inline-block;width:90px;border-bottom:1px solid #8e8e93;height:15px}.djs .jsx-rt b{display:inline-block;width:20px;height:20px;border:1.3px solid #3a3a3c;border-radius:50%;text-align:center;line-height:18px;font-weight:600;margin-left:3px}'
+  + '.djs .dt td{height:21px}.djs .jsx-pl{font-weight:600}.djs .jsx-mut{color:#6e6e73}';
+function sdkJobSheetHtml(d) {
+  const t = d.ticket || {}, j = d.job || {}, c = d.customer || {}, p = d.plant || {}, pl = d.plan, co = d.company || {};
+  const date = j.date || t.visit_date;
+  const inv = (p.inverters || []).filter(x => x.make || x.serial).map(x => [x.make, x.serial && 'S/N ' + x.serial].filter(Boolean).join(' ')).join(', ') || [p.inverter_make, p.inverter_capacity && p.inverter_capacity + ' kW'].filter(Boolean).join(' ');
+  const meta = [['Ticket', [t.no, t.category].filter(Boolean).join(' · ')], ['Visit', j.type || t.title || 'Service visit'], ['Visit date', date ? fdt(date) : ''], ['Technician', d.tech || ''],
+    ['Priority', t.priority || ''], ['Printed', fdt(d.today || today())]];
+  const box = '<span class="jsx-bx"></span>', lines = n => Array.from({ length: n }, () => '<div class="jsx-ln"></div>').join('');
+  const war = p.warranty === 'in' ? 'In warranty' : p.warranty === 'out' ? 'Out of warranty' : '';
+  return `<style>${SDK_JS_CSS}</style>
+   <div class="dhead">${coBlock(co)}<h1>JOB SHEET</h1></div>
+   <div class="dmeta">${meta.map(([k, v]) => `<div><span>${esc(k)}</span><b>${v ? esc(v) : '<span class="jsx-mut">____________</span>'}</b></div>`).join('')}</div>
+   <div class="dbs"><div class="dbox"><h4>Customer</h4><b>${esc(c.name || '')}</b><div>${esc([c.address, c.district, c.pincode].filter(Boolean).join(', '))}</div>${c.landmark ? `<div>Landmark: ${esc(c.landmark)}</div>` : ''}
+     <div>${esc([c.phone, c.alt_phone].filter(Boolean).join(' / '))}</div>${c.consumer_no ? `<div>Consumer no. ${esc(c.consumer_no)}</div>` : ''}</div>
+    <div class="dbox"><h4>Plant</h4><div>${esc([p.capacity && p.capacity + ' kW', p.system_type].filter(Boolean).join(' · ') || '—')}</div>
+     <div>${esc([p.panel_make, p.panel_wattage && p.panel_wattage + ' W', +p.panel_count ? '× ' + p.panel_count : ''].filter(Boolean).join(' '))}</div>${inv ? `<div>Inverter: ${esc(inv)}</div>` : ''}
+     <div>${esc([p.dcr_date && 'DCR ' + fdt(p.dcr_date), war].filter(Boolean).join(' · '))}</div>
+     ${pl ? `<div class="jsx-pl">Plan: ${esc(pl.name)} · ${esc(pl.charge)}${pl.end ? ` · till ${esc(fdt(pl.end))}` : ''}</div>` : ''}</div></div>
+   <div class="dbox"><h4>Complaint / job</h4>${esc(t.title || '')}${t.details ? `<div class="dsmall">${esc(t.details)}</div>` : ''}${j.notes ? `<div class="dsmall"><b>Notes:</b> ${esc(j.notes)}</div>` : ''}
+    <div class="dsmall">Last service: ${esc(d.last_service ? fdt(d.last_service) : 'none yet')}${pl && pl.includes ? ` · Plan includes: ${esc(pl.includes)}` : ''}</div></div>
+   <div class="dbox"><h4>Work done · tick</h4><div class="jsx-tk">${(d.works || []).map(w => `<span>${box}${esc(w)}</span>`).join('')}</div></div>
+   <table class="dt"><thead><tr><th>#</th><th>Check</th><th class="jsx-c">OK</th><th class="jsx-c">Issue</th><th class="jsx-c">N/A</th><th>Note</th></tr></thead>
+    <tbody>${(d.checklist || []).map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x)}</td><td class="jsx-c">${box}</td><td class="jsx-c">${box}</td><td class="jsx-c">${box}</td><td></td></tr>`).join('')}</tbody></table>
+   <div class="dbox"><h4>Readings</h4><div class="jsx-rd">${SDK_READ.map(([, l]) => `<div><span>${esc(l)}</span><i></i></div>`).join('')}</div></div>
+   <div class="dbox"><h4>What was done / remarks</h4>${lines(3)}</div>
+   <table class="dt"><thead><tr><th>Spare part used</th><th class="jsx-c">Qty</th></tr></thead><tbody>${'<tr><td></td><td></td></tr>'.repeat(3)}</tbody></table>
+   <div class="dbox"><div class="jsx-row"><div>Time in <i></i></div><div>Time out <i></i></div>
+    <div>${box}Free</div><div>${box}Charge ₹ <i></i></div><div class="jsx-rt">Customer rating ${[1, 2, 3, 4, 5].map(n => `<b>${n}</b>`).join('')}</div></div></div>
+   <div class="dsig"><div>${esc(d.tech || '')}<br>Technician signature</div><div>Customer name and signature</div></div>`;
+}
+async function sdkJobSheet(ticketId) {
+  let d; try { d = await api('service', 'job_sheet', undefined, '&id=' + (+ticketId)); } catch (e) { return; }
+  const t = d.ticket || {}, c = d.customer || {}, make = () => sdkJobSheetHtml(d);
+  make.co = d.company || {}; make.noSeal = true; make.fit = true;
+  sdkDocWin(`Job sheet ${t.no || ''} — ${c.name || ''}`, 'djs', make, acFileName('Job sheet', t.no, c.name), false,
+    `Job sheet ${t.no || ''} · ${c.name || ''}${c.phone ? ' · ' + c.phone : ''}${(d.job || {}).date || t.visit_date ? ' · visit ' + dshort((d.job || {}).date || t.visit_date) : ''}`);
+}
+
 // ---------- the technician's visit list PDF (owner 2026-12-12: "PDF for technician", picked "Day's visit list") ----------
 /* service/visit_list -> SVC.visitLayout (assets/app55.js, tested) -> jsPDF text, so phone numbers and the map link can be tapped.
    From My jobs: a technician makes their own; a manager also anyone's, or everyone's. Download / Share on WhatsApp / Open. */

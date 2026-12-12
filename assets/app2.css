@@ -2391,3 +2391,7 @@ table.stack.sdc-tbl tr.row.sdc-on>td{background:none}
 @media(max-width:560px){.lvb .sdg-opt.sdv-days{grid-template-columns:1fr 1fr}}
 .sdv-chk{display:flex;align-items:center;gap:10px;font-weight:400;margin-top:14px;cursor:pointer}
 .sdv-chk input{width:auto;flex:none;margin:0}
+/* Tickets list › Actions (View, Job sheet) */
+td.sdk-c-act{width:1%;white-space:nowrap}
+.sdk-tacts{display:flex;gap:6px;flex-wrap:nowrap}
+table.stack .sdk-tacts{flex-wrap:wrap}

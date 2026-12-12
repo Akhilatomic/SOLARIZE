@@ -47,7 +47,8 @@ const SDK_COLS = [
   ['Status', r => sdkPill(r.status, SDK_ST), 'sdk-c-st'],
   ['Technician', r => r.assigned_name ? esc(r.assigned_name) : '<span class="mut">Not given</span>', 'sdk-c-to'],
   ['Due by', r => r.due_by ? `<span class="${r.overdue ? 'over' : ''}">${esc(sdkWhen(r.due_by))}</span>${r.overdue ? '<br><small class="over">Overdue</small>' : ''}` : '<span class="mut">—</span>', 'sdk-c-due'],
-  ['Visit', r => r.visit_date ? esc(dshort(r.visit_date)) : '<span class="mut">—</span>', 'sdk-c-vd']];
+  /* owner 2026-12-12: "Visit — replace it with Actions: View / Print job sheet" (the visit date stays on the ticket and its jobs) */
+  ['Actions', r => `<div class="sdk-tacts"><button type="button" class="btn sec sm" data-tview="${+r.id}">View</button><button type="button" class="btn sec sm" data-tsheet="${+r.id}" title="View or print the job sheet to fill in at the site"><i class="i i-file"></i> Job sheet</button></div>`, 'sdk-c-act']];
 const sdkRow = r => `<tr class="row${r.overdue ? ' sdk-od' : ''}" data-id="${+r.id}">${SDK_COLS.map(c => `<td class="${c[2]}">${c[1](r)}</td>`).join('')}</tr>`;
 
 async function sdkTickets(box, ctx) {
@@ -77,7 +78,11 @@ async function sdkTickets(box, ctx) {
     if (d.total > rows.length) t.insertAdjacentHTML('beforeend', `<p class="mut u-fs13">Showing the first ${rows.length} of ${d.total}. Narrow the filters or search to find older tickets.</p>`);
   };
   /* one click handler for every row, also the rows lazyMore adds later */
-  box.addEventListener('click', e => { const tr = e.target.closest('tr.row[data-id]'); if (tr && !e.target.closest('a,button,select,input')) location.hash = '#/service/' + tr.dataset.id; });
+  box.addEventListener('click', e => {
+    const v = e.target.closest('[data-tview]'), s = e.target.closest('[data-tsheet]');
+    if (v) { location.hash = '#/service/' + v.dataset.tview; return; }
+    if (s) { if (typeof sdkJobSheet === 'function') sdkJobSheet(+s.dataset.tsheet); return; }
+    const tr = e.target.closest('tr.row[data-id]'); if (tr && !e.target.closest('a,button,select,input')) location.hash = '#/service/' + tr.dataset.id; });
   const on = (id, k) => { $('#' + id, box).onchange = e => { F[k] = e.target.value; load(); }; };
   on('sdkfs', 'status'); on('sdkfp', 'priority'); on('sdkft', 'assigned_to'); on('sdkfc', 'category');
   $('#sdkq', box).oninput = debounce(e => { F.q = e.target.value; load(); }, 300);
