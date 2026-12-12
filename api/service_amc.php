@@ -129,23 +129,29 @@ function svc_amc_from_project($pid) { svc_amc_ready();
    ('AMC visit' unless the plan says e.g. 'Periodic maintenance') */
 function svc_amc_vtitle(array $c) { $vt = svc_plan_vtype($c['visit_type'] ?? ''); $plan = $c['plan_name'] ?: 'AMC';
   return $vt === 'AMC visit' ? "AMC visit — $plan" : (mb_strtolower($plan) === mb_strtolower($vt) ? $vt : "$vt — $plan"); }
+/* the automatic visit goes straight to the technician of the customer's place (Service desk settings › Technician by place) when one is set:
+   the ticket is Visit scheduled and the visit is theirs; otherwise both wait, Open, for a manager. Returns [ticket id, job id, no, technician id, place]. */
 function svc_amc_make_visit(array $c, $date) {
   $plan = $c['plan_name'] ?: 'AMC'; $today = date('Y-m-d'); $vt = svc_plan_vtype($c['visit_type'] ?? '');
+  [$to, $place] = function_exists('svc_area_tech') ? svc_area_tech(svc_area_cust($c['customer_id'])) : [0, '']; $tn = $to ? svc_uname($to) : '';
   $due = $date >= $today ? "$date 23:59" : svc_due(svc_now(), 'Normal');
   $w = svc_plant((int)$c['customer_id'])['warranty'];
   db()->exec('BEGIN IMMEDIATE');
   try { $no = svc_next_no();
-    q("INSERT INTO tickets(no, customer_id, project_id, source, category, priority, status, title, details, visit_date, due_by, warranty) VALUES(?,?,?,'AMC','AMC visit','Normal','Open',?,?,?,?,?)",
-      [$no, (int)$c['customer_id'], $c['project_id'] ?: null, mb_substr(svc_amc_vtitle($c), 0, 160), ($vt === 'AMC visit' ? 'AMC contract ' : "$plan · ") . $c['start'] . ' to ' . ($c['end'] ?: 'open') . ' · a visit every ' . (int)$c['interval_months'] . ' months', $date, $due, $w]);
+    q("INSERT INTO tickets(no, customer_id, project_id, source, category, priority, status, title, details, visit_date, due_by, warranty, assigned_to) VALUES(?,?,?,'AMC','AMC visit','Normal',?,?,?,?,?,?,?)",
+      [$no, (int)$c['customer_id'], $c['project_id'] ?: null, $to ? 'Visit scheduled' : 'Open', mb_substr(svc_amc_vtitle($c), 0, 160), ($vt === 'AMC visit' ? 'AMC contract ' : "$plan · ") . $c['start'] . ' to ' . ($c['end'] ?: 'open') . ' · a visit every ' . (int)$c['interval_months'] . ' months', $date, $due, $w, $to ?: null]);
     $tid = (int)db()->lastInsertId();
-    q("INSERT INTO services(ticket_id, customer_id, project_id, contract_id, type, date, status, technician, notes, user) VALUES(?,?,?,?,?,?,'Scheduled','','','System')",
-      [$tid, (int)$c['customer_id'], $c['project_id'] ?: null, (int)$c['id'], $vt, $date]);
+    q("INSERT INTO services(ticket_id, customer_id, project_id, contract_id, type, date, status, assigned_to, technician, notes, user) VALUES(?,?,?,?,?,?,'Scheduled',?,?,'','System')",
+      [$tid, (int)$c['customer_id'], $c['project_id'] ?: null, (int)$c['id'], $vt, $date, $to ?: null, $tn]);
     $jid = (int)db()->lastInsertId();
-    foreach ([['create', "$vt due on $date — logged automatically · Normal · AMC visit · from AMC"], ['job', "Visit added · $vt · " . date('j M', strtotime($date))]] as [$k, $tx])
+    $lg = [['create', "$vt due on $date — logged automatically · Normal · AMC visit · from AMC"]];
+    if ($to) $lg[] = ['assign', "Given to $tn · by place ($place)"];
+    $lg[] = ['job', "Visit added · $vt · " . date('j M', strtotime($date)) . ($to ? " · $tn" : '')];
+    foreach ($lg as [$k, $tx])
       q("INSERT INTO ticket_log(ticket_id, kind, text, user_id, user) VALUES(?,?,?,NULL,'System')", [$tid, $k, $tx]);
     db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
-  audit('svc_amc_visit', 'tickets', $tid, "$no · contract " . (int)$c['id'] . " · $date");
-  return [$tid, $jid, $no]; }
+  audit('svc_amc_visit', 'tickets', $tid, "$no · contract " . (int)$c['id'] . " · $date" . ($to ? " · $tn" : ''));
+  return [$tid, $jid, $no, $to, $tn]; }
 
 /* Alerts and automatic AMC visits. The overdue-ticket check runs on every call (one indexed lookup); the AMC part runs at most every
    10 minutes unless $force (the 'alerts_run' action, tests). Returns what it did. */
@@ -176,9 +182,11 @@ function svc_alerts($force = false) {
     if ($c['open_job']) continue;
     $nx = svc_next_visit($c, $c['last_done']); if ($nx === null || $nx > $lim) continue;
     if (!q("UPDATE amc_contracts SET visit_alerted=? WHERE id=? AND COALESCE(visit_alerted,'')<>?", [$nx, (int)$c['id'], $nx])->rowCount()) continue; /* this visit was made once already */
-    [$tid, , $no] = svc_amc_make_visit($c, $nx);
+    [$tid, , $no, $to, $tn] = svc_amc_make_visit($c, $nx);
+    /* the technician hears of the visit (notif_add, not notif_from_me: this runs inside whoever's request it happens to be) */
+    if ($to) notif_add($to, 'svc_assign', mb_substr("Service visit for you: $no · " . ($c['customer_name'] ?? '') . ' · ' . svc_plan_vtype($c['visit_type'] ?? '') . ' · ' . date('j M', strtotime($nx)), 0, 200), ['service_id' => $tid, 'customer_id' => (int)$c['customer_id']]);
     svc_wa_queue('amc_due', $c['customer_id'], ['date' => date('j M Y', strtotime($nx)), 'plan' => $c['plan_name'] ?: 'AMC'], 'amc_due:' . $c['id'] . ':' . $nx, $tid);
-    foreach ($mg as $u) notif_add($u, 'amc_due', mb_substr(svc_plan_vtype($c['visit_type'] ?? '') . " due " . date('j M', strtotime($nx)) . ($nx < $today ? ' (overdue)' : '') . ': ' . ($c['customer_name'] ?? '') . " · $no — give it to a technician", 0, 200), ['service_id' => $tid, 'customer_id' => (int)$c['customer_id']]);
+    foreach ($mg as $u) notif_add($u, 'amc_due', mb_substr(svc_plan_vtype($c['visit_type'] ?? '') . " due " . date('j M', strtotime($nx)) . ($nx < $today ? ' (overdue)' : '') . ': ' . ($c['customer_name'] ?? '') . " · $no" . ($to ? " — given to $tn" : ' — give it to a technician'), 0, 200), ['service_id' => $tid, 'customer_id' => (int)$c['customer_id']]);
     $n['amc_due']++; }
   $n += svc_more_alerts_slow(); /* low generation (api/service_more.php) */
   return $n; }

@@ -40,7 +40,10 @@ async function pgService() {
 }
 
 // ---------- Tickets tab ----------
+/* ticked tickets (owner 2026-12-12, "build 1 and 2": tick tickets → Give to technician / Print job sheets); only ones in the list shown */
+const SDK_TSEL = new Set();
 const SDK_COLS = [
+  ['<input type="checkbox" id="sdtall" aria-label="Tick every ticket shown">', r => `<label class="sdc-sel"><input type="checkbox" data-tsel="${+r.id}" ${SDK_TSEL.has(+r.id) ? 'checked' : ''} aria-label="Tick ${esc(r.no)}"></label>`, 'sdc-c-sel'],
   ['Ticket', r => `<b>${esc(r.no)}</b><br><span class="sdk-ttl">${esc(r.title || r.category || '')}</span>${r.category && r.title !== r.category ? `<br><small class="mut">${esc(r.category)}</small>` : ''}`, 'sdk-c-tk'],
   ['Customer', r => `${esc(r.customer_name || '—')}<br><small class="mut">${esc([r.phone, r.district].filter(Boolean).join(' · '))}</small>`, 'sdk-c-cu'],
   ['Priority', r => sdkPill(r.priority, SDK_PR), 'sdk-c-pr'],
@@ -49,7 +52,7 @@ const SDK_COLS = [
   ['Due by', r => r.due_by ? `<span class="${r.overdue ? 'over' : ''}">${esc(sdkWhen(r.due_by))}</span>${r.overdue ? '<br><small class="over">Overdue</small>' : ''}` : '<span class="mut">—</span>', 'sdk-c-due'],
   /* owner 2026-12-12: "Visit — replace it with Actions: View / Print job sheet" (the visit date stays on the ticket and its jobs) */
   ['Actions', r => `<div class="sdk-tacts"><button type="button" class="btn sec sm" data-tview="${+r.id}">View</button><button type="button" class="btn sec sm" data-tsheet="${+r.id}" title="View or print the job sheet to fill in at the site"><i class="i i-file"></i> Job sheet</button></div>`, 'sdk-c-act']];
-const sdkRow = r => `<tr class="row${r.overdue ? ' sdk-od' : ''}" data-id="${+r.id}">${SDK_COLS.map(c => `<td class="${c[2]}">${c[1](r)}</td>`).join('')}</tr>`;
+const sdkRow = r => `<tr class="row${r.overdue ? ' sdk-od' : ''}${SDK_TSEL.has(+r.id) ? ' sdc-on' : ''}" data-id="${+r.id}">${SDK_COLS.map(c => `<td class="${c[2]}">${c[1](r)}</td>`).join('')}</tr>`;
 
 async function sdkTickets(box, ctx) {
   const b = ctx.boot, F = SDK.f, sel = (id, cur, opts) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -60,34 +63,90 @@ async function sdkTickets(box, ctx) {
      ${sel('sdkft', F.assigned_to, [['', 'Any technician'], ['me', 'Given to me'], ['none', 'Not given to anyone'], ...b.users.map(u => [u.id, u.name])])}
      ${sel('sdkfc', F.category, [['', 'Any category'], ...b.categories.map(c => [c, c])])}
      <button type="button" class="btn sec sm sdk-chip${F.overdue ? ' on' : ''}" id="sdkfo" aria-pressed="${!!F.overdue}"><i class="i i-clock"></i> Overdue only</button></div>
-   <div id="sdkt"><p class="mut">Loading…</p></div>`;
+   <div id="sdkt"><p class="mut">Loading…</p></div><div id="sdtb" class="sdc-bar" hidden></div>`;
+  let rows = [];
+  const bar = () => { const el = $('#sdtb', box), n = SDK_TSEL.size; if (!el) return; el.hidden = !n;
+    if (n) el.innerHTML = `<b>${n} ticket${n === 1 ? '' : 's'} ticked</b><span class="sp"></span>${n < rows.length ? `<button type="button" class="btn sec sm" id="sdtba">Tick all ${rows.length}</button>` : ''}<button type="button" class="btn sec sm" id="sdtbx">Clear</button>
+      <button type="button" class="btn sec sm" id="sdtbp"><i class="i i-file"></i> Job sheets</button>${b.can_write ? '<button type="button" class="btn sm" id="sdtbg"><i class="i i-user"></i> Give to technician</button>' : ''}`;
+    const all = $('#sdtall', box); if (all) { const k = rows.filter(r => SDK_TSEL.has(+r.id)).length; all.checked = !!k && k === rows.length; all.indeterminate = !!k && k < rows.length; } };
+  const tick = (on, ids) => { ids.forEach(id => on ? SDK_TSEL.add(id) : SDK_TSEL.delete(id));
+    $$('[data-tsel]', box).forEach(x => { if (ids.includes(+x.dataset.tsel)) { x.checked = on; x.closest('tr').classList.toggle('sdc-on', on); } }); bar(); };
   const load = async () => {
     const qs = '&' + new URLSearchParams(Object.entries({ status: F.status, priority: F.priority, assigned_to: F.assigned_to, category: F.category, q: F.q.trim(), overdue: F.overdue ? 1 : '' }).filter(([, v]) => v !== '')).toString();
     let d; try { d = await api('service', 'list', undefined, qs); } catch (e) { return; }
     if (ctx.stale() || !document.body.contains(box)) return;
     const c = d.counts || {};
     ctx.count(`${d.total} ticket${d.total === 1 ? '' : 's'} shown · ${c.active || 0} active${c.overdue ? ` · ${c.overdue} overdue` : ''}${c.mine ? ` · ${c.mine} with you` : ''}`);
-    const rows = d.rows, n0 = Math.min(rows.length, LAZY_FIRST);
+    rows = d.rows; const n0 = Math.min(rows.length, LAZY_FIRST);
+    const here = new Set(rows.map(r => +r.id)); [...SDK_TSEL].forEach(id => { if (!here.has(id)) SDK_TSEL.delete(id); }); /* ticks follow the filters */
     const t = $('#sdkt'); t.innerHTML = table(SDK_COLS, rows.slice(0, n0), () => { });
     const tb = $('table', t); if (!tb) return;
-    tb.classList.add('sdk-tbl');
-    $$('tbody tr.row', tb).forEach((tr, i) => { if (rows[i] && rows[i].overdue) tr.classList.add('sdk-od'); });
+    tb.classList.add('sdk-tbl', 'sdc-tbl');
+    $$('tbody tr.row', tb).forEach((tr, i) => { if (rows[i] && rows[i].overdue) tr.classList.add('sdk-od'); if (rows[i] && SDK_TSEL.has(+rows[i].id)) tr.classList.add('sdc-on'); });
     if (!rows.length) tb.tBodies[0].innerHTML = `<tr><td colspan="${SDK_COLS.length}" class="mut">${F.status === 'active' && !F.q && !F.priority && !F.assigned_to && !F.category && !F.overdue ? 'No open tickets. Press New ticket to log a complaint.' : 'No tickets match these filters.'}</td></tr>`;
     let n = n0;
     lazyMore(tb, step => { const next = rows.slice(n, n + step); tb.tBodies[0].insertAdjacentHTML('beforeend', next.map(sdkRow).join('')); n += next.length; if (typeof fitSoon === 'function') fitSoon(); return n < rows.length; }, n < rows.length);
     if (d.total > rows.length) t.insertAdjacentHTML('beforeend', `<p class="mut u-fs13">Showing the first ${rows.length} of ${d.total}. Narrow the filters or search to find older tickets.</p>`);
+    bar();
   };
+  box.addEventListener('change', e => {
+    const s = e.target.closest('[data-tsel]'); if (s) return tick(s.checked, [+s.dataset.tsel]);
+    if (e.target.id === 'sdtall') tick(e.target.checked, rows.map(r => +r.id));
+  });
   /* one click handler for every row, also the rows lazyMore adds later */
   box.addEventListener('click', e => {
+    if (e.target.closest('#sdtba')) return tick(true, rows.map(r => +r.id));
+    if (e.target.closest('#sdtbx')) return tick(false, [...SDK_TSEL]);
+    if (e.target.closest('#sdtbp')) return typeof sdkJobSheets === 'function' && sdkJobSheets(rows.filter(r => SDK_TSEL.has(+r.id)).map(r => +r.id));
+    if (e.target.closest('#sdtbg')) return sdkBulkGive(rows.filter(r => SDK_TSEL.has(+r.id)), b, () => { SDK_TSEL.clear(); load(); });
     const v = e.target.closest('[data-tview]'), s = e.target.closest('[data-tsheet]');
     if (v) { location.hash = '#/service/' + v.dataset.tview; return; }
     if (s) { if (typeof sdkJobSheet === 'function') sdkJobSheet(+s.dataset.tsheet); return; }
-    const tr = e.target.closest('tr.row[data-id]'); if (tr && !e.target.closest('a,button,select,input')) location.hash = '#/service/' + tr.dataset.id; });
+    const tr = e.target.closest('tr.row[data-id]'); if (tr && !e.target.closest('a,button,select,input,label')) location.hash = '#/service/' + tr.dataset.id; });
   const on = (id, k) => { $('#' + id, box).onchange = e => { F[k] = e.target.value; load(); }; };
   on('sdkfs', 'status'); on('sdkfp', 'priority'); on('sdkft', 'assigned_to'); on('sdkfc', 'category');
   $('#sdkq', box).oninput = debounce(e => { F.q = e.target.value; load(); }, 300);
   $('#sdkfo', box).onclick = e => { F.overdue = F.overdue ? 0 : 1; e.currentTarget.classList.toggle('on', !!F.overdue); e.currentTarget.setAttribute('aria-pressed', !!F.overdue); load(); };
   await load();
+}
+
+/* Tickets list › tick › Give to technician: one technician (or each customer's place technician, from the settings) and, if given, the visit date */
+function sdkBulkGive(list, b, done) {
+  if (!list.length) return;
+  const s = b.settings || {}, byPlace = !!((s.area_tech || []).length || +s.area_default), n = list.length;
+  const m = modal(`<div class="lvm">
+   <div class="lvh"><span class="lvi"><i class="i i-user"></i></span><div><h2>Give to technician</h2><small>${n} ticket${n === 1 ? '' : 's'} ticked</small></div><button class="lvx" data-x type="button" title="Close"><i class="i i-x"></i></button></div>
+   <div class="lvb">
+    <label for="sdbto">Technician</label><select id="sdbto"><option value="">Choose…</option>${byPlace ? '<option value="area">By place · each customer’s technician from the settings</option>' : ''}${b.users.map(u => `<option value="${+u.id}">${esc(u.name)}${u.id == ME.id ? ' (me)' : ''}</option>`).join('')}</select>
+    ${byPlace ? '' : '<small class="mut">To give tickets by place, set Technician by place with the gear button.</small>'}
+    <label for="sdbdt">Visit date <span class="mut u-fw400">· optional</span></label><input type="date" id="sdbdt" min="${today()}">
+    <small class="mut">Empty: each ticket keeps its visit date. With a date, each ticket gets a visit that day (or its next visit moves to it).</small>
+    <table class="sdg-tb sdb-tb"><thead><tr><th>Ticket</th><th>Customer</th><th>Now with</th><th>Goes to</th></tr></thead><tbody>${list.slice(0, 8).map(r => `<tr><td><b>${esc(r.no)}</b><small class="mut">${esc(r.title || r.category || '')}</small></td><td>${esc(r.customer_name || '')}<small class="mut">${esc(r.district || '')}</small></td><td>${r.assigned_name ? esc(r.assigned_name) : '<span class="mut">Nobody</span>'}</td><td data-go="${+r.id}"><span class="mut">—</span></td></tr>`).join('')}</tbody></table>
+    ${n > 8 ? `<small class="mut">and ${n - 8} more</small>` : ''}<p class="sdb-sum" id="sdbsum" hidden></p>
+   </div>
+   <div class="lvf"><button class="btn sec" data-x type="button">Cancel</button><button class="btn" id="sdbgo" type="button">Give ${n} ticket${n === 1 ? '' : 's'}</button></div></div>`);
+  m.classList.add('lvmod');
+  $$('[data-x]', m).forEach(x => x.onclick = () => m.remove());
+  /* Goes to: the chosen technician, or each customer's place technician (asked once) */
+  let who = null;
+  const goes = async () => { const v = $('#sdbto', m).value, sum = $('#sdbsum', m), go = $('#sdbgo', m); sum.hidden = true; go.disabled = false;
+    if (v === 'area' && !who) { try { who = new Map((await api('service', 'area_who', undefined, '&ids=' + list.map(x => +x.id).join(','))).rows.map(x => [x.id, x])); } catch (e) { who = new Map(); } if (!m.isConnected || $('#sdbto', m).value !== v) return; }
+    const u = v && v !== 'area' && b.users.find(x => String(x.id) === v);
+    $$('[data-go]', m).forEach(td => { const w = v === 'area' && who.get(+td.dataset.go);
+      td.innerHTML = u ? esc(u.name) : v !== 'area' ? '<span class="mut">—</span>' : w && w.user_id ? `${esc(w.name)}<small class="mut">${esc(w.place)}</small>` : '<span class="sdb-none">Nobody for this place</span>'; });
+    if (v === 'area') { const k = list.filter(r => (who.get(+r.id) || {}).user_id).length;
+      sum.hidden = false; sum.innerHTML = k === n ? `All ${n} have a technician for their place.` : `<b>${k} of ${n}</b> have a technician for their place; the other ${n - k} stay as they are.`;
+      go.disabled = !k; go.textContent = `Give ${k} ticket${k === 1 ? '' : 's'}`; } else go.textContent = `Give ${n} ticket${n === 1 ? '' : 's'}`; };
+  $('#sdbto', m).onchange = goes;
+  $('#sdbgo', m).onclick = async () => {
+    const to = $('#sdbto', m).value; if (!to) return sayBad('Choose the technician');
+    const btn = $('#sdbgo', m); btn.disabled = true;
+    let r; try { r = await api('service', 'bulk_give', { ticket_ids: list.map(x => +x.id), assigned_to: to === 'area' ? 'area' : +to, date: $('#sdbdt', m).value }); } catch (e) { btn.disabled = false; return; }
+    m.remove();
+    const by = (r.by || []).map(x => `${x.name} ${x.n}`).join(', '), left = [r.no_area && `${r.no_area} with no technician for their place`, r.started && `${r.started} with a visit going on now`, r.closed && `${r.closed} already closed`].filter(Boolean);
+    toast(r.given ? `Given ${r.given} ticket${r.given === 1 ? '' : 's'}${by ? ': ' + by : ''}${left.length ? ' · left: ' + left.join(', ') : ''}` : 'Nothing given' + (left.length ? ': ' + left.join(', ') : ''), !r.given);
+    if (done) done();
+  };
 }
 
 /* the steps still to come: a plain card until a later step registers the real tab with sdkTab() */
@@ -147,7 +206,7 @@ async function sdkNewTicket(pre = {}) {
      <div><label>Visit date <span class="mut u-fw400">· optional</span></label><input type="date" id="sdkvd" value="${esc(pre.visit_date || '')}"></div></div>
     <div><label>Problem in short <em>*</em></label><input id="sdkti" maxlength="160" ${SPELL} placeholder="e.g. Inverter shows grid fault since morning" value="${esc(pre.title || '')}"></div>
     <div><label>Details <span class="mut u-fw400">· optional</span></label><textarea id="sdkde" rows="3" ${SPELL} placeholder="What the customer said, error codes, best time to visit…"></textarea></div>
-    <div><label>Give to</label><select id="sdkto">${opts([['', 'Not yet'], ...b.users.map(u => [u.id, u.name + (u.id == ME.id ? ' (me)' : '')])], pre.assigned_to)}</select></div>
+    <div><label>Give to</label><select id="sdkto">${opts([['', 'Not yet'], ...b.users.map(u => [u.id, u.name + (u.id == ME.id ? ' (me)' : '')])], pre.assigned_to)}</select><small class="mut" id="sdktoh"></small></div>
     <div class="lvd" id="sdkdue"></div>
    </div>
    <div class="lvf"><button class="btn sec" id="sdkc" type="button">Cancel</button><button class="btn" id="sdks" type="button">Log ticket</button></div></div>`);
@@ -159,8 +218,12 @@ async function sdkNewTicket(pre = {}) {
   $('#sdkpr', m).onchange = due; due();
   await sdkCustField($('#sdkcu', m), { id: pre.customer_id,
     onPick: c => { cust = c; const ps = c.projects || [], w = $('#sdkpjw', m); w.hidden = !ps.length;
+      /* the technician of the customer's place (settings), when nobody is chosen yet */
+      const to = $('#sdkto', m), u = +c.area_tech && b.users.find(x => +x.id === +c.area_tech); $('#sdktoh', m).textContent = '';
+      if (u && (!to.value || to.dataset.auto)) { to.value = String(u.id); to.dataset.auto = '1'; $('#sdktoh', m).textContent = `${u.name} looks after ${c.area}`; }
       $('#sdkpj', m).innerHTML = opts([['', 'No project'], ...ps.map(p => [p.id, (p.title || 'Project') + (p.kw ? ` · ${p.kw} kW` : '') + (p.stage ? ` · ${p.stage}` : '')])], ps.length ? (pre.project_id || ps[0].id) : ''); },
     onClear: () => { cust = null; $('#sdkpjw', m).hidden = true; } });
+  $('#sdkto', m).onchange = e => { delete e.target.dataset.auto; $('#sdktoh', m).textContent = ''; };
   $('#sdkcat', m).onchange = () => { const t = $('#sdkti', m); if (!t.value.trim()) t.placeholder = $('#sdkcat', m).value || 'e.g. Inverter shows grid fault since morning'; };
   $('#sdks', m).onclick = async () => {
     if (!cust) return sayBad('Choose the customer');
@@ -179,7 +242,7 @@ async function sdkSettings() {
   let b; try { b = await sdkBoot(true); } catch (e) { return; }
   const s = b.settings, h = s.due_hours;
   const m = modal(`<div class="lvm">
-   <div class="lvh"><span class="lvi"><i class="i i-gear"></i></span><div><h2>Service desk settings</h2><small>Categories, due times, job checklist, generation check, WhatsApp messages</small></div><button class="lvx" id="sdsx" type="button" title="Close"><i class="i i-x"></i></button></div>
+   <div class="lvh"><span class="lvi"><i class="i i-gear"></i></span><div><h2>Service desk settings</h2><small>Categories, due times, job checklist, technician by place, generation check, WhatsApp messages</small></div><button class="lvx" id="sdsx" type="button" title="Close"><i class="i i-x"></i></button></div>
    <div class="lvb">
     <div><label>Categories <span class="mut u-fw400">· one per line</span></label><textarea id="sdscat" rows="6">${esc(s.categories.join('\n'))}</textarea></div>
     <div><label>Due within (hours) by priority</label><div class="sdk-hrs">${b.priorities.map(p => `<label>${esc(p)}<input type="number" min="1" max="2000" data-hp="${esc(p)}" value="${+h[p] || ''}"></label>`).join('')}</div></div>
@@ -187,19 +250,36 @@ async function sdkSettings() {
     <div class="two"><div><label>Expected units per kWp per day</label><input type="number" step="0.1" min="1" max="8" id="sdsupk" value="${+s.units_per_kwp_day}"></div>
      <div><label>Low generation below (% of expected)</label><input type="number" min="10" max="100" id="sdslow" value="${+s.low_pct}"></div>
      <div><label>AMC visit reminder (days before)</label><input type="number" min="1" max="60" id="sdsamc" value="${+s.amc_remind_days}"></div></div>
+    <div class="sdk-area"><label>Technician by place <span class="mut u-fw400">· automatic visits go straight to them</span></label>
+     <small class="mut">A place matches the customer’s place or a word in their address; 6 digits is a PIN code. The New ticket window and Give to technician use it too.</small>
+     <div id="sdsar"></div>
+     <button type="button" class="btn sec sm" id="sdsara"><i class="i i-plus"></i> Add a place</button>
+     <div class="sdk-arow sdk-ardef"><span>Every other place</span><select id="sdsard"><option value="0">Nobody · managers give it</option>${b.users.map(u => `<option value="${+u.id}" ${+s.area_default === +u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div>
+     <datalist id="sdsarpl"></datalist></div>
     <div id="sdswa" class="sdk-wa"></div>
    </div>
    <div class="lvf"><button class="btn sec" id="sdsc" type="button">Cancel</button><button class="btn" id="sdss" type="button">Save</button></div></div>`);
   m.classList.add('lvmod');
   $('#sdsx', m).onclick = $('#sdsc', m).onclick = () => m.remove();
   const lines = id => $(id, m).value.split('\n').map(x => x.trim()).filter(Boolean);
+  const arRow = (a = '', u = 0) => `<div class="sdk-arow"><input data-ara list="sdsarpl" maxlength="60" placeholder="Place or PIN code" value="${esc(a)}" aria-label="Place or PIN code">
+    <select data-aru aria-label="Technician"><option value="">Choose…</option>${b.users.map(x => `<option value="${+x.id}" ${+u === +x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+    <button type="button" class="ib" data-arx title="Remove this place" aria-label="Remove this place"><i class="i i-x"></i></button></div>`;
+  $('#sdsar', m).innerHTML = (s.area_tech || []).map(x => arRow(x.area, x.user_id)).join('');
+  $('#sdsara', m).onclick = () => { $('#sdsar', m).insertAdjacentHTML('beforeend', arRow()); $$('[data-ara]', m).pop().focus(); };
+  $('#sdsar', m).onclick = e => { const x = e.target.closest('[data-arx]'); if (x) x.closest('.sdk-arow').remove(); };
+  /* suggestions: the places and PIN codes customers have, most customers first */
+  api('service', 'area_places').then(p => { const dl = $('#sdsarpl', m); if (dl) dl.innerHTML = [...(p.places || []).map(x => [x.name, x.n]), ...(p.pins || []).map(x => [x.pin, x.n])]
+    .map(([v, n]) => `<option value="${esc(v)}">${n} customer${n === 1 ? '' : 's'}</option>`).join(''); }).catch(() => { });
   /* the WhatsApp messages part (app61.js): a getter for {event: {on, template, lang}} (or an error text); none when it could not load, then left as it is */
   let waGet = null; if (typeof sdkWaSettings === 'function') sdkWaSettings($('#sdswa', m)).then(g => { waGet = g; });
   $('#sdss', m).onclick = async () => { const btn = $('#sdss', m);
     const wa = waGet ? waGet() : undefined; if (typeof wa === 'string') return sayBad(wa);
     btn.disabled = true;
     const due_hours = {}; $$('[data-hp]', m).forEach(i => { if (+i.value > 0) due_hours[i.dataset.hp] = +i.value; });
-    try { await api('service', 'settings_save', { categories: lines('#sdscat'), checklist: lines('#sdschk'), due_hours, units_per_kwp_day: +$('#sdsupk', m).value, low_pct: +$('#sdslow', m).value, amc_remind_days: +$('#sdsamc', m).value, ...(wa ? { wa } : {}) });
+    const area_tech = $$('.sdk-arow', $('#sdsar', m)).map(r => ({ area: $('[data-ara]', r).value.trim(), user_id: +$('[data-aru]', r).value || 0 })).filter(x => x.area || x.user_id);
+    const bad = area_tech.find(x => !x.area || !x.user_id); if (bad) { btn.disabled = false; return sayBad(bad.area ? `Choose the technician for ${bad.area}` : 'Type the place or PIN code for each technician'); }
+    try { await api('service', 'settings_save', { area_tech, area_default: +$('#sdsard', m).value || 0, categories: lines('#sdscat'), checklist: lines('#sdschk'), due_hours, units_per_kwp_day: +$('#sdsupk', m).value, low_pct: +$('#sdslow', m).value, amc_remind_days: +$('#sdsamc', m).value, ...(wa ? { wa } : {}) });
       SDK.boot = null; m.remove(); toast('Service desk settings saved'); if (/^#\/service\/?$/.test(location.hash)) pgService(); }
     catch (e) { btn.disabled = false; } };
 }

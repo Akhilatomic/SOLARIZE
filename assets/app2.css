@@ -2395,3 +2395,22 @@ table.stack.sdc-tbl tr.row.sdc-on>td{background:none}
 td.sdk-c-act{width:1%;white-space:nowrap}
 .sdk-tacts{display:flex;gap:6px;flex-wrap:nowrap}
 table.stack .sdk-tacts{flex-wrap:wrap}
+/* Service desk settings › Technician by place; Tickets list › tick › Give to technician (owner 2026-12-12) */
+.sdk-area{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--bd);padding-top:14px}
+.sdk-area>label{margin:0}
+.sdk-area>.btn{align-self:flex-start}
+#sdsar{display:flex;flex-direction:column;gap:8px}
+#sdsar:empty{display:none}
+.sdk-arow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px;gap:8px;align-items:center}
+.sdk-arow .ib{width:36px;height:36px}
+.sdk-ardef{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px;color:var(--muted);font-size:13px;font-weight:500}
+.sdb-tb{margin-top:4px}
+.sdk-tbl .sdc-c-sel{width:1%;padding-right:0}
+table.stack.sdk-tbl td.sdc-c-sel{position:absolute;top:8px;right:8px}
+table.stack.sdk-tbl tr.row{position:relative}
+@media(max-width:560px){.sdk-arow{grid-template-columns:minmax(0,1fr) 36px}.sdk-arow select{grid-column:1}.sdk-arow .ib{grid-row:1/span 2;grid-column:2}.sdk-ardef{grid-template-columns:1fr}}
+.sdc-bar .sp{flex:1}
+.sdb-none{color:var(--orange-text);font-size:13px}
+.sdb-sum{margin:0;font-size:13px;color:var(--muted)}.sdb-sum[hidden]{display:none}
+@media(max-width:560px){#sdsar{gap:14px}}
+@media(max-width:560px){.sdc-bar .sp{display:none}.sdc-bar .btn{flex:1 1 auto;justify-content:center}.sdb-tb th:nth-child(3),.sdb-tb td:nth-child(3){display:none}}

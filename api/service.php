@@ -87,6 +87,62 @@ function svc_history($cid, $n = 6) { $cid = (int)$cid; $w = "s.status='Done' AND
       'work_done' => mb_substr(trim((string)$r['work_done']), 0, 300), 'report_no' => (string)$r['report_no'], 'technician' => (string)($r['assigned_name'] ?: $r['technician']),
       'ticket_no' => (string)$r['ticket_no'], 'ticket_title' => (string)$r['ticket_title']], $rs),
     'total' => (int)row("SELECT COUNT(*) n FROM services s WHERE $w")['n']]; }
+/* ---------- technician by place (owner 2026-12-12, "build 1 and 2": automatic visits go to the place's technician) ----------
+   Settings area_tech = [{area, user_id}] in the order kept, area_default = a technician for every other place (0 = nobody).
+   A 6-digit area is a PIN code (the customer's PIN code); any other area is a place: the customer's district, or a word or words in the
+   address (case ignored). PIN codes are tried first, then places in their order, then the default. A technician who left is skipped. */
+function svc_area_norm($s) { return trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower((string)$s))); }
+function svc_area_tech(array $c, $s = null) { $s = $s ?: svc_settings(); $rules = is_array($s['area_tech'] ?? null) ? $s['area_tech'] : [];
+  $pin = preg_replace('/\D/', '', (string)($c['pincode'] ?? '')); $dist = svc_area_norm($c['district'] ?? ''); $addr = ' ' . svc_area_norm($c['address'] ?? '') . ' ';
+  $ok = fn($u) => (int)$u > 0 && svc_user_ok((int)$u);
+  foreach ($rules as $r) { $a = trim((string)($r['area'] ?? '')); if (preg_match('/^\d{6}$/', $a) && $pin === $a && $ok($r['user_id'] ?? 0)) return [(int)$r['user_id'], $a]; }
+  foreach ($rules as $r) { $a = trim((string)($r['area'] ?? '')); $n = svc_area_norm($a); if ($n === '' || preg_match('/^\d{6}$/', $a)) continue;
+    if (($dist === $n || str_contains($addr, " $n ")) && $ok($r['user_id'] ?? 0)) return [(int)$r['user_id'], $a]; }
+  $d = (int)($s['area_default'] ?? 0); return $ok($d) ? [$d, 'every other place'] : [0, '']; }
+/* the customer fields the place match needs */
+function svc_area_cust($cid) { return row('SELECT id, name, district, address, pincode FROM customers WHERE id=?', [(int)$cid]) ?: []; }
+
+/* Tickets list › tick › Give to technician (owner 2026-12-12): the ticket to $to, and its next visit not yet started too. $date ('' =
+   keep the dates) moves that visit, or adds one when the ticket has none. Returns given | closed | started (a visit is on site now). */
+function svc_give_ticket(array $t, int $to, string $date, string $why = '') {
+  if (in_array($t['status'], SVC_DONE, true)) return 'closed';
+  if (row("SELECT 1 FROM services WHERE ticket_id=? AND status='In progress'", [(int)$t['id']])) return 'started';
+  $name = svc_uname($to); $f = [];
+  if ((int)$t['assigned_to'] !== $to) { $f['assigned_to'] = $to; if ($t['status'] === 'Open') $f['status'] = 'Assigned'; }
+  if ($date !== '' && (string)$t['visit_date'] !== $date) $f['visit_date'] = $date;
+  if ($f) { $f['updated'] = gmdate('Y-m-d H:i:s'); q('UPDATE tickets SET ' . implode(', ', array_map(fn($k) => "$k=?", array_keys($f))) . ' WHERE id=?', [...array_values($f), (int)$t['id']]); }
+  if (isset($f['assigned_to'])) svc_log($t['id'], 'assign', 'Given to ' . $name . $why);
+  if (isset($f['status'])) svc_log($t['id'], 'status', $t['status'] . ' → ' . $f['status']);
+  $t = svc_ticket($t['id']); $j2 = null;
+  $j = row("SELECT * FROM services WHERE ticket_id=? AND status='Scheduled' ORDER BY CASE WHEN date='' THEN 1 ELSE 0 END, date, id LIMIT 1", [(int)$t['id']]);
+  if ($j) { $ch = svc_changed(['assigned_to' => $to, 'technician' => $name] + ($date !== '' ? ['date' => $date] : []), $j);
+    if ($ch) { svc_job_set($j['id'], $ch); [$j2] = svc_job($j['id']);
+      svc_log($t['id'], 'job', 'Visit changed · ' . $j2['type'] . ($j2['date'] ? ' · ' . svc_dm($j2['date']) : '') . ' · ' . $name);
+      svc_wa_visit($j2, $t); } else $j2 = $j; }
+  elseif ($date !== '') { $ty = svc_job_types(); $hay = mb_strtolower($t['category'] . ' ' . $t['title']);
+    $type = str_contains($hay, 'clean') && in_array('Panel cleaning', $ty, true) ? 'Panel cleaning' : (in_array('Repair / complaint', $ty, true) ? 'Repair / complaint' : $ty[0]);
+    q("INSERT INTO services(ticket_id, customer_id, project_id, type, date, status, assigned_to, technician, notes, user) VALUES(?,?,?,?,?,'Scheduled',?,?,'',?)",
+      [(int)$t['id'], (int)$t['customer_id'], $t['project_id'] ? (int)$t['project_id'] : null, $type, $date, $to, $name, $_SESSION['name'] ?? '']);
+    [$j2] = svc_job((int)db()->lastInsertId());
+    svc_log($t['id'], 'job', 'Visit added · ' . $type . ' · ' . svc_dm($date) . ' · ' . $name); svc_wa_visit($j2, $t); }
+  if ($j2 && (string)$j2['date'] !== '') svc_ticket_follow(svc_ticket($t['id']), 'Visit scheduled', 'visit on ' . svc_dm($j2['date']));
+  audit('svc_update', 'tickets', (int)$t['id'], $t['no'] . ' · given to ' . $name . ($date !== '' ? ' · visit ' . $date : '') . $why);
+  return 'given'; }
+
+/* one ticket's job sheet (see the job_sheet action), or null when it is not there or not this user's to see */
+function svc_sheet_data($tid) {
+  $t = row('SELECT * FROM tickets WHERE id=?', [(int)$tid]); if (!$t) return null; $cid = (int)$t['customer_id'];
+  $c = row('SELECT id, name, phone, alt_phone, address, district, pincode, landmark, consumer_no FROM customers c WHERE id=? AND ' . cust_scope('c'), [$cid]);
+  if (!$c) return null;
+  $j = row("SELECT s.id, s.type, s.date, s.status, s.notes, s.contract_id, s.assigned_to, s.technician, u.name assigned_name FROM services s LEFT JOIN users u ON u.id=s.assigned_to
+    WHERE s.ticket_id=? AND s.status IN ('Scheduled','In progress') ORDER BY CASE WHEN s.date='' THEN 1 ELSE 0 END, s.date, s.id LIMIT 1", [(int)$t['id']]);
+  return ['ticket' => ['id' => (int)$t['id'], 'no' => (string)$t['no'], 'title' => (string)$t['title'], 'details' => (string)$t['details'], 'category' => (string)$t['category'],
+      'priority' => (string)$t['priority'], 'status' => (string)$t['status'], 'visit_date' => (string)$t['visit_date'], 'source' => (string)$t['source']],
+    'job' => $j ? ['id' => (int)$j['id'], 'type' => (string)$j['type'], 'date' => (string)$j['date'], 'status' => (string)$j['status'], 'notes' => trim(svc_set_no_sign((string)$j['notes'], ''))] : null,
+    'tech' => (string)(($j ? ($j['assigned_name'] ?: $j['technician']) : '') ?: svc_uname($t['assigned_to'])),
+    'customer' => $c, 'plant' => svc_plant($cid) + ['dcr_date' => svc_dcr_of($cid)], 'plan' => svc_sheet_plan($cid, $j['contract_id'] ?? 0), 'last_service' => svc_last_done($cid), 'history' => svc_history($cid)]; }
+function svc_company_out() { $co = function_exists('acc_company') ? acc_company() : [];
+  return ['name' => (string)($co['name'] ?? ''), 'address' => (string)($co['address'] ?? ''), 'phone' => (string)($co['phone'] ?? ''), 'email' => (string)($co['email'] ?? ''), 'gstin' => (string)($co['gstin'] ?? '')]; }
 function svc_log($tid, $kind, $text) { q('INSERT INTO ticket_log(ticket_id,kind,text,user_id,user) VALUES(?,?,?,?,?)', [(int)$tid, $kind, mb_substr((string)$text, 0, 1000), uid() ?: null, $_SESSION['name'] ?? 'System']); }
 function svc_ticket($id) { $t = row('SELECT * FROM tickets WHERE id=?', [(int)$id]); if (!$t) fail('Service ticket not found', 404); return $t; }
 function svc_cust($cid) { return row('SELECT id, name, phone, alt_phone, district, address FROM customers c WHERE id=? AND ' . cust_scope('c'), [(int)$cid]); }
@@ -162,7 +218,7 @@ function svc_dcr_rows($cid = 0) {
 function handle_service($a) {
   $in = body(); $uid = uid();
   /* writes only by POST (some action names, e.g. 'status', are on the router's GET list for other modules) */
-  if (!in_array($a, ['boot', 'list', 'get', 'job_sheet', 'cust_find', 'dcr_list', 'visit_list', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  if (!in_array($a, ['boot', 'list', 'get', 'job_sheet', 'area_places', 'area_who', 'cust_find', 'dcr_list', 'visit_list', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
   svc_amc_ready(); svc_more_ready();
   if (in_array($a, SVC_JOB_ACTIONS, true)) svc_job_handle($a, $in);
   if (in_array($a, SVC_AMC_ACTIONS, true)) svc_amc_handle($a, $in);
@@ -171,7 +227,8 @@ function handle_service($a) {
   switch ($a) {
     case 'boot': /* what every Service desk screen needs once */
       need('service'); $s = svc_settings();
-      out(['settings' => ['categories' => $s['categories'], 'due_hours' => $s['due_hours'], 'checklist' => $s['checklist'], 'units_per_kwp_day' => (float)$s['units_per_kwp_day'], 'low_pct' => (int)$s['low_pct'], 'amc_remind_days' => (int)$s['amc_remind_days'], 'wa' => (object)$s['wa']],
+      out(['settings' => ['categories' => $s['categories'], 'due_hours' => $s['due_hours'], 'checklist' => $s['checklist'],
+          'area_tech' => array_values(is_array($s['area_tech'] ?? null) ? $s['area_tech'] : []), 'area_default' => (int)($s['area_default'] ?? 0), 'units_per_kwp_day' => (float)$s['units_per_kwp_day'], 'low_pct' => (int)$s['low_pct'], 'amc_remind_days' => (int)$s['amc_remind_days'], 'wa' => (object)$s['wa']],
         'users' => svc_users(), 'categories' => $s['categories'], 'statuses' => SVC_STATUSES, 'done' => SVC_DONE, 'priorities' => SVC_PRIORITIES, 'sources' => SVC_SOURCES, 'moves' => SVC_MOVES, 'service_types' => svc_job_types(),
         'can_write' => can('service', true) ? 1 : 0, 'can_manage' => svc_manager() ? 1 : 0, 'fin' => can('finance') ? 1 : 0, 'now' => svc_now()]);
 
@@ -215,6 +272,12 @@ function handle_service($a) {
       if (isset($in['units_per_kwp_day'])) $s['units_per_kwp_day'] = round(max(1, min(8, (float)$in['units_per_kwp_day'])), 2);
       if (isset($in['low_pct'])) $s['low_pct'] = max(10, min(100, (int)$in['low_pct']));
       if (isset($in['amc_remind_days'])) $s['amc_remind_days'] = max(1, min(60, (int)$in['amc_remind_days']));
+      if (isset($in['area_tech']) && is_array($in['area_tech'])) { $r = []; $seen = [];
+        foreach (array_slice($in['area_tech'], 0, 100) as $x) { $a = svc_txt(is_array($x) ? ($x['area'] ?? '') : '', 60); $u = (int)(is_array($x) ? ($x['user_id'] ?? 0) : 0);
+          if ($a === '' && !$u) continue; if ($a === '') fail('Type the place or PIN code for each technician'); if (!svc_user_ok($u)) fail("Choose the technician for $a");
+          $k = svc_area_norm($a); if (isset($seen[$k])) fail("$a is in the list twice"); $seen[$k] = 1; $r[] = ['area' => $a, 'user_id' => $u]; }
+        $s['area_tech'] = $r; }
+      if (array_key_exists('area_default', $in)) { $u = (int)$in['area_default']; if ($u && !svc_user_ok($u)) fail('Choose the technician for every other place'); $s['area_default'] = $u; }
       if (isset($in['wa']) && is_array($in['wa'])) { $w = [];
         foreach (array_slice($in['wa'], 0, 30, true) as $ev => $x) { $ev = preg_replace('/[^a-z0-9_]/', '', strtolower((string)$ev)); if ($ev === '' || !is_array($x)) continue;
           $w[$ev] = ['on' => !empty($x['on']) ? 1 : 0, 'template' => preg_replace('/[^a-z0-9_]/', '', strtolower((string)($x['template'] ?? ''))), 'lang' => preg_replace('/[^A-Za-z_]/', '', (string)($x['lang'] ?? 'en')) ?: 'en']; }
@@ -232,7 +295,21 @@ function handle_service($a) {
       $ids = array_map(fn($c) => (int)$c['id'], $cs); $pj = []; $dcr = [];
       if ($ids) foreach (rows('SELECT id, customer_id, title, kw, stage FROM projects WHERE customer_id IN (' . implode(',', $ids) . ') ORDER BY id DESC') as $p) $pj[(int)$p['customer_id']][] = $p;
       if ($ids) foreach (rows('SELECT customer_id, data FROM plant WHERE customer_id IN (' . implode(',', $ids) . ')') as $p) $dcr[(int)$p['customer_id']] = svc_ymd((json_decode((string)$p['data'], true) ?: [])['dcr_date'] ?? '');
-      out(['rows' => array_map(fn($c) => $c + ['dcr_date' => $dcr[(int)$c['id']] ?? '', 'projects' => $pj[(int)$c['id']] ?? []], $cs)]);
+      $st = svc_settings(); $ac = [];
+      if ($ids && (($st['area_tech'] ?? []) || ($st['area_default'] ?? 0))) foreach (rows('SELECT id, district, address, pincode FROM customers WHERE id IN (' . implode(',', $ids) . ')') as $x) $ac[(int)$x['id']] = svc_area_tech($x, $st);
+      out(['rows' => array_map(fn($c) => $c + ['dcr_date' => $dcr[(int)$c['id']] ?? '', 'projects' => $pj[(int)$c['id']] ?? [], 'area_tech' => $ac[(int)$c['id']][0] ?? 0, 'area' => $ac[(int)$c['id']][1] ?? ''], $cs)]);
+
+    case 'area_who': /* GET ids=1,2,…: each ticket's place technician (the Give to technician window shows who gets what before giving by place) */
+      need('service'); $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', explode(',', (string)($_GET['ids'] ?? '')))))), 0, 200); $st = svc_settings(); $o = [];
+      if ($ids) foreach (rows('SELECT t.id, c.district, c.address, c.pincode FROM tickets t JOIN customers c ON c.id=t.customer_id WHERE t.id IN (' . implode(',', $ids) . ') AND ' . cust_scope('c')) as $x) {
+        [$u, $pl] = svc_area_tech($x, $st); $o[] = ['id' => (int)$x['id'], 'user_id' => $u, 'name' => $u ? svc_uname($u) : '', 'place' => $pl]; }
+      out(['rows' => $o]);
+
+    case 'area_places': /* GET, service managers: the places and PIN codes customers have, most customers first (the settings list's suggestions) */
+      need('service'); if (!svc_manager()) fail('Only the admin or an assistant manager can change the Service desk settings', 403);
+      $pl = rows("SELECT TRIM(district) name, COUNT(*) n FROM customers WHERE TRIM(COALESCE(district,''))<>'' GROUP BY LOWER(TRIM(district)) ORDER BY n DESC, name LIMIT 80");
+      $pn = rows("SELECT TRIM(pincode) pin, COUNT(*) n FROM customers WHERE LENGTH(TRIM(COALESCE(pincode,'')))=6 GROUP BY TRIM(pincode) ORDER BY n DESC, pin LIMIT 80");
+      out(['places' => array_map(fn($x) => ['name' => (string)$x['name'], 'n' => (int)$x['n']], $pl), 'pins' => array_map(fn($x) => ['pin' => (string)$x['pin'], 'n' => (int)$x['n']], $pn)]);
 
     case 'dcr_list': /* GET: Service desk › Completed work and the New ticket picker (assets/app71.js) — see svc_dcr_rows */
       need('service'); svc_dcr_ready();
@@ -289,19 +366,37 @@ function handle_service($a) {
     case 'job_sheet': /* GET id (a ticket): the job sheet to print and fill in by hand at the site (owner 2026-12-12: Tickets list › Actions ›
                          "View / Print job sheet"). The ticket's next open visit (else the ticket's own technician and visit date), the customer,
                          plant, plan (Free / Chargeable, never the amount), last finished service and the checklist from the settings. */
-      need('service'); $t = svc_ticket($_GET['id'] ?? 0); $cid = (int)$t['customer_id'];
+      need('service');
+      if (isset($_GET['ids'])) { /* several at once (Tickets list › tick › Print job sheets), in the order asked; ones not there are left out */
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', explode(',', (string)$_GET['ids']))))), 0, 60);
+        if (!$ids) fail('Tick the tickets first');
+        out(['sheets' => array_values(array_filter(array_map('svc_sheet_data', $ids))), 'checklist' => array_values(svc_settings()['checklist']), 'works' => SVC_WORKS,
+          'today' => date('Y-m-d'), 'company' => svc_company_out()]); }
+      $t = svc_ticket($_GET['id'] ?? 0); $cid = (int)$t['customer_id'];
       $c = row('SELECT id, name, phone, alt_phone, address, district, pincode, landmark, consumer_no FROM customers c WHERE id=? AND ' . cust_scope('c'), [$cid]);
       if (!$c) fail('Service ticket not found', 404);
-      $j = row("SELECT s.id, s.type, s.date, s.status, s.notes, s.contract_id, s.assigned_to, s.technician, u.name assigned_name FROM services s LEFT JOIN users u ON u.id=s.assigned_to
-        WHERE s.ticket_id=? AND s.status IN ('Scheduled','In progress') ORDER BY CASE WHEN s.date='' THEN 1 ELSE 0 END, s.date, s.id LIMIT 1", [(int)$t['id']]);
-      $p = svc_plant($cid); $co = function_exists('acc_company') ? acc_company() : [];
-      out(['ticket' => ['id' => (int)$t['id'], 'no' => (string)$t['no'], 'title' => (string)$t['title'], 'details' => (string)$t['details'], 'category' => (string)$t['category'],
-          'priority' => (string)$t['priority'], 'status' => (string)$t['status'], 'visit_date' => (string)$t['visit_date'], 'source' => (string)$t['source']],
-        'job' => $j ? ['id' => (int)$j['id'], 'type' => (string)$j['type'], 'date' => (string)$j['date'], 'status' => (string)$j['status'], 'notes' => trim(svc_set_no_sign((string)$j['notes'], ''))] : null,
-        'tech' => (string)(($j ? ($j['assigned_name'] ?: $j['technician']) : '') ?: svc_uname($t['assigned_to'])),
-        'customer' => $c, 'plant' => $p + ['dcr_date' => svc_dcr_of($cid)], 'plan' => svc_sheet_plan($cid, $j['contract_id'] ?? 0), 'last_service' => svc_last_done($cid), 'history' => svc_history($cid),
-        'checklist' => array_values(svc_settings()['checklist']), 'works' => SVC_WORKS, 'today' => date('Y-m-d'),
-        'company' => ['name' => (string)($co['name'] ?? ''), 'address' => (string)($co['address'] ?? ''), 'phone' => (string)($co['phone'] ?? ''), 'email' => (string)($co['email'] ?? ''), 'gstin' => (string)($co['gstin'] ?? '')]]);
+      out(svc_sheet_data($t['id']) + ['checklist' => array_values(svc_settings()['checklist']), 'works' => SVC_WORKS, 'today' => date('Y-m-d'), 'company' => svc_company_out()]);
+
+    case 'bulk_give': /* POST {ticket_ids[], assigned_to: a user id | 'area' (each customer's place technician, from the settings), date?}:
+                         Tickets list › tick › Give to technician (owner 2026-12-12). One bell per technician for the lot. */
+      need('service', true); $ids = array_values(array_unique(array_filter(array_map('intval', is_array($in['ticket_ids'] ?? null) ? $in['ticket_ids'] : []))));
+      if (!$ids) fail('Tick the tickets first'); if (count($ids) > 200) fail('Up to 200 tickets at a time');
+      $area = ($in['assigned_to'] ?? '') === 'area'; $to = $area ? 0 : (int)($in['assigned_to'] ?? 0);
+      if (!$area && !svc_user_ok($to)) fail('Choose the technician');
+      $date = svc_date($in['date'] ?? ''); if (trim((string)($in['date'] ?? '')) !== '' && $date === '') fail('Pick a proper date');
+      $n = ['given' => 0, 'closed' => 0, 'started' => 0, 'no_area' => 0, 'skipped' => 0]; $per = []; $st = svc_settings();
+      db()->exec('BEGIN IMMEDIATE');
+      try { foreach ($ids as $tid) {
+          $t = row('SELECT * FROM tickets WHERE id=?', [$tid]); $c = $t ? row('SELECT id, name, district, address, pincode FROM customers c WHERE id=? AND ' . cust_scope('c'), [(int)$t['customer_id']]) : null;
+          if (!$t || !$c) { $n['skipped']++; continue; }
+          $u = $to; $why = '';
+          if ($area) { [$u, $pl] = svc_area_tech($c, $st); if (!$u) { $n['no_area']++; continue; } $why = " · by place ($pl)"; }
+          $r = svc_give_ticket($t, $u, $date, $why); $n[$r]++;
+          if ($r === 'given') $per[$u][] = [(int)$t['id'], $t['no'] . ' ' . $c['name']]; }
+        db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
+      foreach ($per as $u => $l) notif_from_me($u, 'svc_assign', (count($l) === 1 ? 'Service ticket for you: ' : count($l) . ' service tickets for you: ') . implode(', ', array_column($l, 1)) . ($date !== '' ? ' · visit ' . date('j M', strtotime($date)) : ''),
+        count($l) === 1 ? ['service_id' => $l[0][0]] : []);
+      out($n + ['by' => array_map(fn($u) => ['id' => (int)$u, 'name' => svc_uname($u), 'n' => count($per[$u])], array_keys($per))]);
 
     case 'save': /* create (no id) or edit. Fields: customer_id*, project_id, source, category, priority, title*, details, assigned_to, visit_date, due_by */
       need('service', true); $id = (int)($in['id'] ?? 0); $old = $id ? svc_ticket($id) : null; $set = svc_settings();

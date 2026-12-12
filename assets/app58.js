@@ -333,6 +333,42 @@ function sdkJobSheetHtml(d) {
     <div>${box}Free</div><div>${box}Charge ₹ <i></i></div><div class="jsx-rt">Customer rating ${[1, 2, 3, 4, 5].map(n => `<b>${n}</b>`).join('')}</div></div></div>
    <div class="dsig"><div>${esc(d.tech || '')}<br>Technician signature</div><div>Customer name and signature</div></div>`;
 }
+/* Tickets list › tick › Job sheets: one A4 page per ticket in one PDF (Download, Share on WhatsApp, Open to print) */
+async function sdkJobSheets(ids) {
+  if (!ids.length) return;
+  let d; try { d = await api('service', 'job_sheet', undefined, '&ids=' + ids.slice(0, 60).join(',')); } catch (e) { return; }
+  if (!d.sheets.length) return toast('No job sheets to make', true);
+  toast(`Making ${d.sheets.length} job sheet${d.sheets.length === 1 ? '' : 's'}…`);
+  await qpLibs();
+  const W = 595.28, H = 841.89, pdf = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4', orientation: 'portrait', compress: true });
+  const host = document.createElement('div'); host.className = 'acx-pdf'; host.setAttribute('aria-hidden', 'true');
+  host.style.cssText = 'position:absolute;left:-12000px;top:0;width:794px;background:#fff;pointer-events:none'; document.body.appendChild(host);
+  try {
+    for (let i = 0; i < d.sheets.length; i++) {
+      host.innerHTML = `<style>${acScope(DOC_CSS, '.acx-pdf')}</style><div class="doc djs">${sdkJobSheetHtml(Object.assign({}, d.sheets[i], { checklist: d.checklist, works: d.works, today: d.today, company: d.company }))}</div>`;
+      const el = host.querySelector('.doc'); Object.assign(el.style, { width: '794px', maxWidth: '794px', margin: '0', boxSizing: 'border-box', boxShadow: 'none', borderRadius: '0' });
+      await Promise.all([...host.querySelectorAll('img')].map(x => x.complete && x.naturalWidth ? 0 : x.decode().catch(() => 0)));
+      const cv = await window.html2canvas(el, { scale: 2, backgroundColor: '#fff', logging: false, useCORS: false });
+      let w = W, h = cv.height * W / cv.width; if (h > H) { w = W * H / h; h = H; }
+      if (i) pdf.addPage('a4', 'portrait');
+      pdf.addImage(qpJpeg(cv), 'JPEG', (W - w) / 2, 0, w, h); cv.width = cv.height = 0;
+    }
+  } catch (e) { return toast('The PDF could not be made: ' + (e.message || e), true); } finally { host.remove(); }
+  const n = d.sheets.length, name = acFileName('Job sheets', fdt(d.today || today()), `${n} tickets`);
+  pdf.setProperties({ title: name.replace(/\.pdf$/i, ''), subject: 'Job sheets to fill in at the site' });
+  const file = new File([pdf.output('blob')], name, { type: 'application/pdf' });
+  const m = modal(`<div class="lvm">
+   <div class="lvh"><span class="lvi"><i class="i i-file"></i></span><div><h2>Job sheets</h2><small>${n} ticket${n === 1 ? '' : 's'} · one page each${ids.length > n ? ` · ${ids.length - n} could not be made` : ''}</small></div><button class="lvx" data-x type="button" title="Close"><i class="i i-x"></i></button></div>
+   <div class="lvb sdk-repb">
+    <button type="button" class="btn sdk-tap" id="sdjsdl"><i class="i i-download"></i> Download PDF</button>
+    <button type="button" class="btn sec sdk-tap" id="sdjswa"><i class="i i-whatsapp"></i> Share on WhatsApp</button>
+    <button type="button" class="btn sec sdk-tap" id="sdjsop"><i class="i i-file"></i> Open to print</button></div></div>`);
+  m.classList.add('lvmod');
+  $$('[data-x]', m).forEach(x => x.onclick = () => m.remove());
+  $('#sdjsdl', m).onclick = () => acDownload(file);
+  $('#sdjswa', m).onclick = () => acWaFile(file, '', `Job sheets · ${n} ticket${n === 1 ? '' : 's'} · ${d.sheets.map(x => x.ticket.no).slice(0, 10).join(', ')}`, null);
+  $('#sdjsop', m).onclick = () => { const u = URL.createObjectURL(file); window.open(u, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(u), 120000); };
+}
 async function sdkJobSheet(ticketId) {
   let d; try { d = await api('service', 'job_sheet', undefined, '&id=' + (+ticketId)); } catch (e) { return; }
   const t = d.ticket || {}, c = d.customer || {}, make = () => sdkJobSheetHtml(d);
