@@ -221,10 +221,19 @@ const SVC = (() => {
   /* the list: f = { q (name, place, phone, consumer no. or DCR no.), period ('' or a DCR_PERIODS key), never (no finished service
      visit yet), sort ('new' newest first | 'old' oldest first) } → [{ key: 'YYYY-MM', label: 'September 2026', rows }…] by DCR month,
      then { key: 'none', label: 'DCR date not entered', rows } (by name) last */
+  /* f.year ('2026') and f.month (1–12) narrow by the DCR date itself (owner 2026-12-12: "add DCR date filter by month and year");
+     a month without a year = that month in every year (e.g. every September, for yearly check-ups). Either one leaves out customers
+     with no DCR date. */
+  const dcrYm = (r, f) => { const y = String((f && f.year) || ''), m = +((f && f.month) || 0); if (!y && !m) return true;
+    const d = ymd(r && r.dcr_date); return !!d && (!y || d.slice(0, 4) === y) && (!m || +d.slice(5, 7) === m); };
+  /* the Year select: [['2026', 19], ['2025', 6]] newest first; the Month select: count per month 1–12 within the chosen year ('' = all years) */
+  function dcrYears(rows) { const c = {}; (rows || []).forEach(r => { const d = ymd(r && r.dcr_date); if (d) c[d.slice(0, 4)] = (c[d.slice(0, 4)] || 0) + 1; });
+    return Object.keys(c).sort().reverse().map(y => [y, c[y]]); }
+  function dcrMonths(rows, year) { const c = Array(13).fill(0); (rows || []).forEach(r => { const d = ymd(r && r.dcr_date); if (d && (!year || d.slice(0, 4) === String(year))) c[+d.slice(5, 7)]++; }); return c; }
   function dcrGroups(rows, f, todayYmd) {
     f = f || {}; const q = String(f.q || '').trim().toLowerCase(), qd = q.replace(/\D/g, ''), low = v => String(v == null ? '' : v).toLowerCase();
     const hit = r => !q || [r.name, r.district, r.consumer_no, r.dcr_no, r.phone].some(v => low(v).includes(q)) || (qd.length >= 4 && [r.phone, r.consumer_no, r.dcr_no].some(v => String(v || '').replace(/\D/g, '').includes(qd)));
-    const list = (rows || []).filter(r => r && hit(r) && (!f.never || !ymd(r.last_service)) && (!f.period || dcrPeriod(r.dcr_date, todayYmd) === f.period));
+    const list = (rows || []).filter(r => r && hit(r) && dcrYm(r, f) && (!f.never || !ymd(r.last_service)) && (!f.period || dcrPeriod(r.dcr_date, todayYmd) === f.period));
     const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'en', { sensitivity: 'base' }), old = f.sort === 'old';
     const dated = list.filter(r => ymd(r.dcr_date)).sort((a, b) => { const x = ymd(a.dcr_date), y = ymd(b.dcr_date); return (x === y ? 0 : (x < y) === old ? -1 : 1) || byName(a, b); });
     const none = list.filter(r => !ymd(r.dcr_date)).sort(byName), out = [];
@@ -238,6 +247,6 @@ const SVC = (() => {
   /* the New ticket picker before anything is typed: the n most recent DCR dates */
   const dcrLatest = (rows, n) => (rows || []).filter(r => r && ymd(r.dcr_date)).sort((a, b) => ymd(b.dcr_date).localeCompare(ymd(a.dcr_date)) || String(a.name || '').localeCompare(String(b.name || ''))).slice(0, n > 0 ? n : 8);
 
-  return { DCR_PERIODS, dcrPeriod, monthsBetween, agoText, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+  return { DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;

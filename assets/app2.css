@@ -2338,6 +2338,7 @@ button.dfs-c{border:0;font:inherit;cursor:pointer;font-size:11px}
 .sdk-cres button.sdk-crm{justify-content:center;color:var(--pri);font-size:13px;font-weight:500;padding:6px 12px}
 .sdc-stats{grid-template-columns:repeat(6,minmax(0,1fr))}
 .sdc-chip.on{background:var(--blue-tint);color:var(--blue-text)}.sdc-chip.on .i{background:var(--blue-text)}
+.sdk-filters select.sdc-on{border-color:var(--blue);background-color:var(--blue-tint);color:var(--blue-text)}
 .sdc-tbl td small{display:block;font-size:12px;line-height:1.35}
 .sdc-tbl .sdc-c-dt,.sdc-tbl .sdc-c-ls{white-space:nowrap}
 .sdc-tbl .sdc-c-act{width:1%;white-space:nowrap}

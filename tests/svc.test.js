@@ -283,3 +283,25 @@ test('dcrCounts and dcrLatest', () => {
   assert.deepStrictEqual(SVC.dcrLatest(DCR_ROWS).map(r => r.id), [2, 5, 1, 3], 'customers without a DCR date are not in the latest list');
   assert.deepStrictEqual(SVC.DCR_PERIODS.map(p => p[0]), ['m3', 'm6', 'm12', 'old', 'none']);
 });
+test('dcrGroups: filter by DCR year and month; a month alone = that month in every year; no DCR date left out', () => {
+  const rows = DCR_ROWS.concat([{ id: 7, name: 'Gokul', dcr_date: '2025-09-15', last_service: '' }]);
+  const ids = f => SVC.dcrGroups(rows, f, '2026-12-12').reduce((a, g) => a.concat(g.rows.map(r => r.id)), []);
+  assert.deepStrictEqual(ids({ year: '2026' }), [2, 5, 1]);
+  assert.deepStrictEqual(ids({ year: '2025' }), [7, 3]);
+  assert.deepStrictEqual(ids({ year: '2026', month: 9 }), [2, 5, 1]);
+  assert.deepStrictEqual(ids({ year: '2026', month: '6' }), [], 'June 2026: nobody');
+  assert.deepStrictEqual(ids({ month: 9 }), [2, 5, 1, 7], 'every September, newest first');
+  assert.deepStrictEqual(ids({ month: 6 }), [3]);
+  assert.deepStrictEqual(ids({ year: '2024' }), []);
+  assert.deepStrictEqual(ids({ year: '2026', q: 'beena' }), [2], 'with the search');
+  assert.deepStrictEqual(ids({ year: '', month: '' }), [2, 5, 1, 7, 3, 6, 4], 'no year / month = everyone, no DCR date last');
+});
+test('dcrYears and dcrMonths: what the Year and Month selects offer', () => {
+  const rows = DCR_ROWS.concat([{ id: 7, name: 'Gokul', dcr_date: '2025-09-15' }]);
+  assert.deepStrictEqual(SVC.dcrYears(rows), [['2026', 3], ['2025', 2]]);
+  const all = SVC.dcrMonths(rows, ''), y26 = SVC.dcrMonths(rows, '2026');
+  assert.strictEqual(all.length, 13); assert.strictEqual(all[9], 4); assert.strictEqual(all[6], 1); assert.strictEqual(all[1], 0);
+  assert.strictEqual(y26[9], 3); assert.strictEqual(y26[6], 0);
+  assert.deepStrictEqual(SVC.dcrYears([]), []);
+  assert.strictEqual(SVC.MONTH_NAMES[8], 'September');
+});
