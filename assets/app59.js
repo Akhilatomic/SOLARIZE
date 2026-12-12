@@ -198,11 +198,11 @@ async function sdkAmcRenew(c, done) {
 /* AMC plans (managers): list, add, edit, hide / delete */
 async function sdkPlans(done) {
   const rows = await sdkPlanList(true); if (!rows) return;
-  const fin = FIN(), finW = sdkFinW();
+  const fin = FIN(), finW = sdkFinW(), vts = (SDK.boot && SDK.boot.service_types) || ['AMC visit', 'Periodic maintenance', 'Panel cleaning'];
   const m = modal(`<div class="lvm">
    <div class="lvh"><span class="lvi"><i class="i i-gear"></i></span><div><h2>AMC plans</h2><small>What a contract includes, how long it runs, visits a year, price and GST</small></div><button class="lvx" data-x type="button" title="Close"><i class="i i-x"></i></button></div>
    <div class="lvb">
-    ${rows.length ? `<ul class="sdk-bl">${rows.map(p => `<li><div class="sdk-blr sdk-plr"><b>${esc(p.name)}</b><span class="mut">${esc(sdkMonths(p.months))} · ${p.visits_per_year} visit${p.visits_per_year === 1 ? '' : 's'} a year${fin ? ' · ' + esc(p.price ? inr2(p.price) : 'no price') + ' + GST ' + (+p.gst) + '%' : ''}${p.used ? ` · ${p.used} contract${p.used === 1 ? '' : 's'}` : ''}</span>${p.hidden ? pill('Hidden') : ''}
+    ${rows.length ? `<ul class="sdk-bl">${rows.map(p => `<li><div class="sdk-blr sdk-plr"><b>${esc(p.name)}</b><span class="mut">${p.visit_type && p.visit_type !== 'AMC visit' && p.visit_type !== p.name ? esc(p.visit_type) + ' · ' : ''}${esc(sdkMonths(p.months))} · ${p.visits_per_year} visit${p.visits_per_year === 1 ? '' : 's'} a year${fin ? ' · ' + esc(p.price ? inr2(p.price) : 'no price') + ' + GST ' + (+p.gst) + '%' : ''}${p.used ? ` · ${p.used} contract${p.used === 1 ? '' : 's'}` : ''}</span>${p.hidden ? pill('Hidden') : ''}
       <span class="sdk-ra"><button type="button" class="btn sec sm" data-pe="${+p.id}">Edit</button>${p.hidden ? `<button type="button" class="btn sec sm" data-pu="${+p.id}">Show</button>` : `<button type="button" class="ib" data-pd="${+p.id}" title="${p.used ? 'Hide' : 'Delete'}" aria-label="${p.used ? 'Hide' : 'Delete'} plan"><i class="i i-trash"></i></button>`}</span></div></li>`).join('')}</ul>`
       : '<div class="sdk-soon card"><i class="i i-calendar"></i><div><b>No AMC plans yet</b><p class="mut">Add your first plan, for example “Basic AMC · 12 months · 2 visits a year”. New contracts take its length, visits and price.</p></div></div>'}
     <h3 class="sdk-h3" id="sdpft">Add a plan</h3>
@@ -210,6 +210,7 @@ async function sdkPlans(done) {
      <div><label>Months</label><input type="number" min="1" max="60" id="sdpmo" value="12"></div>
      <div><label>Visits a year</label><input type="number" min="1" max="12" id="sdpvi" value="2"></div>
      <div><label>GST %</label><select id="sdpgs">${sdkOpt(SDK_GSTS.map(g => [g, g + '%']), 18)}</select></div>
+     <div><label>Type of visit</label><select id="sdpvt" title="The job each automatic visit gets">${sdkOpt(vts.map(t => [t, t]), 'AMC visit')}</select></div>
      ${fin ? `<div><label>Price (₹, before GST)</label><input type="number" min="0" step="0.01" id="sdppr" ${finW ? '' : 'disabled title="Needs finance access"'}></div>` : ''}</div>
     <div><label>What it includes <span class="mut u-fw400">· optional</span></label><textarea id="sdpin" rows="2" ${SPELL} placeholder="Panel cleaning, inverter check, earthing test…"></textarea></div>
    </div>
@@ -220,6 +221,7 @@ async function sdkPlans(done) {
   $('[data-x]', m).onclick = $('[data-x2]', m).onclick = () => m.remove();
   const setForm = p => { edit = p; $('#sdpft', m).textContent = p ? 'Edit ' + p.name : 'Add a plan'; $('#sdpsv', m).textContent = p ? 'Save plan' : 'Add plan'; $('#sdpnew', m).hidden = !p;
     $('#sdpnm', m).value = p ? p.name : ''; $('#sdpmo', m).value = p ? p.months : 12; $('#sdpvi', m).value = p ? p.visits_per_year : 2; $('#sdpgs', m).value = String(p ? +p.gst : 18); $('#sdpin', m).value = p ? p.includes || '' : '';
+    $('#sdpvt', m).value = p && vts.includes(p.visit_type) ? p.visit_type : 'AMC visit';
     if ($('#sdppr', m)) $('#sdppr', m).value = p && p.price ? p.price : ''; $('#sdpnm', m).focus(); };
   $('#sdpnew', m).onclick = () => setForm(null);
   $$('[data-pe]', m).forEach(x => x.onclick = () => setForm(rows.find(p => p.id == x.dataset.pe)));
@@ -228,7 +230,7 @@ async function sdkPlans(done) {
     if (!await ask(p.used ? `Hide “${p.name}”?\n\nIts ${p.used} contract(s) keep it; new contracts cannot choose it.` : `Delete “${p.name}”?\n\nIt goes to the Recycle bin.`)) return;
     try { await api('service', 'plan_delete', { id: p.id }); reopen(); } catch (e) { } });
   $('#sdpsv', m).onclick = async e => { const name = $('#sdpnm', m).value.trim(); if (!name) return sayBad('Give the plan a name');
-    const body = { name, months: +$('#sdpmo', m).value || 12, visits_per_year: +$('#sdpvi', m).value || 2, gst: +$('#sdpgs', m).value, includes: $('#sdpin', m).value };
+    const body = { name, months: +$('#sdpmo', m).value || 12, visits_per_year: +$('#sdpvi', m).value || 2, gst: +$('#sdpgs', m).value, includes: $('#sdpin', m).value, visit_type: $('#sdpvt', m).value };
     if (edit) body.id = edit.id; if (finW && $('#sdppr', m) && $('#sdppr', m).value !== '') body.price = +$('#sdppr', m).value;
     const btn = e.currentTarget; btn.disabled = true;
     try { await api('service', 'plan_save', body); toast(edit ? 'Plan saved' : 'Plan added'); reopen(); } catch (x) { btn.disabled = false; } };

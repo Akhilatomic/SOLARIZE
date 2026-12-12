@@ -66,9 +66,23 @@ const SVC = (() => {
   function nextAmcVisit(contract, lastDoneYmd) {
     const c = contract || {}; if (c.status && c.status !== 'Active') return null;
     const start = ymd(c.start); if (!start) return null;
-    const iv = Math.max(1, Math.round(+c.interval_months || 6)), last = ymd(lastDoneYmd);
-    const next = addMonths(last && last >= start ? last : start, iv), end = ymd(c.end);
+    const iv = Math.max(1, Math.round(+c.interval_months || 6)), last = ymd(lastDoneYmd), base = last && last >= start ? last : start;
+    let k = 1, next = addMonths(base, iv); const end = ymd(c.end), first = ymd(c.first_visit);
+    /* first_visit (Give service, counted from the DCR date): the marks before it are skipped, so no overdue visits on day one */
+    while (first && next < first && k < 600) next = addMonths(base, iv * ++k);
     return end && next > end ? null : next;
+  }
+  /* Give service (Completed work): where a customer's plan starts. From the DCR date while the plan's months still run from it,
+     else today (no DCR date, a future one, or the period is over). KEEP IN STEP with 'amc_give' in api/service_amc.php. */
+  function giveStart(dcrYmd, planMonths, fromDcr, todayYmd) {
+    const d = ymd(dcrYmd), t = ymd(todayYmd), mo = Math.max(1, Math.round(+planMonths || 12));
+    return fromDcr && d && d <= t && addMonths(d, mo) >= t ? { start: d, from: 'dcr' } : { start: t, from: 'today' };
+  }
+  /* the visits a plan gives from its start (first_visit = today skips the past ones): [ymd…] up to the end */
+  function giveVisits(startYmd, planMonths, everyMonths, todayYmd) {
+    const s = ymd(startYmd), mo = Math.max(1, Math.round(+planMonths || 12)), end = addMonths(s, mo), out = [];
+    for (let v = nextAmcVisit({ start: s, end, interval_months: everyMonths, first_visit: todayYmd }); v && out.length < 60; v = nextAmcVisit({ start: s, end, interval_months: everyMonths, first_visit: todayYmd }, v)) out.push(v);
+    return out;
   }
   /* low generation between the last two meter readings (cumulative kWh): avg units/day < lowPct % of kWp × unitsPerKwpDay.
      avg is null (and low false) with fewer than two usable readings. avg / expected rounded to 2 decimals. */
@@ -116,10 +130,13 @@ const SVC = (() => {
      job = { checklist: [{item, state OK|Issue|NA|'', note}], work_done, has_sign (a signature photo is saved), no_sign_reason } */
   const JOB_STATUSES = ['Scheduled', 'In progress', 'Done', 'Cancelled'];
   const CHECK_STATES = ['OK', 'Issue', 'NA'];
+  /* the work ticked on the job card (owner 2026-12-12). Same list as SVC_WORKS in api/service.php. */
+  const WORKS = ['Periodic maintenance', 'Cleaning', 'Other issue'];
   function jobMissing(job) {
-    const j = job || {}, m = [];
+    const j = job || {}, m = [], wk = (j.works || []).filter(w => WORKS.includes(w));
     if (!(j.checklist || []).some(c => c && CHECK_STATES.includes(c.state))) m.push('Checklist');
-    if (!String(j.work_done == null ? '' : j.work_done).trim()) m.push('Work done');
+    /* a tick is enough, except 'Other issue', which needs a line saying what it was */
+    if (!String(j.work_done == null ? '' : j.work_done).trim() && (!wk.length || wk.includes('Other issue'))) m.push('Work done');
     if (!j.has_sign && String(j.no_sign_reason == null ? '' : j.no_sign_reason).trim().length < 3) m.push('Customer signature');
     return m;
   }
@@ -247,6 +264,6 @@ const SVC = (() => {
   /* the New ticket picker before anything is typed: the n most recent DCR dates */
   const dcrLatest = (rows, n) => (rows || []).filter(r => r && ymd(r.dcr_date)).sort((a, b) => ymd(b.dcr_date).localeCompare(ymd(a.dcr_date)) || String(a.name || '').localeCompare(String(b.name || ''))).slice(0, n > 0 ? n : 8);
 
-  return { DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+  return { WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;

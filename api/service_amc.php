@@ -19,7 +19,7 @@
    and Active contracts past their end become Expired; spare_low and gen_low come from api/service_more.php. */
 
 const SVC_AMC_GET = ['plan_list', 'amc_list', 'amc_get', 'bill_list', 'bill_get', 'bill_prefill', 'pay_list', 'ticket_bills'];
-const SVC_AMC_ACTIONS = ['plan_list', 'plan_save', 'plan_delete', 'amc_list', 'amc_get', 'amc_save', 'amc_renew', 'amc_cancel', 'alerts_run',
+const SVC_AMC_ACTIONS = ['plan_list', 'plan_save', 'plan_delete', 'amc_list', 'amc_get', 'amc_save', 'amc_give', 'amc_renew', 'amc_cancel', 'alerts_run',
   'bill_list', 'bill_get', 'bill_prefill', 'bill_save', 'bill_cancel', 'pay_list', 'pay_save', 'pay_delete', 'ticket_bills'];
 const SVC_AMC_ST = ['Active', 'Expired', 'Cancelled'];
 const SVC_BILL_KINDS = ['amc' => 'AMC', 'service' => 'Service', 'spares' => 'Spares'];
@@ -30,7 +30,7 @@ const SVC_AMC_MAX_RUN = 25;  /* automatic AMC tickets made per run at most (a fi
 
 /* the columns and the one-time copy for a database that reached v85 before this step (cheap: one settings lookup per request) */
 function svc_amc_ready() { static $ok = false; if ($ok) return; $ok = true;
-  if (!row("SELECT 1 FROM settings WHERE k='svc_amc_v1'")) svc_amc_upgrade(db()); }
+  if ((int)row("SELECT COUNT(*) n FROM settings WHERE k IN ('svc_amc_v1','svc_amc_v2')")['n'] < 2) svc_amc_upgrade(db()); } /* v2: periodic maintenance columns + plan */
 function svc_managers() { return array_map(fn($r) => (int)$r['id'], rows("SELECT id FROM users WHERE active=1 AND COALESCE(deleted,0)=0 AND role IN ('admin','assistant_manager') ORDER BY id")); }
 /* who may write bills and payments: someone who reads the Service desk and the money, and either writes both (the admin) or does the
    books (Edit on Accounts — the Accounts role, owner 2026-11-29: "the accounts staff handle billing") */
@@ -48,7 +48,9 @@ function svc_next_visit(array $c, $last) {
   if (($c['status'] ?? '') !== '' && $c['status'] !== 'Active') return null;
   $start = svc_ymd($c['start'] ?? ''); if ($start === '') return null;
   $iv = max(1, (int)round((float)($c['interval_months'] ?? 0) ?: 6)); $l = svc_ymd((string)$last);
-  $next = svc_add_months($l !== '' && $l >= $start ? $l : $start, $iv); $end = svc_ymd($c['end'] ?? '');
+  $base = $l !== '' && $l >= $start ? $l : $start; $k = 1; $next = svc_add_months($base, $iv); $end = svc_ymd($c['end'] ?? '');
+  /* first_visit (Give service, counted from the DCR date): the marks before it are skipped, so no overdue visits on day one */
+  $first = svc_ymd($c['first_visit'] ?? ''); while ($first !== '' && $next < $first && $k < 600) $next = svc_add_months($base, $iv * ++$k);
   return $end !== '' && $next > $end ? null : $next; }
 function svc_days_between($a, $b) { return (int)round((strtotime(svc_ymd($b) . ' 12:00') - strtotime(svc_ymd($a) . ' 12:00')) / 86400); }
 
@@ -76,12 +78,14 @@ function svc_plan($id) { return $id ? row('SELECT * FROM amc_plans WHERE id=?', 
 function svc_plan_out(array $p, $fin) { foreach (['id', 'months', 'visits_per_year', 'hidden'] as $k) $p[$k] = (int)$p[$k]; $p['gst'] = (float)$p['gst'];
   if ($fin) $p['price'] = (float)$p['price']; else unset($p['price']); if (isset($p['used'])) $p['used'] = (int)$p['used']; return $p; }
 function svc_plan_interval(?array $pl) { return $pl ? max(1, min(24, (int)round(12 / max(1, (int)$pl['visits_per_year'])))) : 6; }
+/* the job an automatic visit of this plan gets: the plan's type of visit, else 'AMC visit' */
+function svc_plan_vtype($t) { return in_array((string)$t, svc_job_types(), true) ? (string)$t : 'AMC visit'; }
 
 /* ---------- contracts ---------- */
 const SVC_AMC_LAST = "(SELECT MAX(COALESCE(date(s.done_at, '+330 minutes'), NULLIF(s.date,''))) FROM services s WHERE s.status='Done' AND (s.contract_id=a.id OR (a.project_id IS NOT NULL AND s.project_id=a.project_id AND s.ticket_id IS NULL AND s.contract_id IS NULL)))";
 const SVC_AMC_OPEN = "FROM services s WHERE s.status IN ('Scheduled','In progress') AND (s.contract_id=a.id OR (a.project_id IS NOT NULL AND s.project_id=a.project_id AND s.ticket_id IS NULL AND s.contract_id IS NULL)) ORDER BY s.date, s.id LIMIT 1";
 function svc_amc_rows($where, array $p = [], $tail = '', $scope = true) { /* $scope false: every customer (the alerts run in anyone's request) */
-  return rows("SELECT a.*, c.name customer_name, c.phone, c.district, p.kw, p.title project_title, pl.name plan_name, pl.gst plan_gst, pl.months plan_months, pl.visits_per_year,
+  return rows("SELECT a.*, c.name customer_name, c.phone, c.district, p.kw, p.title project_title, pl.name plan_name, pl.gst plan_gst, pl.months plan_months, pl.visits_per_year, pl.visit_type,
       " . SVC_AMC_LAST . " last_done, (SELECT s.id " . SVC_AMC_OPEN . ") open_job, (SELECT s.ticket_id " . SVC_AMC_OPEN . ") open_ticket, (SELECT s.date " . SVC_AMC_OPEN . ") open_date,
       b.no bill_no, b.status bill_status, b.total bill_total
     FROM amc_contracts a LEFT JOIN customers c ON c.id=a.customer_id LEFT JOIN projects p ON p.id=a.project_id LEFT JOIN amc_plans pl ON pl.id=a.plan_id LEFT JOIN svc_bills b ON b.id=a.bill_id
@@ -121,20 +125,23 @@ function svc_amc_from_project($pid) { svc_amc_ready();
     [(int)$p['customer_id'], (int)$p['id'], $c ? $c['plan_id'] : null, $start, $end, $iv, $c ? (float)$c['price'] : 0, $st, $c ? (int)$c['id'] : null, 'Set on the project AMC', uid() ?: null]);
   audit('amc_create', 'amc_contracts', (int)db()->lastInsertId(), 'From the project AMC dates'); }
 
-/* the automatic AMC visit: a ticket (source AMC, unassigned) with one Scheduled 'AMC visit' job on the due date */
+/* the automatic AMC visit: a ticket (source AMC, unassigned) with one Scheduled job on the due date, of the plan's type of visit
+   ('AMC visit' unless the plan says e.g. 'Periodic maintenance') */
+function svc_amc_vtitle(array $c) { $vt = svc_plan_vtype($c['visit_type'] ?? ''); $plan = $c['plan_name'] ?: 'AMC';
+  return $vt === 'AMC visit' ? "AMC visit — $plan" : (mb_strtolower($plan) === mb_strtolower($vt) ? $vt : "$vt — $plan"); }
 function svc_amc_make_visit(array $c, $date) {
-  $plan = $c['plan_name'] ?: 'AMC'; $today = date('Y-m-d');
+  $plan = $c['plan_name'] ?: 'AMC'; $today = date('Y-m-d'); $vt = svc_plan_vtype($c['visit_type'] ?? '');
   $due = $date >= $today ? "$date 23:59" : svc_due(svc_now(), 'Normal');
   $w = svc_plant((int)$c['customer_id'])['warranty'];
   db()->exec('BEGIN IMMEDIATE');
   try { $no = svc_next_no();
     q("INSERT INTO tickets(no, customer_id, project_id, source, category, priority, status, title, details, visit_date, due_by, warranty) VALUES(?,?,?,'AMC','AMC visit','Normal','Open',?,?,?,?,?)",
-      [$no, (int)$c['customer_id'], $c['project_id'] ?: null, mb_substr("AMC visit — $plan", 0, 160), 'AMC contract ' . $c['start'] . ' to ' . ($c['end'] ?: 'open') . ' · a visit every ' . (int)$c['interval_months'] . ' months', $date, $due, $w]);
+      [$no, (int)$c['customer_id'], $c['project_id'] ?: null, mb_substr(svc_amc_vtitle($c), 0, 160), ($vt === 'AMC visit' ? 'AMC contract ' : "$plan · ") . $c['start'] . ' to ' . ($c['end'] ?: 'open') . ' · a visit every ' . (int)$c['interval_months'] . ' months', $date, $due, $w]);
     $tid = (int)db()->lastInsertId();
-    q("INSERT INTO services(ticket_id, customer_id, project_id, contract_id, type, date, status, technician, notes, user) VALUES(?,?,?,?,'AMC visit',?,'Scheduled','','','System')",
-      [$tid, (int)$c['customer_id'], $c['project_id'] ?: null, (int)$c['id'], $date]);
+    q("INSERT INTO services(ticket_id, customer_id, project_id, contract_id, type, date, status, technician, notes, user) VALUES(?,?,?,?,?,?,'Scheduled','','','System')",
+      [$tid, (int)$c['customer_id'], $c['project_id'] ?: null, (int)$c['id'], $vt, $date]);
     $jid = (int)db()->lastInsertId();
-    foreach ([['create', "AMC visit due on $date — logged automatically · Normal · AMC visit · from AMC"], ['job', 'Visit added · AMC visit · ' . date('j M', strtotime($date))]] as [$k, $tx])
+    foreach ([['create', "$vt due on $date — logged automatically · Normal · AMC visit · from AMC"], ['job', "Visit added · $vt · " . date('j M', strtotime($date))]] as [$k, $tx])
       q("INSERT INTO ticket_log(ticket_id, kind, text, user_id, user) VALUES(?,?,?,NULL,'System')", [$tid, $k, $tx]);
     db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
   audit('svc_amc_visit', 'tickets', $tid, "$no · contract " . (int)$c['id'] . " · $date");
@@ -171,7 +178,7 @@ function svc_alerts($force = false) {
     if (!q("UPDATE amc_contracts SET visit_alerted=? WHERE id=? AND COALESCE(visit_alerted,'')<>?", [$nx, (int)$c['id'], $nx])->rowCount()) continue; /* this visit was made once already */
     [$tid, , $no] = svc_amc_make_visit($c, $nx);
     svc_wa_queue('amc_due', $c['customer_id'], ['date' => date('j M Y', strtotime($nx)), 'plan' => $c['plan_name'] ?: 'AMC'], 'amc_due:' . $c['id'] . ':' . $nx, $tid);
-    foreach ($mg as $u) notif_add($u, 'amc_due', mb_substr("AMC visit due " . date('j M', strtotime($nx)) . ($nx < $today ? ' (overdue)' : '') . ': ' . ($c['customer_name'] ?? '') . " · $no — give it to a technician", 0, 200), ['service_id' => $tid, 'customer_id' => (int)$c['customer_id']]);
+    foreach ($mg as $u) notif_add($u, 'amc_due', mb_substr(svc_plan_vtype($c['visit_type'] ?? '') . " due " . date('j M', strtotime($nx)) . ($nx < $today ? ' (overdue)' : '') . ': ' . ($c['customer_name'] ?? '') . " · $no — give it to a technician", 0, 200), ['service_id' => $tid, 'customer_id' => (int)$c['customer_id']]);
     $n['amc_due']++; }
   $n += svc_more_alerts_slow(); /* low generation (api/service_more.php) */
   return $n; }
@@ -228,7 +235,8 @@ function svc_amc_handle($a, array $in) {
       $id = (int)($in['id'] ?? 0); $old = $id ? svc_plan($id) : null; if ($id && !$old) fail('AMC plan not found', 404);
       $f = ['name' => svc_txt($in['name'] ?? ($old['name'] ?? ''), 80), 'months' => max(1, min(60, (int)($in['months'] ?? ($old['months'] ?? 12)))),
         'visits_per_year' => max(1, min(12, (int)($in['visits_per_year'] ?? ($old['visits_per_year'] ?? 2)))), 'gst' => max(0, min(28, (float)($in['gst'] ?? ($old['gst'] ?? 18)))),
-        'includes' => svc_txt($in['includes'] ?? ($old['includes'] ?? ''), 1000), 'hidden' => !empty($in['hidden'] ?? ($old['hidden'] ?? 0)) ? 1 : 0];
+        'includes' => svc_txt($in['includes'] ?? ($old['includes'] ?? ''), 1000), 'hidden' => !empty($in['hidden'] ?? ($old['hidden'] ?? 0)) ? 1 : 0,
+        'visit_type' => svc_plan_vtype($in['visit_type'] ?? ($old['visit_type'] ?? ''))];
       if ($f['name'] === '') fail('Give the plan a name');
       if (row('SELECT 1 FROM amc_plans WHERE lower(name)=lower(?) AND id<>?', [$f['name'], $id])) fail('There is a plan with this name already');
       $f['price'] = $old ? (float)$old['price'] : 0;
@@ -305,6 +313,38 @@ function svc_amc_handle($a, array $in) {
         if ((int)$old['project_id'] && (int)$old['project_id'] !== $pid) svc_amc_mirror($old['project_id']); }
       svc_amc_mirror($pid); $c = svc_amc_out(svc_contract($id), $fin);
       out(['id' => $id, 'start' => $c['start'], 'end' => $c['end'], 'interval_months' => $c['interval_months'], 'status' => $c['status'], 'next_visit' => $c['next_visit']] + ($fin ? ['price' => $c['price']] : []));
+
+    case 'amc_give': /* POST {customer_ids*[], plan_id*, from: dcr | today, price? (finance write; '' = the plan's), note?}: Completed work › Give service
+                         (owner 2026-12-12: "periodic maintenance call at every 3 months … we gave services to some people", "services are chargeable
+                         or free"; picked 1 year, counted from the DCR date). One contract per ticked customer. Start = the DCR date while that
+                         plan period still runs, else today (no DCR date, or the period is over). Visit marks already past are skipped
+                         (first_visit = today). end = start + the plan's months, so a 12-month plan of 3-monthly visits gets all 4. A customer
+                         already on this plan (Active) is left out. */
+      need('service', true); $pl = svc_plan($in['plan_id'] ?? 0); if (!$pl || (int)$pl['hidden']) fail('Choose a plan from the list');
+      $ids = array_values(array_unique(array_filter(array_map('intval', is_array($in['customer_ids'] ?? null) ? $in['customer_ids'] : []))));
+      if (!$ids) fail('Tick the customers first'); if (count($ids) > 500) fail('Up to 500 customers at a time');
+      $fromDcr = ($in['from'] ?? 'dcr') !== 'today'; $price = (float)$pl['price'];
+      if (array_key_exists('price', $in) && (string)$in['price'] !== '' && round((float)$in['price'], 2) !== round($price, 2)) {
+        if (!can('finance', true)) fail('Only someone with finance access can set the price', 403); $price = max(0, svc_money($in['price'])); }
+      $iv = svc_plan_interval($pl); $mo = max(1, (int)$pl['months']); $note = trim('Given from Completed work · ' . svc_txt($in['note'] ?? '', 500), ' ·');
+      $res = ['added' => 0, 'from_dcr' => 0, 'from_today' => 0, 'already' => 0, 'skipped' => 0, 'ids' => []]; $pids = [];
+      db()->exec('BEGIN IMMEDIATE');
+      try {
+        foreach ($ids as $cid) {
+          $cu = svc_cust($cid); if (!$cu) { $res['skipped']++; continue; }
+          if (row("SELECT 1 FROM amc_contracts WHERE customer_id=? AND plan_id=? AND status='Active'", [$cid, (int)$pl['id']])) { $res['already']++; continue; }
+          $start = $today; $src = 'from_today';
+          if ($fromDcr) { $d = svc_ymd(row("SELECT CASE WHEN json_valid(data) THEN json_extract(data,'$.dcr_date') END d FROM plant WHERE customer_id=?", [$cid])['d'] ?? '');
+            if ($d !== '' && $d <= $today && svc_add_months($d, $mo) >= $today) { $start = $d; $src = 'from_dcr'; } }
+          $res[$src]++;
+          $pid = (int)(row('SELECT id FROM projects WHERE customer_id=? ORDER BY id DESC LIMIT 1', [$cid])['id'] ?? 0);
+          q("INSERT INTO amc_contracts(customer_id, project_id, plan_id, start, end, interval_months, price, status, note, created_by, first_visit) VALUES(?,?,?,?,?,?,?,'Active',?,?,?)",
+            [$cid, $pid ?: null, (int)$pl['id'], $start, svc_add_months($start, $mo), $iv, $price, $note, $uid, $today]);
+          $id = (int)db()->lastInsertId(); $res['added']++; $res['ids'][] = $id; if ($pid) $pids[$pid] = 1;
+          audit('amc_create', 'amc_contracts', $id, $cu['name'] . ' · ' . $pl['name'] . " · $start to " . svc_add_months($start, $mo) . ($price > 0 ? ' · ₹' . $price : ' · free')); }
+        foreach (array_keys($pids) as $pid) svc_amc_mirror($pid);
+        db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
+      out($res + ['plan' => $pl['name']]);
 
     case 'amc_renew': /* POST {id, plan_id?, price?, start?, end?, interval_months?}: a new contract from the day after this one ends */
       need('service', true); $o = svc_contract($in['id'] ?? 0); if ($o['status'] === 'Cancelled') fail('This contract is cancelled');

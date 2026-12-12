@@ -125,13 +125,20 @@ function svc_dcr_rows($cid = 0) {
     FROM customers c LEFT JOIN plant x ON x.customer_id=c.id
     WHERE " . cust_scope('c') . ($cid ? ' AND c.id=' . (int)$cid : '') . " AND (COALESCE({$j('dcr_date')},'')<>'' OR COALESCE({$j('installed_on')},'')<>'' OR COALESCE({$j('commissioned_on')},'')<>''
       OR EXISTS(SELECT 1 FROM projects p WHERE p.customer_id=c.id AND p.stage IN ($st))) LIMIT 5000");
-  return array_map(function ($r) {
+  $rs = array_map(function ($r) {
     $kw = (float)$r['capacity'] > 0 ? (float)$r['capacity'] : (float)$r['kw'];
     return ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'phone' => (string)$r['phone'], 'district' => (string)$r['district'], 'consumer_no' => (string)$r['consumer_no'],
       'kw' => $kw > 0 ? round($kw, 3) : null, 'dcr_date' => svc_ymd($r['dcr_date'] ?? ''), 'dcr_no' => svc_txt($r['dcr_no'] ?? '', 60),
       'done_on' => svc_ymd($r['installed_on'] ?? '') ?: svc_ymd($r['commissioned_on'] ?? ''), 'stage' => (string)$r['stage'],
-      'last_service' => svc_ymd($r['last_service'] ?? ''), 'open_tickets' => (int)$r['open_tickets']];
+      'last_service' => svc_ymd($r['last_service'] ?? ''), 'open_tickets' => (int)$r['open_tickets'], 'plans' => []];
   }, $rs);
+  /* each customer's running plans (AMC / periodic maintenance) with the next visit: one query for all; price only with finance */
+  svc_amc_ready(); $fin = can('finance'); $by = [];
+  foreach (svc_amc_rows("a.status='Active'" . ($cid ? ' AND a.customer_id=' . (int)$cid : ''), [], 'ORDER BY a.start, a.id') as $c) { $o = svc_amc_out($c, $fin);
+    $by[(int)$c['customer_id']][] = ['id' => (int)$c['id'], 'plan' => (string)($c['plan_name'] ?: 'AMC'), 'type' => svc_plan_vtype($c['visit_type'] ?? ''), 'plan_id' => (int)$c['plan_id'],
+      'next' => $o['open_date'] ?: $o['next_visit'], 'end' => (string)$o['end'], 'every' => (int)$o['interval_months']] + ($fin ? ['price' => (float)$o['price']] : []); }
+  foreach ($rs as &$r) $r['plans'] = $by[$r['id']] ?? []; unset($r);
+  return $rs;
 }
 
 function handle_service($a) {
@@ -355,6 +362,10 @@ const SVC_JOB_ACTIONS = ['job_save', 'job_get', 'job_start', 'job_update', 'job_
 const SVC_JOB_ST = ['Scheduled', 'In progress', 'Done', 'Cancelled'];
 const SVC_SLOTS = ['before' => 'Before', 'after' => 'After', 'sign' => 'Customer signature', 'other' => 'Other'];
 const SVC_CHK_ST = ['OK', 'Issue', 'NA'];
+/* the work ticked on the job card (owner 2026-12-12: one visit, tick what was done). Same list as SVC.WORKS in app55.js.
+   'Other issue' needs a line in What was done. */
+const SVC_WORKS = ['Periodic maintenance', 'Cleaning', 'Other issue'];
+function svc_works($v) { $a = is_array($v) ? $v : svc_json_arr($v); return array_values(array_filter(SVC_WORKS, fn($w) => in_array($w, $a, true))); }
 const SVC_READ_KEYS = ['gen_kwh' => 20, 'inverter_error' => 80, 'ir' => 40, 'earth' => 40, 'voltage' => 40, 'other' => 300];
 const SVC_JOB_FILES_MAX = 40;
 const SVC_NO_SIGN = 'Signature not taken: ';
@@ -367,16 +378,17 @@ function svc_job_out(array $j) {
   $j['checklist'] = array_values(svc_json_arr($j['checklist'] ?? '')); $j['readings'] = (object)svc_json_arr($j['readings'] ?? '');
   foreach (['id', 'project_id', 'ticket_id', 'customer_id', 'assigned_to', 'rating'] as $k) if (array_key_exists($k, $j)) $j[$k] = $j[$k] === null ? null : (int)$j[$k];
   if (can('finance')) $j['charge'] = (float)($j['charge'] ?? 0); else unset($j['charge'], $j['cost']);
-  $j['no_sign_reason'] = svc_no_sign((string)($j['notes'] ?? ''));
+  $j['no_sign_reason'] = svc_no_sign((string)($j['notes'] ?? '')); $j['works'] = svc_works($j['works'] ?? '');
   return $j; }
 /* the reason kept on the notes when the customer did not sign ('' when none) */
 function svc_no_sign($notes) { foreach (preg_split('/\R/', (string)$notes) as $l) if (str_starts_with($l, SVC_NO_SIGN)) return trim(substr($l, strlen(SVC_NO_SIGN))); return ''; }
 function svc_set_no_sign($notes, $reason) { $ls = array_values(array_filter(preg_split('/\R/', (string)$notes), fn($l) => !str_starts_with($l, SVC_NO_SIGN) && trim($l) !== ''));
   if ($reason !== '') $ls[] = SVC_NO_SIGN . $reason; return implode("\n", $ls); }
 /* what still stops a job from being finished (same as SVC.jobMissing in app55.js) */
-function svc_job_missing(array $chk, $work, $hasSign, $noSign) { $m = [];
+function svc_job_missing(array $chk, $work, $hasSign, $noSign, array $works = []) { $m = [];
   if (!array_filter($chk, fn($c) => in_array($c['state'] ?? '', SVC_CHK_ST, true))) $m[] = 'Checklist';
-  if (trim((string)$work) === '') $m[] = 'Work done';
+  /* a tick is enough, except 'Other issue', which needs a line saying what it was */
+  if (trim((string)$work) === '' && (!$works || in_array('Other issue', $works, true))) $m[] = 'Work done';
   if (!$hasSign && mb_strlen(trim((string)$noSign)) < 3) $m[] = 'Customer signature';
   return $m; }
 function svc_job_lock(array $j) { if ($j['status'] === 'Done') fail('This job is finished. Reopen it first'); if ($j['status'] === 'Cancelled') fail('This job is cancelled'); }
@@ -410,6 +422,7 @@ function svc_job_fields(array $in, array $j) { $f = [];
       $r[$k] = $v; }
     $f['readings'] = json_encode((object)$r, JSON_UNESCAPED_UNICODE); }
   if (array_key_exists('work_done', $in)) $f['work_done'] = svc_txt($in['work_done'], 4000);
+  if (array_key_exists('works', $in)) $f['works'] = json_encode(svc_works($in['works']), JSON_UNESCAPED_UNICODE);
   if (array_key_exists('sign_name', $in)) $f['sign_name'] = svc_txt($in['sign_name'], 80);
   if (array_key_exists('feedback', $in)) $f['feedback'] = svc_txt($in['feedback'], 2000);
   if (array_key_exists('rating', $in)) { $r = (int)$in['rating']; if ($r < 0 || $r > 5) fail('Rating is 1 to 5 stars'); $f['rating'] = $r ?: null; }
@@ -522,7 +535,7 @@ function svc_job_handle($a, array $in) {
       need('service', true); [$j, $t] = svc_job($in['id'] ?? 0); svc_job_lock($j);
       svc_job_set($j['id'], svc_changed(svc_job_fields($in, $j), $j)); [$j] = svc_job($j['id']);
       $hasSign = (bool)row("SELECT 1 FROM service_files WHERE job_id=? AND slot='sign'", [(int)$j['id']]);
-      $miss = svc_job_missing(svc_json_arr($j['checklist']), $j['work_done'], $hasSign, svc_no_sign($j['notes']));
+      $miss = svc_job_missing(svc_json_arr($j['checklist']), $j['work_done'], $hasSign, svc_no_sign($j['notes']), svc_works($j['works'] ?? ''));
       if ($miss) fail('Still needed before finishing: ' . implode(', ', $miss));
       $rd = svc_json_arr($j['readings']); $kwh = isset($rd['gen_kwh']) && is_numeric($rd['gen_kwh']) ? (float)$rd['gen_kwh'] : null;
       db()->exec('BEGIN IMMEDIATE');
@@ -531,7 +544,8 @@ function svc_job_handle($a, array $in) {
         q('DELETE FROM gen_readings WHERE job_id=?', [(int)$j['id']]); /* finished again after a reopen: one reading per job */
         if ($kwh !== null) q("INSERT INTO gen_readings(customer_id,date,kwh,source,job_id,user) VALUES(?,?,?,'Job',?,?)", [(int)$t['customer_id'], date('Y-m-d'), $kwh, (int)$j['id'], $_SESSION['name'] ?? '']);
         db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
-      svc_log($t['id'], 'job_done', 'Visit done · ' . $no . ' · ' . $j['type'] . ($j['work_done'] !== '' ? ' · ' . mb_substr($j['work_done'], 0, 200) : '') . ($hasSign ? '' : ' · ' . SVC_NO_SIGN . svc_no_sign($j['notes'])));
+      $wk = svc_works($j['works'] ?? '');
+      svc_log($t['id'], 'job_done', 'Visit done · ' . $no . ' · ' . $j['type'] . ($wk ? ' · ' . implode(', ', $wk) : '') . ($j['work_done'] !== '' ? ' · ' . mb_substr($j['work_done'], 0, 200) : '') . ($hasSign ? '' : ' · ' . SVC_NO_SIGN . svc_no_sign($j['notes'])));
       $others = (int)row("SELECT COUNT(*) n FROM services WHERE ticket_id=? AND id<>? AND status IN ('Scheduled','In progress')", [(int)$t['id'], (int)$j['id']])['n'];
       if (!$others) svc_ticket_follow(svc_ticket($t['id']), 'Resolved', 'visit ' . $no . ' done');
       audit('svc_job_done', 'services', (int)$j['id'], svc_label($j, $t) . ' · ' . $no);

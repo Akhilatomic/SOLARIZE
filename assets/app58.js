@@ -139,7 +139,8 @@ async function sdkJobCard(jid, tid) {
    ${sec(5, 'Spares used', `<div class="card">${d.spares_used.length ? `<ul class="sdk-spl">${d.spares_used.map(u => `<li><span><b>${esc(u.name || 'Spare')}</b><small class="mut"> × ${esc(String(+u.qty))} ${esc(u.unit || '')}${u.note ? ' · ' + esc(u.note) : ''}</small></span>${ed ? `<button type="button" class="ib" data-sdjsx="${+u.id}" title="Take off" aria-label="Take ${esc(u.name || 'spare')} off"><i class="i i-trash"></i></button>` : ''}</li>`).join('')}</ul>` : '<p class="mut">No spares used.</p>'}
       ${ed ? (d.spares.length ? `<div class="sdk-spa"><select id="sdjsp" aria-label="Spare part"><option value="">Choose a spare part…</option>${d.spares.map(s => `<option value="${+s.id}">${esc(s.name)} · ${esc(String(+s.stock))} ${esc(s.unit || '')} in stock</option>`).join('')}</select>
         <input id="sdjsq" type="number" min="0.001" step="any" inputmode="decimal" value="1" aria-label="Quantity"><button type="button" class="btn sec sdk-tap" id="sdjsa"><i class="i i-plus"></i> Add</button></div>` : '<p class="mut u-fs13">No spare parts are set up yet (Spares tab).</p>') : ''}</div>`)}
-   ${sec(6, 'Work done', `<div class="card"><label for="sdjwd">What was done <em>*</em></label><textarea id="sdjwd" rows="4" ${SPELL} placeholder="Cleaned panels, tightened DC connectors, reset the inverter…" ${dis}>${esc(j.work_done || '')}</textarea>
+   ${sec(6, 'Work done', `<div class="card"><div class="sdk-wks" role="group" aria-label="Work done at this visit">${SVC.WORKS.map(w => `<label class="sdk-wk"><input type="checkbox" data-wk="${esc(w)}" ${(j.works || []).includes(w) ? 'checked' : ''} ${dis}><span>${esc(w)}</span></label>`).join('')}</div>
+      <label for="sdjwd">What was done <small class="mut">· needed for Other issue</small></label><textarea id="sdjwd" rows="4" ${SPELL} placeholder="Cleaned panels, tightened DC connectors, reset the inverter…" ${dis}>${esc(j.work_done || '')}</textarea>
       ${fin ? `<label for="sdjch">Charge to the customer (₹)</label>${finW && ed ? `<input id="sdjch" type="number" min="0" step="0.01" inputmode="decimal" value="${+j.charge || ''}" placeholder="0 = free (warranty / AMC)">` : `<p>${+j.charge ? esc(inr(j.charge)) : '<span class="mut">No charge</span>'}</p>`}` : ''}</div>`)}
    ${sec(7, 'Customer signature', `<div class="card sdk-sig">
       ${sign ? `<div class="sdk-sigimg"><img src="${esc(sdkJobImg(sign.id))}" alt="Customer signature"><small class="mut">Signed · ${esc(sdkUtc(sign.created))}</small></div>${ed ? '<button type="button" class="btn sec sm" id="sdjresign"><i class="i i-pencil"></i> Sign again</button>' : ''}` : ''}
@@ -155,19 +156,20 @@ async function sdkJobCard(jid, tid) {
   const grab = () => {
     const ck = CK.map((x, i) => ({ item: x.item, state: x.state, note: ($(`[data-ckn="${i}"]`) || {}).value || '' }));
     const rd = {}; $$('[data-rd]').forEach(i => { if (i.value.trim()) rd[i.dataset.rd] = i.value.trim(); });
-    const o = { checklist: ck, readings: rd, work_done: $('#sdjwd').value, sign_name: $('#sdjsn').value, rating, feedback: $('#sdjfb').value };
+    const o = { checklist: ck, readings: rd, work_done: $('#sdjwd').value, works: $$('[data-wk]').filter(x => x.checked).map(x => x.dataset.wk), sign_name: $('#sdjsn').value, rating, feedback: $('#sdjfb').value };
     if ($('#sdjns')) o.no_sign_reason = $('#sdjns').value;
     if ($('#sdjch')) o.charge = $('#sdjch').value === '' ? 0 : +$('#sdjch').value;
     return o; };
   const stat = () => { const g = grab(), ans = g.checklist.filter(x => x.state).length, rdn = Object.keys(g.readings).length, ph = files('before').length + files('after').length;
     [[!!j.started_at || done, j.started_at || done ? 'Started' : 'Not started'], [ans === g.checklist.length && ans > 0, `${ans} of ${g.checklist.length} answered`], [rdn > 0, rdn ? `${rdn} noted` : 'None yet'],
      [files('before').length > 0 && files('after').length > 0, ph ? `${files('before').length} before · ${files('after').length} after` : 'No photos'], [d.spares_used.length > 0, d.spares_used.length ? `${d.spares_used.length} item${d.spares_used.length > 1 ? 's' : ''}` : 'None'],
-     [!!g.work_done.trim(), g.work_done.trim() ? 'Written' : 'Required'], [!!sign || (g.no_sign_reason || '').trim().length >= 3, sign ? 'Signed' : (g.no_sign_reason || '').trim().length >= 3 ? 'Not signed, reason given' : 'Required'], [rating > 0, rating ? rating + ' of 5' : 'Not rated']]
+     [!SVC.jobMissing({ checklist: [{ state: 'OK' }], has_sign: 1, works: g.works, work_done: g.work_done }).length, g.works.length ? g.works.join(', ') : g.work_done.trim() ? 'Written' : 'Required'], [!!sign || (g.no_sign_reason || '').trim().length >= 3, sign ? 'Signed' : (g.no_sign_reason || '').trim().length >= 3 ? 'Not signed, reason given' : 'Required'], [rating > 0, rating ? rating + ' of 5' : 'Not rated']]
       .forEach(([ok, text], i) => { const nv = $(`[data-sdjnv="${i + 1}"]`), st = $(`[data-sdjst="${i + 1}"]`); if (nv) { nv.textContent = text; nv.closest('button').classList.toggle('svdn', ok); } if (st) { st.textContent = ok ? (i === 4 && !d.spares_used.length ? 'None' : 'Done') : text; st.closest('.sv-sec').classList.toggle('svdn', ok); } }); };
   stat();
   $$('[data-sdjgo]').forEach(b => b.onclick = () => { const el = $('#sdjs' + b.dataset.sdjgo); if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); });
   let dirty = false; const touch = () => { dirty = true; const m = $('#sdjmsg'); if (m) m.textContent = 'Not saved yet'; stat(); };
   $$('#main [data-ckn], #main [data-rd], #sdjwd, #sdjsn, #sdjns, #sdjch, #sdjfb').forEach(i => i.addEventListener('input', touch));
+  $$('[data-wk]').forEach(i => i.addEventListener('change', touch));
   $$('[data-ck]').forEach(b => b.onclick = () => { const i = +b.dataset.ck, v = b.dataset.v; CK[i].state = CK[i].state === v ? '' : v;
     $$(`[data-ck="${i}"]`).forEach(x => { const on = CK[i].state === x.dataset.v; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); touch(); });
   $$('[data-star]').forEach(b => b.onclick = () => { const n = +b.dataset.star; rating = rating === n ? 0 : n;
@@ -207,7 +209,7 @@ async function sdkJobCard(jid, tid) {
   if ($('#sdjfin')) $('#sdjfin').onclick = async e => {
     const b = e.currentTarget; /* read before any await: the browser clears currentTarget once the click has been handled */
     if (b.disabled) return; /* a second press while the question is open */
-    const g = grab(), miss = SVC.jobMissing({ checklist: g.checklist, work_done: g.work_done, has_sign: !!sign, no_sign_reason: g.no_sign_reason });
+    const g = grab(), miss = SVC.jobMissing({ checklist: g.checklist, work_done: g.work_done, works: g.works, has_sign: !!sign, no_sign_reason: g.no_sign_reason });
     if (pad && pad.dirty && !sign) return sayBad('Press Save signature first, or clear the box');
     if (miss.length) { sayBad('Still needed: ' + miss.join(', ')); const k = { Checklist: 2, 'Work done': 6, 'Customer signature': 7 }[miss[0]]; const el = $('#sdjs' + k); if (el) el.scrollIntoView({ block: 'start' }); return; }
     b.disabled = true;
@@ -245,7 +247,7 @@ function sdkReportHtml(d) {
    ${t.title || t.details ? `<div class="dbox"><h4>Complaint</h4>${esc(t.title || '')}${t.details ? `<div class="dsmall">${esc(t.details)}</div>` : ''}</div>` : ''}
    ${rows.length ? `<table class="dt"><thead><tr><th>#</th><th>Checked</th><th>Result</th><th>Note</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.item)}</td><td>${stateHtml(x.state)}</td><td>${esc(x.note || '')}</td></tr>`).join('')}</tbody></table>` : ''}
    ${rd ? `<div class="dbox"><h4>Readings</h4><div class="sdk-rrd">${rd}</div></div>` : ''}
-   <div class="dbox"><h4>Work done</h4><div class="dsmall">${esc(j.work_done || '')}</div></div>
+   <div class="dbox"><h4>Work done</h4>${(j.works || []).length ? `<div><b>${esc(j.works.join(' · '))}</b></div>` : ''}<div class="dsmall">${esc(j.work_done || '')}</div></div>
    ${d.spares_used.length ? `<table class="dt"><thead><tr><th>Spare part used</th><th class="r">Qty</th></tr></thead><tbody>${d.spares_used.map(u => `<tr><td>${esc(u.name || '')}</td><td class="r">${esc(String(+u.qty))} ${esc(u.unit || '')}</td></tr>`).join('')}</tbody></table>` : ''}
    ${ph('before').length ? `<div class="sdk-rk">BEFORE</div><div class="sdk-rph">${ph('before').map(f => `<img src="${esc(sdkJobImg(f.id))}" alt="">`).join('')}</div>` : ''}
    ${ph('after').length ? `<div class="sdk-rk">AFTER</div><div class="sdk-rph">${ph('after').map(f => `<img src="${esc(sdkJobImg(f.id))}" alt="">`).join('')}</div>` : ''}

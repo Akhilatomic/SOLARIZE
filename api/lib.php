@@ -627,7 +627,10 @@ function migrate($db) {
      passed). Projects that already have a contract are skipped, so deleting the flag and running it again adds nothing twice. */
 function svc_amc_upgrade($db) {
   $have = fn($tb) => array_column($db->query("PRAGMA table_info($tb)")->fetchAll(), 'name');
-  foreach ([['services', 'contract_id', 'INTEGER'], ['amc_contracts', 'visit_alerted', "TEXT DEFAULT ''"], ['amc_contracts', 'end_alerted', 'INTEGER DEFAULT 0']] as [$tb, $col, $def])
+  /* v2 (owner 2026-12-12, periodic maintenance every 3 months): amc_contracts.first_visit (visit marks before it are skipped),
+     amc_plans.visit_type (the job the automatic visit gets), services.works (the work ticked on the job card) */
+  foreach ([['services', 'contract_id', 'INTEGER'], ['amc_contracts', 'visit_alerted', "TEXT DEFAULT ''"], ['amc_contracts', 'end_alerted', 'INTEGER DEFAULT 0'],
+    ['amc_contracts', 'first_visit', "TEXT DEFAULT ''"], ['amc_plans', 'visit_type', "TEXT DEFAULT ''"], ['services', 'works', "TEXT DEFAULT ''"]] as [$tb, $col, $def])
     if (!in_array($col, $have($tb))) { try { $db->exec("ALTER TABLE $tb ADD COLUMN $col $def"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   foreach (['svc_contract ON services(contract_id, status)', 'svb_no ON svc_bills(no)', 'svp_receipt ON svc_payments(receipt_no)'] as $ix) $db->exec("CREATE INDEX IF NOT EXISTS $ix");
   if (!$db->query("SELECT 1 FROM settings WHERE k='svc_amc_mig_v1'")->fetch()) {
@@ -639,7 +642,13 @@ function svc_amc_upgrade($db) {
     $st->execute([date('Y-m-d')]);
     $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('svc_amc_mig_v1','1')");
   }
+  /* the plan the owner asked for (2026-12-12): a visit every 3 months for a year, free unless a price is set; managers can edit or hide it */
+  if (!$db->query("SELECT 1 FROM settings WHERE k='svc_pm_plan_v1'")->fetch()) {
+    if (!$db->query("SELECT 1 FROM amc_plans WHERE lower(name)='periodic maintenance'")->fetch())
+      $db->exec("INSERT INTO amc_plans(name, months, visits_per_year, price, gst, includes, visit_type) VALUES('Periodic maintenance', 12, 4, 0, 18, 'A visit every 3 months: check-up, panel cleaning and any other issue', 'Periodic maintenance')");
+    $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('svc_pm_plan_v1','1')"); }
   $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('svc_amc_v1','1')");
+  $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('svc_amc_v2','1')");
 }
 
 /* Service desk claims / spares / generation / feedback (api/service_more.php). From migrate() (v85) and svc_more_ready() when a database

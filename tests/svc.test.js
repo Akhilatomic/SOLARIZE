@@ -305,3 +305,32 @@ test('dcrYears and dcrMonths: what the Year and Month selects offer', () => {
   assert.deepStrictEqual(SVC.dcrYears([]), []);
   assert.strictEqual(SVC.MONTH_NAMES[8], 'September');
 });
+test('nextAmcVisit: first_visit skips the visit marks already past (Give service from the DCR date)', () => {
+  const c = { start: '2026-09-10', end: '2027-09-10', interval_months: 3, first_visit: '2026-12-12' };
+  assert.strictEqual(SVC.nextAmcVisit(c), '2027-03-10', '10 Dec is before 12 Dec: skipped');
+  assert.strictEqual(SVC.nextAmcVisit({ ...c, first_visit: '2026-12-10' }), '2026-12-10', 'a mark on the first day counts');
+  assert.strictEqual(SVC.nextAmcVisit({ ...c, first_visit: '' }), '2026-12-10');
+  assert.strictEqual(SVC.nextAmcVisit(c, '2027-03-12'), '2027-06-12', 'after a visit: interval from that visit');
+  assert.strictEqual(SVC.nextAmcVisit({ ...c, start: '2026-01-31', end: '', interval_months: 1, first_visit: '2026-04-15' }), '2026-04-30', 'month ends kept from the start');
+  assert.strictEqual(SVC.nextAmcVisit({ ...c, first_visit: '2027-09-11' }), null, 'nothing left before the end');
+});
+test('giveStart and giveVisits: 1 year of 3-monthly visits from the DCR date, past ones skipped', () => {
+  const T = '2026-12-12';
+  assert.deepStrictEqual(SVC.giveStart('2026-09-10', 12, true, T), { start: '2026-09-10', from: 'dcr' });
+  assert.deepStrictEqual(SVC.giveStart('2025-11-01', 12, true, T), { start: T, from: 'today' }, 'the year from the DCR date is over');
+  assert.deepStrictEqual(SVC.giveStart('2025-12-12', 12, true, T), { start: '2025-12-12', from: 'dcr' }, 'ends today: still counts');
+  assert.deepStrictEqual(SVC.giveStart('', 12, true, T), { start: T, from: 'today' }, 'no DCR date');
+  assert.deepStrictEqual(SVC.giveStart('2027-01-05', 12, true, T), { start: T, from: 'today' }, 'a DCR date in the future');
+  assert.deepStrictEqual(SVC.giveStart('2026-09-10', 12, false, T), { start: T, from: 'today' }, 'counted from today');
+  assert.deepStrictEqual(SVC.giveVisits('2026-09-10', 12, 3, T), ['2027-03-10', '2027-06-10', '2027-09-10']);
+  assert.deepStrictEqual(SVC.giveVisits(T, 12, 3, T), ['2027-03-12', '2027-06-12', '2027-09-12', '2027-12-12'], 'from today: all 4');
+  assert.deepStrictEqual(SVC.giveVisits('2026-12-01', 12, 3, T), ['2027-03-01', '2027-06-01', '2027-09-01', '2027-12-01']);
+});
+test('jobMissing: ticks count as work done, except Other issue without a line', () => {
+  const ok = { checklist: [{ item: 'a', state: 'OK' }], has_sign: true };
+  assert.deepStrictEqual(SVC.jobMissing({ ...ok, works: ['Cleaning'] }), []);
+  assert.deepStrictEqual(SVC.jobMissing({ ...ok, works: ['Periodic maintenance', 'Other issue'] }), ['Work done']);
+  assert.deepStrictEqual(SVC.jobMissing({ ...ok, works: ['Other issue'], work_done: 'Inverter fan replaced' }), []);
+  assert.deepStrictEqual(SVC.jobMissing({ ...ok, works: ['Bogus'] }), ['Work done']);
+  assert.deepStrictEqual(SVC.WORKS, ['Periodic maintenance', 'Cleaning', 'Other issue']);
+});

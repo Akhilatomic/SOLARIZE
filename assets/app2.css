@@ -2353,3 +2353,36 @@ table.stack.sdc-tbl tr.sdc-grp{display:block;padding:10px 14px 8px;background:va
 table.stack.sdc-tbl tr.sdc-grp>th{display:block;padding:0;border:0;background:none;white-space:normal}
 @media(max-width:820px){.sdc-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:480px){.sdc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Completed work › tick customers + Give service, and the job card's Work done ticks (owner 2026-12-12: periodic maintenance every 3 months) */
+.sdc-tbl .sdc-c-sel{width:1%;padding-right:0}
+.sdc-sel{display:flex;align-items:center;justify-content:center;min-width:28px;min-height:28px;cursor:pointer}
+.sdc-tbl input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--blue);cursor:pointer}
+.sdc-tbl tr.row.sdc-on>td{background:var(--blue-tint)}
+.sdc-tbl .sdc-c-pl b{display:block;font-weight:600}
+.sdc-tbl .sdc-c-pl small+b{margin-top:4px}
+.sdc-bar{position:sticky;bottom:14px;z-index:6;display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px 12px 10px 16px;background:var(--card);border:1px solid var(--blue);border-radius:var(--r);box-shadow:0 6px 24px rgba(0,0,0,.14)}
+.sdc-bar[hidden]{display:none}
+.lvb .sdg-opt{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lvb .sdg-opt>label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--bd);border-radius:12px;padding:10px 12px;cursor:pointer;font-weight:400}
+.lvb .sdg-opt>label:has(input:checked){border-color:var(--blue);background:var(--blue-tint)}
+.sdg-opt input{margin:3px 0 0;accent-color:var(--blue)}
+.sdg-opt span{display:flex;flex-direction:column}.sdg-opt small{font-size:12px}
+.sdg-sum{border-top:1px solid var(--bd);padding-top:12px}
+.sdg-cnt{margin:0 0 10px;padding-left:18px;font-size:13px}
+.sdg-tb{width:100%;border-collapse:collapse;font-size:13px}
+.sdg-tb th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--bd)}
+.sdg-tb td{padding:7px 8px;border-bottom:1px solid var(--ghl);vertical-align:top}
+.sdg-tb td small{display:block;font-size:11px}
+@media(max-width:560px){.lvb .sdg-opt{grid-template-columns:1fr}}
+.sdk-wks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.sdk-wk{display:flex;align-items:center;gap:8px;border:1px solid var(--bd);border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:500}
+.sdk-wk:has(input:checked){border-color:var(--blue);background:var(--blue-tint);color:var(--blue-text)}
+.sdk-wk input{width:18px;height:18px;margin:0;accent-color:var(--blue)}
+.sdg-opt input{width:auto;flex:none}
+/* phones: the tick sits in the card's top-right corner; a ticked card is tinted as a whole */
+table.stack.sdc-tbl tr.row{position:relative}
+table.stack.sdc-tbl td.sdc-c-sel{position:absolute;top:8px;right:8px}
+table.stack.sdc-tbl td.sdc-c-cu{padding-right:36px!important}
+table.stack.sdc-tbl tr.row.sdc-on{background:var(--blue-tint)}
+table.stack.sdc-tbl tr.row.sdc-on>td{background:none}
+@media(max-width:560px){.sdc-bar{flex-wrap:wrap;row-gap:8px}.sdc-bar>b{flex-basis:100%}}
