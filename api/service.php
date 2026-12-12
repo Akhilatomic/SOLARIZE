@@ -490,7 +490,8 @@ function handle_service($a) {
    Charge is money: read with finance (stripped otherwise), written with finance write only. */
 const SVC_JOB_ACTIONS = ['job_save', 'job_get', 'job_start', 'job_update', 'job_finish', 'job_reopen', 'job_delete', 'jobs_list', 'visit_list', 'upload', 'img', 'file_del', 'spare_use', 'spare_unuse'];
 const SVC_JOB_ST = ['Scheduled', 'In progress', 'Done', 'Cancelled'];
-const SVC_SLOTS = ['before' => 'Before', 'after' => 'After', 'sign' => 'Customer signature', 'other' => 'Other'];
+/* sheet: a photo of the paper job sheet filled in and signed at the site (owner 2026-12-12, "build 3": finish a job from the paper sheet) */
+const SVC_SLOTS = ['before' => 'Before', 'after' => 'After', 'sign' => 'Customer signature', 'other' => 'Other', 'sheet' => 'Paper job sheet'];
 const SVC_CHK_ST = ['OK', 'Issue', 'NA'];
 /* the work ticked on the job card (owner 2026-12-12: one visit, tick what was done). Same list as SVC.WORKS in app55.js.
    'Other issue' needs a line in What was done. */
@@ -515,11 +516,12 @@ function svc_no_sign($notes) { foreach (preg_split('/\R/', (string)$notes) as $l
 function svc_set_no_sign($notes, $reason) { $ls = array_values(array_filter(preg_split('/\R/', (string)$notes), fn($l) => !str_starts_with($l, SVC_NO_SIGN) && trim($l) !== ''));
   if ($reason !== '') $ls[] = SVC_NO_SIGN . $reason; return implode("\n", $ls); }
 /* what still stops a job from being finished (same as SVC.jobMissing in app55.js) */
-function svc_job_missing(array $chk, $work, $hasSign, $noSign, array $works = []) { $m = [];
-  if (!array_filter($chk, fn($c) => in_array($c['state'] ?? '', SVC_CHK_ST, true))) $m[] = 'Checklist';
+/* $paper: a photo of the filled, signed paper job sheet is on the job: the checklist and the signature are on that paper */
+function svc_job_missing(array $chk, $work, $hasSign, $noSign, array $works = [], $paper = false) { $m = [];
+  if (!$paper && !array_filter($chk, fn($c) => in_array($c['state'] ?? '', SVC_CHK_ST, true))) $m[] = 'Checklist';
   /* a tick is enough, except 'Other issue', which needs a line saying what it was */
   if (trim((string)$work) === '' && (!$works || in_array('Other issue', $works, true))) $m[] = 'Work done';
-  if (!$hasSign && mb_strlen(trim((string)$noSign)) < 3) $m[] = 'Customer signature';
+  if (!$paper && !$hasSign && mb_strlen(trim((string)$noSign)) < 3) $m[] = 'Customer signature';
   return $m; }
 function svc_job_lock(array $j) { if ($j['status'] === 'Done') fail('This job is finished. Reopen it first'); if ($j['status'] === 'Cancelled') fail('This job is cancelled'); }
 /* move the ticket along with its jobs, only when the move is allowed (and someone handles it, for the moves that need it) */
@@ -656,7 +658,7 @@ function svc_job_handle($a, array $in) {
       $od = ($_GET['overdue'] ?? '1') !== '0';
       $w[] = "((s.date >= " . db()->quote($from) . " AND s.date <= " . db()->quote($till) . ")" . ($od ? " OR (s.date <> '' AND s.date < " . db()->quote($from) . ")" : '') . ')';
       $rs = rows('SELECT s.id, s.ticket_id, s.customer_id, s.contract_id, s.date, s.type, s.status, s.notes, s.assigned_to, u.name assigned_name,
-          t.no ticket_no, t.title, t.details, t.category, t.priority, c.name, c.phone, c.alt_phone, c.address, c.district, c.consumer_no, c.lat, c.lng,
+          t.no ticket_no, t.title, t.details, t.category, t.priority, c.name, c.phone, c.alt_phone, c.address, c.district, c.pincode, c.consumer_no, c.lat, c.lng,
           pl.name plan_name, a.price plan_price, a.start plan_start, a.end plan_end, pl.includes plan_includes
         FROM services s JOIN tickets t ON t.id=s.ticket_id LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN users u ON u.id=s.assigned_to
           LEFT JOIN amc_contracts a ON a.id=s.contract_id LEFT JOIN amc_plans pl ON pl.id=a.plan_id
@@ -671,7 +673,7 @@ function svc_job_handle($a, array $in) {
           'overdue' => $r['date'] !== '' && $r['date'] < $from, 'assigned_name' => (string)($r['assigned_name'] ?? ''), 'priority' => (string)$r['priority'], 'category' => (string)$r['category'],
           'title' => (string)$r['title'], 'details' => (string)$r['details'], 'notes' => trim(svc_set_no_sign((string)$r['notes'], '')),
           'customer' => ['id' => (int)$r['customer_id'], 'name' => (string)$r['name'], 'phone' => (string)$r['phone'], 'alt_phone' => (string)$r['alt_phone'], 'address' => (string)$r['address'],
-            'district' => (string)$r['district'], 'consumer_no' => (string)$r['consumer_no'], 'lat' => (float)$r['lat'] ?: null, 'lng' => (float)$r['lng'] ?: null],
+            'district' => (string)$r['district'], 'pincode' => (string)$r['pincode'], 'consumer_no' => (string)$r['consumer_no'], 'lat' => (float)$r['lat'] ?: null, 'lng' => (float)$r['lng'] ?: null],
           'plant' => ['capacity' => $p['capacity'], 'panel_make' => $p['panel_make'], 'panel_wattage' => $p['panel_wattage'], 'panel_count' => $p['panel_count'], 'inverter_make' => $p['inverter_make'],
             'inverter_capacity' => $p['inverter_capacity'], 'system_type' => $p['system_type'], 'warranty' => $p['warranty'], 'dcr_date' => $dcr],
           'plan' => $plan, 'last_service' => $last]; }
@@ -698,21 +700,32 @@ function svc_job_handle($a, array $in) {
       if (array_key_exists('rating', $ch)) svc_rating_check($j['id']); /* a low rating on a finished job: the managers hear once (api/service_more.php) */
       out(['ok' => true, 'changed' => array_keys($ch)]);
 
-    case 'job_finish': /* POST {id, …the job_update fields}: saves them, checks what is required, numbers the report, writes the meter reading, resolves the ticket */
+    case 'job_finish': /* POST {id, …the job_update fields}: saves them, checks what is required, numbers the report, writes the meter reading, resolves the ticket.
+                          paper = 1 (Finish from the paper sheet, owner 2026-12-12): the photo of the signed paper job sheet stands for the checklist and the
+                          signature; done_on = the day the visit was done (the sheet may be entered later, not in the future). */
       need('service', true); [$j, $t] = svc_job($in['id'] ?? 0); svc_job_lock($j);
+      $paper = !empty($in['paper']); $hasSheet = (bool)row("SELECT 1 FROM service_files WHERE job_id=? AND slot='sheet'", [(int)$j['id']]);
+      if ($paper && !$hasSheet) fail('Add the photo of the filled job sheet first');
+      $on = $paper ? svc_date($in['done_on'] ?? '') : ''; if ($paper && trim((string)($in['done_on'] ?? '')) !== '' && $on === '') fail('Pick a proper date for the visit');
+      if ($on !== '' && $on > date('Y-m-d')) fail('The visit date cannot be in the future');
+      if ($on !== '' && $on < date('Y-m-d', strtotime('-90 days'))) fail('The visit date is more than 90 days ago');
+      $day = $on; if ($on === date('Y-m-d')) $on = ''; /* $day: the visit's own date becomes the day it was done */
       svc_job_set($j['id'], svc_changed(svc_job_fields($in, $j), $j)); [$j] = svc_job($j['id']);
       $hasSign = (bool)row("SELECT 1 FROM service_files WHERE job_id=? AND slot='sign'", [(int)$j['id']]);
-      $miss = svc_job_missing(svc_json_arr($j['checklist']), $j['work_done'], $hasSign, svc_no_sign($j['notes']), svc_works($j['works'] ?? ''));
+      $miss = svc_job_missing(svc_json_arr($j['checklist']), $j['work_done'], $hasSign, svc_no_sign($j['notes']), svc_works($j['works'] ?? ''), $paper || $hasSheet);
       if ($miss) fail('Still needed before finishing: ' . implode(', ', $miss));
+      $at = $on !== '' ? gmdate('Y-m-d H:i:s', strtotime("$on 12:00")) : null; /* an earlier day: noon that day (UTC, like CURRENT_TIMESTAMP) */
       $rd = svc_json_arr($j['readings']); $kwh = isset($rd['gen_kwh']) && is_numeric($rd['gen_kwh']) ? (float)$rd['gen_kwh'] : null;
       db()->exec('BEGIN IMMEDIATE');
       try { $no = (string)$j['report_no'] !== '' ? $j['report_no'] : svc_job_no();
-        q("UPDATE services SET status='Done', report_no=?, done_at=CURRENT_TIMESTAMP, started_at=COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id=?", [$no, (int)$j['id']]);
+        if ($at) q("UPDATE services SET status='Done', report_no=?, done_at=?, started_at=CASE WHEN started_at IS NULL OR started_at > ? THEN ? ELSE started_at END WHERE id=?", [$no, $at, $at, $at, (int)$j['id']]);
+        else q("UPDATE services SET status='Done', report_no=?, done_at=CURRENT_TIMESTAMP, started_at=COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id=?", [$no, (int)$j['id']]);
+        if ($day !== '') q('UPDATE services SET date=? WHERE id=?', [$day, (int)$j['id']]);
         q('DELETE FROM gen_readings WHERE job_id=?', [(int)$j['id']]); /* finished again after a reopen: one reading per job */
-        if ($kwh !== null) q("INSERT INTO gen_readings(customer_id,date,kwh,source,job_id,user) VALUES(?,?,?,'Job',?,?)", [(int)$t['customer_id'], date('Y-m-d'), $kwh, (int)$j['id'], $_SESSION['name'] ?? '']);
+        if ($kwh !== null) q("INSERT INTO gen_readings(customer_id,date,kwh,source,job_id,user) VALUES(?,?,?,'Job',?,?)", [(int)$t['customer_id'], $on ?: date('Y-m-d'), $kwh, (int)$j['id'], $_SESSION['name'] ?? '']);
         db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
       $wk = svc_works($j['works'] ?? '');
-      svc_log($t['id'], 'job_done', 'Visit done · ' . $no . ' · ' . $j['type'] . ($wk ? ' · ' . implode(', ', $wk) : '') . ($j['work_done'] !== '' ? ' · ' . mb_substr($j['work_done'], 0, 200) : '') . ($hasSign ? '' : ' · ' . SVC_NO_SIGN . svc_no_sign($j['notes'])));
+      svc_log($t['id'], 'job_done', 'Visit done · ' . $no . ' · ' . $j['type'] . ($wk ? ' · ' . implode(', ', $wk) : '') . ($j['work_done'] !== '' ? ' · ' . mb_substr($j['work_done'], 0, 200) : '') . ($paper || $hasSheet ? ' · from the paper job sheet' . ($on !== '' ? ', done on ' . svc_dm($on) : '') : ($hasSign ? '' : ' · ' . SVC_NO_SIGN . svc_no_sign($j['notes']))));
       $others = (int)row("SELECT COUNT(*) n FROM services WHERE ticket_id=? AND id<>? AND status IN ('Scheduled','In progress')", [(int)$t['id'], (int)$j['id']])['n'];
       if (!$others) svc_ticket_follow(svc_ticket($t['id']), 'Resolved', 'visit ' . $no . ' done');
       audit('svc_job_done', 'services', (int)$j['id'], svc_label($j, $t) . ' · ' . $no);

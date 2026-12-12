@@ -2414,3 +2414,14 @@ table.stack.sdk-tbl tr.row{position:relative}
 .sdb-sum{margin:0;font-size:13px;color:var(--muted)}.sdb-sum[hidden]{display:none}
 @media(max-width:560px){#sdsar{gap:14px}}
 @media(max-width:560px){.sdc-bar .sp{display:none}.sdc-bar .btn{flex:1 1 auto;justify-content:center}.sdb-tb th:nth-child(3),.sdb-tb td:nth-child(3){display:none}}
+/* job card › Finish from paper sheet (owner 2026-12-12, "build 3") */
+.sdk-jpaper{display:flex;align-items:center;gap:12px;margin-top:12px;padding:10px 12px;border:1px dashed var(--line-strong);border-radius:12px;background:var(--page)}
+.sdk-jpaper>.i{width:20px;height:20px;flex:none;background:var(--blue)}
+.sdk-jpaper>span{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}.sdk-jpaper small{font-size:12px}
+.sdp-hint{margin:0 0 8px}
+.sdp-ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.sdp-ph .sv-ph{aspect-ratio:3/4}
+.sdp-ph .sdp-add{grid-column:1/-1;min-height:88px}
+.sdk-jsheet{margin-bottom:14px}.sdk-jsheet h4{margin:0 0 8px;font-size:14px}.sdk-jsheet .sv-ph{aspect-ratio:3/4}.sdk-jsheet small{display:block;margin-top:6px}
+@media(max-width:560px){.sdk-jpaper{flex-wrap:wrap}.sdk-jpaper .btn{width:100%;justify-content:center}}
+.sdk-repb a.btn{display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}

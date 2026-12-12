@@ -373,3 +373,56 @@ test('visitLayout: the technician visit list PDF pages', () => {
   big.pages.forEach(p => { const nums = p.ops.filter(o => o.t === 'text' && /^\d+\.$/.test(o.txt)).length, custs = p.ops.filter(o => o.t === 'text' && o.txt === 'Customer').length; assert.strictEqual(nums, custs, 'a visit is not split'); });
   assert.ok(txt(SVC.visitLayout({ company: {}, tech: 'Anil', from: '2027-03-15', to: '2027-03-15', rows: [] })).includes('No open visits for these days.'));
 });
+test('visitPlan: by place, the day route to Google Maps (owner 2026-12-12, "build 4")', () => {
+  const cu = (n, d, o) => Object.assign({ name: n, phone: '9446000001', address: 'House ' + n, district: d, pincode: '', lat: null, lng: null }, o || {});
+  const row = (id, c, o) => Object.assign({ id, ticket_no: 'SRV-' + id, date: '2027-03-15', type: 'Periodic maintenance', status: 'Scheduled', overdue: false, customer: c, plant: {}, title: '', details: '', notes: '' }, o || {});
+  const rows = [row(1, cu('Zed', 'Vithura')), row(2, cu('Amy', 'Nedumangad', { pincode: '695541' })), row(3, cu('Bob', 'Nedumangad', { pincode: '695100', lat: 8.6, lng: 77.0 })), row(4, cu('Cal', '')),
+    row(5, cu('Dee', 'Palode'), { overdue: true, date: '2027-03-10' })];
+  const P = SVC.visitPlan({ tech: 'Anil', from: '2027-03-15', to: '2027-03-15', rows });
+  assert.deepStrictEqual(P.groups.map(g => g.rows.map(r => r.id)), [[5], [3, 2, 1, 4]], 'overdue first; then by place, PIN code within a place, no place last');
+  assert.deepStrictEqual([...P.num.entries()], [[5, 1], [3, 2], [2, 3], [1, 4], [4, 5]], 'numbered in that order');
+  assert.strictEqual(P.routes.length, 1, 'one route for the day, the overdue riding with it');
+  const rt = P.routes[0];
+  assert.deepStrictEqual(rt.nums, [2, 3, 1, 4, 5], 'Nedumangad (2 then 3), Palode (overdue 1), Vithura (4), then Cal with no place (a house name is still a stop)');
+  assert.strictEqual(rt.late, 1);
+  const u = new URL(rt.links[0].url);
+  assert.strictEqual(u.origin + u.pathname, 'https://www.google.com/maps/dir/');
+  assert.strictEqual(u.searchParams.get('api'), '1');
+  assert.strictEqual(u.searchParams.get('origin'), null, 'starts from where the phone is');
+  assert.strictEqual(u.searchParams.get('waypoints'), '8.6,77|House Amy, Nedumangad, 695541|House Dee, Palode|House Zed, Vithura', 'a map pin when there is one, else the address');
+  assert.strictEqual(u.searchParams.get('destination'), 'House Cal');
+  /* no address and no pin: left off, said */
+  const P2 = SVC.visitPlan({ tech: 'Anil', from: '2027-03-15', to: '2027-03-15', rows: [row(1, cu('A', 'X')), row(2, cu('B', 'Y')), row(3, { name: 'Nowhere' })] });
+  assert.deepStrictEqual(P2.routes[0].missing, [3]);
+  /* one stop: no route (its own map link is enough); Everyone: none (several technicians) */
+  assert.strictEqual(SVC.visitPlan({ tech: 'Anil', from: '2027-03-15', to: '2027-03-15', rows: [row(1, cu('A', 'X'))] }).routes.length, 0);
+  assert.strictEqual(SVC.visitPlan({ tech: 'Everyone', from: '2027-03-15', to: '2027-03-15', rows }).routes.length, 0);
+  /* a week: a route per day */
+  const wk = SVC.visitPlan({ tech: 'Anil', from: '2027-03-15', to: '2027-03-21', rows: [row(1, cu('A', 'X')), row(2, cu('B', 'Y')), row(3, cu('C', 'X'), { date: '2027-03-16' }), row(4, cu('D', 'Y'), { date: '2027-03-16' })] });
+  assert.deepStrictEqual(wk.routes.map(r => [r.date, r.nums]), [['2027-03-15', [1, 2]], ['2027-03-16', [3, 4]]]);
+});
+test('vlRoute: at most 10 stops a link, the next part from the last stop before', () => {
+  const st = Array.from({ length: 23 }, (_, i) => 'S' + (i + 1)), L = SVC.vlRoute(st);
+  assert.deepStrictEqual(L.map(l => [l.from, l.to]), [[1, 10], [11, 20], [21, 23]]);
+  const p2 = new URL(L[1].url).searchParams;
+  assert.strictEqual(p2.get('origin'), 'S10'); assert.strictEqual(p2.get('destination'), 'S20'); assert.strictEqual(p2.get('waypoints').split('|').length, 9);
+  assert.strictEqual(new URL(L[0].url).searchParams.get('waypoints').split('|').length, 9);
+  assert.strictEqual(new URL(SVC.vlRoute(['A', 'B'])[0].url).searchParams.get('waypoints'), 'A');
+});
+test('visitLayout: route box and place names in the PDF', () => {
+  const cu = (n, d) => ({ name: n, phone: '', address: 'House ' + n, district: d });
+  const row = (id, c) => ({ id, ticket_no: 'SRV-' + id, date: '2027-03-15', type: 'Periodic maintenance', status: 'Scheduled', overdue: false, customer: c, plant: {}, title: '', details: '', notes: '' });
+  const L = SVC.visitLayout({ company: {}, tech: 'Anil', from: '2027-03-15', to: '2027-03-15', rows: [row(1, cu('Zed', 'Vithura')), row(2, cu('Amy', 'Nedumangad')), row(3, cu('Ann', 'Nedumangad'))] });
+  const t = L.pages[0].ops.filter(o => o.t === 'text').map(o => o.txt).join('\n'), at = s => t.indexOf(s);
+  assert.ok(t.includes('3 stops in this order: 1, 2, 3') && t.includes('Open the route in Google Maps'), 'route box');
+  assert.ok(at('Nedumangad · 2 visits') < at('Vithura · 1 visit') && at('Open the route') < at('Nedumangad · 2 visits'), 'place names in order, after the route');
+  assert.ok(L.pages[0].ops.some(o => o.t === 'link' && o.url.startsWith('https://www.google.com/maps/dir/?api=1')), 'the route link is tappable');
+  const one = SVC.visitLayout({ company: {}, tech: 'Anil', from: '2027-03-15', to: '2027-03-15', rows: [row(1, cu('Zed', 'Vithura')), row(2, cu('Amy', 'Vithura'))] });
+  assert.ok(!one.pages[0].ops.some(o => o.t === 'text' && /· \d+ visits?$/.test(o.txt) && o.txt.startsWith('Vithura')), 'one place only: no place name');
+});
+test('jobMissing: a photo of the signed paper sheet stands for the checklist and signature', () => {
+  assert.deepStrictEqual(SVC.jobMissing({ has_sheet: 1 }), ['Work done']);
+  assert.deepStrictEqual(SVC.jobMissing({ has_sheet: 1, works: ['Cleaning'] }), []);
+  assert.deepStrictEqual(SVC.jobMissing({ has_sheet: 1, works: ['Other issue'] }), ['Work done']);
+  assert.deepStrictEqual(SVC.jobMissing({ works: ['Cleaning'] }), ['Checklist', 'Customer signature']);
+});

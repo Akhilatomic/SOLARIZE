@@ -102,7 +102,7 @@ async function sdkJobCard(jid, tid) {
   const j = d.job, t = d.ticket, c = d.customer || {}, p = d.plant || {}, done = j.status === 'Done', cancelled = j.status === 'Cancelled';
   const w = !!d.can_write, ed = w && !done && !cancelled, rateEd = w && !cancelled;
   const redraw = () => { if (nav === ROUTE_N) sdkJobCard(jid, t.id); };
-  const files = k => d.files.filter(f => f.slot === k), sign = files('sign').slice(-1)[0];
+  const files = k => d.files.filter(f => f.slot === k), sign = files('sign').slice(-1)[0], sheet = files('sheet');
   const CK = SVC.jobChecklist(d.checklist, j.checklist), RD = Object.assign({}, j.readings || {});
   let rating = +j.rating || 0;
   const tel = sdkTel(c.phone), tel2 = sdkTel(c.alt_phone), map = c.lat && c.lng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.lat + ',' + c.lng)}` : c.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([c.address, c.district].filter(Boolean).join(', '))}` : '';
@@ -118,6 +118,7 @@ async function sdkJobCard(jid, tid) {
      <h2>${esc(j.type || 'Visit')} <span class="sdk-jcu">${esc(c.name || '')}</span></h2>
      <div class="sdk-pills">${sdkPill(j.status, SDK_JST)}${j.report_no ? ' ' + pill(j.report_no, 'g') : ''} ${sdkWarr(t.warranty)}${t.category ? ' ' + pill(t.category) : ''}</div>
      <div class="sdk-meta"><span><i class="i i-calendar"></i>${esc(j.date ? dshort(j.date) : 'No date')}</span><span><i class="i i-user"></i>${esc(j.assigned_name || j.technician || 'Nobody yet')}</span>${c.district ? `<span><i class="i i-pin"></i>${esc(c.district)}</span>` : ''}</div>
+     ${ed ? `<div class="sdk-jpaper"><i class="i i-file"></i><span><b>Filled in the paper job sheet?</b><small class="mut">Take a photo of it, tick the work and finish. The checklist and signature need not be typed again.</small></span><button type="button" class="btn sec sm" id="sdjpaper">Finish from paper sheet</button></div>` : ''}
      ${done ? `<div class="sdk-jdone"><i class="i i-check"></i><span>Finished ${esc(sdkUtc(j.done_at))}${j.report_no ? ' · report ' + esc(j.report_no) : ''}</span><span class="sp"></span>
         <button type="button" class="btn sm" id="sdjrep"><i class="i i-file"></i> Report</button>${d.can_manage ? '<button type="button" class="btn sec sm" id="sdjre">Reopen</button>' : ''}</div>` : ''}
      ${cancelled ? `<div class="sdk-jdone sdk-jcan"><i class="i i-x"></i><span>This visit was cancelled.</span>${d.can_manage ? '<span class="sp"></span><button type="button" class="btn sec sm" id="sdjre">Reopen</button>' : ''}</div>` : ''}
@@ -143,11 +144,12 @@ async function sdkJobCard(jid, tid) {
       <label for="sdjwd">What was done <small class="mut">· needed for Other issue</small></label><textarea id="sdjwd" rows="4" ${SPELL} placeholder="Cleaned panels, tightened DC connectors, reset the inverter…" ${dis}>${esc(j.work_done || '')}</textarea>
       ${fin ? `<label for="sdjch">Charge to the customer (₹)</label>${finW && ed ? `<input id="sdjch" type="number" min="0" step="0.01" inputmode="decimal" value="${+j.charge || ''}" placeholder="0 = free (warranty / AMC)">` : `<p>${+j.charge ? esc(inr(j.charge)) : '<span class="mut">No charge</span>'}</p>`}` : ''}</div>`)}
    ${sec(7, 'Customer signature', `<div class="card sdk-sig">
+      ${sheet.length ? `<div class="sdk-jsheet"><h4>Paper job sheet</h4><div class="sv-grid">${thumbs('sheet')}</div><small class="mut">The checklist and the customer’s signature are on this sheet.</small></div>` : ''}
       ${sign ? `<div class="sdk-sigimg"><img src="${esc(sdkJobImg(sign.id))}" alt="Customer signature"><small class="mut">Signed · ${esc(sdkUtc(sign.created))}</small></div>${ed ? '<button type="button" class="btn sec sm" id="sdjresign"><i class="i i-pencil"></i> Sign again</button>' : ''}` : ''}
-      ${ed ? `<div class="sdk-pad"${sign ? ' hidden' : ''}><canvas id="sdjcv" aria-label="Signature pad: sign with a finger, pen or mouse"></canvas><span class="sdk-padl">Customer signs here</span>
-        <div class="sdk-padb"><button type="button" class="btn sec sdk-tap" id="sdjclr">Clear</button><button type="button" class="btn sdk-tap" id="sdjsgn"><i class="i i-check"></i> Save signature</button></div></div>` : !sign ? '<div class="sv-empty">Not signed.</div>' : ''}
+      ${ed ? `<div class="sdk-pad"${sign || sheet.length ? ' hidden' : ''}><canvas id="sdjcv" aria-label="Signature pad: sign with a finger, pen or mouse"></canvas><span class="sdk-padl">Customer signs here</span>
+        <div class="sdk-padb"><button type="button" class="btn sec sdk-tap" id="sdjclr">Clear</button><button type="button" class="btn sdk-tap" id="sdjsgn"><i class="i i-check"></i> Save signature</button></div></div>` : !sign && !sheet.length ? '<div class="sv-empty">Not signed.</div>' : ''}
       <label for="sdjsn">Signed by (name)</label><input id="sdjsn" value="${esc(j.sign_name || '')}" placeholder="Customer or the person at the site" ${dis}>
-      ${!sign ? `<label for="sdjns">Could not sign? Say why</label><input id="sdjns" value="${esc(j.no_sign_reason || '')}" placeholder="e.g. Customer away, the tenant was at the site" ${SPELL} ${dis}>` : ''}</div>`)}
+      ${!sign && !sheet.length ? `<label for="sdjns">Could not sign? Say why</label><input id="sdjns" value="${esc(j.no_sign_reason || '')}" placeholder="e.g. Customer away, the tenant was at the site" ${SPELL} ${dis}>` : ''}</div>`)}
    ${sec(8, 'Customer rating', `<div class="card"><div class="sdk-stars" role="radiogroup" aria-label="Rating">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" data-star="${n}" class="${n <= rating ? 'on' : ''}" aria-checked="${n === rating}" aria-label="${n} star${n > 1 ? 's' : ''}" ${rateEd ? '' : 'disabled'}>${SDK_STAR}</button>`).join('')}<span class="mut" id="sdjrt">${rating ? rating + ' of 5' : 'Not rated'}</span></div>
       <label for="sdjfb">Comment</label><textarea id="sdjfb" rows="2" ${SPELL} placeholder="What the customer said about the visit" ${rateEd ? '' : 'disabled'}>${esc(j.feedback || '')}</textarea></div>`)}
    ${rateEd ? `<div class="sv-bar sdk-jbar"><span class="mut" id="sdjmsg"></span><span class="sp"></span>${d.can_manage ? '<button type="button" class="ib" id="sdjdel" title="Delete job" aria-label="Delete job"><i class="i i-trash"></i></button>' : ''}<button type="button" class="btn sec sdk-tap" id="sdjsave">Save</button>${ed ? '<button type="button" class="btn ok sdk-tap" id="sdjfin"><i class="i i-check"></i> Finish job</button>' : ''}</div>` : ''}`;
@@ -161,9 +163,9 @@ async function sdkJobCard(jid, tid) {
     if ($('#sdjch')) o.charge = $('#sdjch').value === '' ? 0 : +$('#sdjch').value;
     return o; };
   const stat = () => { const g = grab(), ans = g.checklist.filter(x => x.state).length, rdn = Object.keys(g.readings).length, ph = files('before').length + files('after').length;
-    [[!!j.started_at || done, j.started_at || done ? 'Started' : 'Not started'], [ans === g.checklist.length && ans > 0, `${ans} of ${g.checklist.length} answered`], [rdn > 0, rdn ? `${rdn} noted` : 'None yet'],
+    [[!!j.started_at || done, j.started_at || done ? 'Started' : 'Not started'], [(ans === g.checklist.length && ans > 0) || (!!sheet.length && !ans), sheet.length && !ans ? 'On the paper sheet' : `${ans} of ${g.checklist.length} answered`], [rdn > 0, rdn ? `${rdn} noted` : 'None yet'],
      [files('before').length > 0 && files('after').length > 0, ph ? `${files('before').length} before · ${files('after').length} after` : 'No photos'], [d.spares_used.length > 0, d.spares_used.length ? `${d.spares_used.length} item${d.spares_used.length > 1 ? 's' : ''}` : 'None'],
-     [!SVC.jobMissing({ checklist: [{ state: 'OK' }], has_sign: 1, works: g.works, work_done: g.work_done }).length, g.works.length ? g.works.join(', ') : g.work_done.trim() ? 'Written' : 'Required'], [!!sign || (g.no_sign_reason || '').trim().length >= 3, sign ? 'Signed' : (g.no_sign_reason || '').trim().length >= 3 ? 'Not signed, reason given' : 'Required'], [rating > 0, rating ? rating + ' of 5' : 'Not rated']]
+     [!SVC.jobMissing({ checklist: [{ state: 'OK' }], has_sign: 1, works: g.works, work_done: g.work_done }).length, g.works.length ? g.works.join(', ') : g.work_done.trim() ? 'Written' : 'Required'], [!!sign || !!sheet.length || (g.no_sign_reason || '').trim().length >= 3, sign ? 'Signed' : sheet.length ? 'On the paper sheet' : (g.no_sign_reason || '').trim().length >= 3 ? 'Not signed, reason given' : 'Required'], [rating > 0, rating ? rating + ' of 5' : 'Not rated']]
       .forEach(([ok, text], i) => { const nv = $(`[data-sdjnv="${i + 1}"]`), st = $(`[data-sdjst="${i + 1}"]`); if (nv) { nv.textContent = text; nv.closest('button').classList.toggle('svdn', ok); } if (st) { st.textContent = ok ? (i === 4 && !d.spares_used.length ? 'None' : 'Done') : text; st.closest('.sv-sec').classList.toggle('svdn', ok); } }); };
   stat();
   $$('[data-sdjgo]').forEach(b => b.onclick = () => { const el = $('#sdjs' + b.dataset.sdjgo); if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); });
@@ -209,7 +211,7 @@ async function sdkJobCard(jid, tid) {
   if ($('#sdjfin')) $('#sdjfin').onclick = async e => {
     const b = e.currentTarget; /* read before any await: the browser clears currentTarget once the click has been handled */
     if (b.disabled) return; /* a second press while the question is open */
-    const g = grab(), miss = SVC.jobMissing({ checklist: g.checklist, work_done: g.work_done, works: g.works, has_sign: !!sign, no_sign_reason: g.no_sign_reason });
+    const g = grab(), miss = SVC.jobMissing({ checklist: g.checklist, work_done: g.work_done, works: g.works, has_sign: !!sign, has_sheet: !!sheet.length, no_sign_reason: g.no_sign_reason });
     if (pad && pad.dirty && !sign) return sayBad('Press Save signature first, or clear the box');
     if (miss.length) { sayBad('Still needed: ' + miss.join(', ')); const k = { Checklist: 2, 'Work done': 6, 'Customer signature': 7 }[miss[0]]; const el = $('#sdjs' + k); if (el) el.scrollIntoView({ block: 'start' }); return; }
     b.disabled = true;
@@ -220,6 +222,11 @@ async function sdkJobCard(jid, tid) {
     if (nav !== ROUTE_N) return;
     redraw(); sdkReport(d2, null);
   };
+  /* Finish from the paper sheet: what is typed on the card is saved first and goes into the window */
+  if ($('#sdjpaper')) $('#sdjpaper').onclick = async () => { if (!await keep()) return;
+    sdkPaperFinish(d, Object.assign({}, j, grab()), keep, async fin => { if (!fin) return redraw(); dirty = false;
+      let d2; try { d2 = await api('service', 'job_get', undefined, '&id=' + (+j.id)); } catch (x) { return redraw(); }
+      if (nav !== ROUTE_N) return; redraw(); sdkReport(d2, null); }); };
   /* leaving with unsaved typing: save it on the way out */
   const leave = () => { window.removeEventListener('hashchange', leave); if (pad) pad.stop(); if (dirty && rateEd) save().catch(() => { }); };
   window.addEventListener('hashchange', leave);
@@ -234,9 +241,10 @@ function sdkReportHtml(d) {
   const rows = (j.checklist || []).filter(x => x.item);
   const inv = (p.inverters || []).filter(x => x.make || x.serial).map(x => [x.make, x.serial && 'S/N ' + x.serial].filter(Boolean).join(' ')).join(', ') || [p.inverter_make, p.inverter_capacity && p.inverter_capacity + ' kW'].filter(Boolean).join(' ');
   const ph = k => d.files.filter(f => f.slot === k).slice(0, 4);
-  const sign = d.files.filter(f => f.slot === 'sign').slice(-1)[0];
+  const sign = d.files.filter(f => f.slot === 'sign').slice(-1)[0], sheets = d.files.filter(f => f.slot === 'sheet');
+  const paper = sheets.length > 0 && !rows.some(x => x.state); /* finished from the paper sheet: its photo is the next page(s) */
   const meta = [['Report no.', j.report_no || 'Draft'], ['Date', j.done_at ? sdkUtc(j.done_at).replace(/,.*$/, '') : dshort(today())], ['Ticket', [t.no, t.category].filter(Boolean).join(' · ')],
-    ['Visit', j.type], ['Technician', j.assigned_name || j.technician || ''], ['Time on site', [j.started_at && sdkUtc(j.started_at), j.done_at && sdkUtc(j.done_at).replace(/^.*, /, '')].filter(Boolean).join(' – ')]];
+    ['Visit', j.type], ['Technician', j.assigned_name || j.technician || ''], ['Time on site', paper ? '' : [j.started_at && sdkUtc(j.started_at), j.done_at && sdkUtc(j.done_at).replace(/^.*, /, '')].filter(Boolean).join(' – ')]];
   const rd = SDK_READ.filter(([k]) => R[k]).map(([k, l]) => `<div><span>${esc(l)}:</span><b>${esc(R[k])}</b></div>`).join('');
   const stateHtml = s => s === 'OK' ? '<span class="sdk-ok">OK</span>' : s === 'Issue' ? '<span class="sdk-is">Issue</span>' : s === 'NA' ? 'N/A' : '—';
   return `<div class="doc">
@@ -245,7 +253,8 @@ function sdkReportHtml(d) {
    <div class="dbs"><div class="dbox"><h4>Customer</h4><b>${esc(c.name || '')}</b><div>${esc([c.address, c.district, c.pincode].filter(Boolean).join(', '))}</div><div>${esc([c.phone, c.consumer_no && 'Consumer no. ' + c.consumer_no].filter(Boolean).join(' · '))}</div></div>
     <div class="dbox"><h4>Plant</h4><div>${esc([p.capacity && p.capacity + ' kW', p.system_type].filter(Boolean).join(' · ') || '—')}</div><div>${esc([p.panel_make, p.panel_wattage && p.panel_wattage + ' W', p.panel_count && '× ' + p.panel_count].filter(Boolean).join(' '))}</div><div>${esc(inv ? 'Inverter: ' + inv : '')}</div></div></div>
    ${t.title || t.details ? `<div class="dbox"><h4>Complaint</h4>${esc(t.title || '')}${t.details ? `<div class="dsmall">${esc(t.details)}</div>` : ''}</div>` : ''}
-   ${rows.length ? `<table class="dt"><thead><tr><th>#</th><th>Checked</th><th>Result</th><th>Note</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.item)}</td><td>${stateHtml(x.state)}</td><td>${esc(x.note || '')}</td></tr>`).join('')}</tbody></table>` : ''}
+   ${paper ? `<div class="dbox"><h4>Checklist and signature</h4>Filled in at the site and signed on the paper job sheet: page${sheets.length > 1 ? `s 2–${sheets.length + 1}` : ' 2'} of this report.</div>` : ''}
+   ${rows.length && !paper ? `<table class="dt"><thead><tr><th>#</th><th>Checked</th><th>Result</th><th>Note</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.item)}</td><td>${stateHtml(x.state)}</td><td>${esc(x.note || '')}</td></tr>`).join('')}</tbody></table>` : ''}
    ${rd ? `<div class="dbox"><h4>Readings</h4><div class="sdk-rrd">${rd}</div></div>` : ''}
    <div class="dbox"><h4>Work done</h4>${(j.works || []).length ? `<div><b>${esc(j.works.join(' · '))}</b></div>` : ''}<div class="dsmall">${esc(j.work_done || '')}</div></div>
    ${d.spares_used.length ? `<table class="dt"><thead><tr><th>Spare part used</th><th class="r">Qty</th></tr></thead><tbody>${d.spares_used.map(u => `<tr><td>${esc(u.name || '')}</td><td class="r">${esc(String(+u.qty))} ${esc(u.unit || '')}</td></tr>`).join('')}</tbody></table>` : ''}
@@ -254,7 +263,7 @@ function sdkReportHtml(d) {
    ${j.rating || j.feedback ? `<div class="dbox"><h4>Customer rating</h4>${j.rating ? `<b>${+j.rating} of 5</b>` : ''}${j.feedback ? `<div class="dsmall">${esc(j.feedback)}</div>` : ''}</div>` : ''}
    ${sdkRepCharge(d)}
    <div class="dsig"><div>${esc(j.assigned_name || j.technician || '')}<br>Technician, ${esc(co.name || '')}</div>
-    <div class="sdk-rsg">${sign ? `<img src="${esc(sdkJobImg(sign.id))}" alt="">` : j.no_sign_reason ? `<small>Not signed: ${esc(j.no_sign_reason)}</small><br>` : ''}${esc(j.sign_name || '')}${j.sign_name ? '<br>' : ''}Customer signature</div></div>
+    <div class="sdk-rsg">${sign ? `<img src="${esc(sdkJobImg(sign.id))}" alt="">` : paper ? '<small>Signed on the paper job sheet</small><br>' : j.no_sign_reason ? `<small>Not signed: ${esc(j.no_sign_reason)}</small><br>` : ''}${esc(j.sign_name || '')}${j.sign_name ? '<br>' : ''}Customer signature</div></div>
   </div>`;
 }
 /* the charge on the report only for someone who may see money (the server sends it only then) */
@@ -264,7 +273,8 @@ async function sdkReport(d, btn) {
   const j = d.job, c = d.customer || {}, name = (typeof acFileName === 'function' ? acFileName('Service report', j.report_no, c.name) : `Service report ${j.report_no || ''}.pdf`);
   const html = sdkReportHtml(d);
   if (btn) btn.disabled = true;
-  let file = null; try { file = await acPdfFromHtml(html, DOC_CSS + SDK_REP_CSS, name); } catch (e) { toast('The PDF could not be made: ' + (e.message || e), true); } finally { if (btn) btn.disabled = false; }
+  const sheets = d.files.filter(f => f.slot === 'sheet').map(f => f.id), paper = sheets.length > 0 && !(j.checklist || []).some(x => x && x.state);
+  let file = null; try { file = paper ? await sdkPdfPlusPhotos(html, DOC_CSS + SDK_REP_CSS, name, sheets, `Paper job sheet · ${j.report_no || ''} · ${c.name || ''}`) : await acPdfFromHtml(html, DOC_CSS + SDK_REP_CSS, name); } catch (e) { toast('The PDF could not be made: ' + (e.message || e), true); } finally { if (btn) btn.disabled = false; }
   let kept = null; if (file && j.report_no) kept = await docKeep(c.id, 'service:' + j.id, 'Service report ' + j.report_no, name, file);
   const m = modal(`<div class="lvm">
    <div class="lvh"><span class="lvi"><i class="i i-file"></i></span><div><h2>Service report ${esc(j.report_no || '')}</h2><small>${esc(c.name || '')}${kept ? ' · kept on the customer’s Documents' : ''}</small></div><button class="lvx" id="sdrx" type="button" title="Close"><i class="i i-x"></i></button></div>
@@ -278,7 +288,90 @@ async function sdkReport(d, btn) {
   $('#sdrwa', m).onclick = () => { const phone = String(c.phone || '').trim(); if (!phone.replace(/\D/g, '')) return toast('This customer has no phone number', true);
     const text = `Dear ${c.name || 'customer'},\n\nThank you for your time. Please find attached the service report ${j.report_no || ''} for the ${j.type || 'service'} visit to your solar plant.\n\nRegards,\n${(ME || {}).name || ''}\n${(d.company || {}).name || ''}`;
     acWaFile(file, phone, text, null); };
-  $('#sdrpr', m).onclick = () => printDoc('Service report ' + (j.report_no || ''), `<style>${SDK_REP_CSS}</style>${html}`, true);
+  /* with the paper sheet the PDF has more than one page: print that */
+  $('#sdrpr', m).onclick = () => { if (paper && file) { const u = URL.createObjectURL(file); window.open(u, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(u), 120000); return; }
+    printDoc('Service report ' + (j.report_no || ''), `<style>${SDK_REP_CSS}</style>${html}`, true); };
+}
+/* the report page, then each photo on a page of its own (fitted, with a small caption): the paper job sheet after the service report */
+async function sdkPdfPlusPhotos(html, css, name, ids, caption) {
+  await qpLibs();
+  const W = 595.28, H = 841.89, pdf = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4', orientation: 'portrait', compress: true });
+  const host = document.createElement('div'); host.className = 'acx-pdf'; host.setAttribute('aria-hidden', 'true');
+  host.style.cssText = 'position:absolute;left:-12000px;top:0;width:794px;background:#fff;pointer-events:none';
+  host.innerHTML = `<style>${acScope(css, '.acx-pdf')}</style>${html}`; document.body.appendChild(host);
+  try {
+    const el = host.querySelector('.doc') || host.lastElementChild;
+    Object.assign(el.style, { width: '794px', maxWidth: '794px', margin: '0', boxSizing: 'border-box', boxShadow: 'none', borderRadius: '0' });
+    await Promise.all([...host.querySelectorAll('img')].map(i => i.complete && i.naturalWidth ? 0 : i.decode().catch(() => 0)));
+    const cv = await window.html2canvas(el, { scale: 2, backgroundColor: '#fff', logging: false, useCORS: false });
+    let w = W, h = cv.height * W / cv.width; if (h > H) { w = W * H / h; h = H; }
+    pdf.addImage(qpJpeg(cv), 'JPEG', (W - w) / 2, 0, w, h); cv.width = cv.height = 0;
+  } finally { host.remove(); }
+  for (let i = 0; i < ids.length; i++) {
+    const img = new Image(); img.src = sdkJobImg(ids[i]); await img.decode();
+    const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+    cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+    const mw = W - 48, mh = H - 72; let w = mw, h = cv.height * mw / cv.width; if (h > mh) { w = w * mh / h; h = mh; }
+    pdf.addPage('a4', 'portrait'); pdf.addImage(qpJpeg(cv), 'JPEG', (W - w) / 2, 30, w, h); cv.width = cv.height = 0;
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor('#6e6e73');
+    pdf.text(acPdfTxt(`${caption}${ids.length > 1 ? ` · page ${i + 1} of ${ids.length}` : ''}`), 24, H - 20);
+  }
+  pdf.setProperties({ title: String(name || '').replace(/\.pdf$/i, '') });
+  return new File([pdf.output('blob')], name || 'Document.pdf', { type: 'application/pdf' });
+}
+
+/* Finish from the paper sheet (owner 2026-12-12, "build 3"): the technician filled in the printed job sheet at the site and the customer
+   signed it. Its photo (a page or more) stands for the checklist and the signature: add the photo, tick the work, the day it was done,
+   the meter reading and the charge if any, and finish. The report gets the sheet as its next pages. jj = the job with what the card shows. */
+function sdkPaperFinish(d, jj, keep, after) {
+  const j = jj, c = d.customer || {}, t0 = today(), sheets = d.files.filter(f => f.slot === 'sheet').map(f => f.id);
+  const RD = Object.assign({}, j.readings || {}), finW = !!d.fin && !!d.fin_write, day0 = j.date && j.date <= t0 ? j.date : t0;
+  const min = (() => { const x = new Date(t0 + 'T12:00:00'); x.setDate(x.getDate() - 90); return x.toISOString().slice(0, 10); })();
+  const m = modal(`<div class="lvm">
+   <div class="lvh"><span class="lvi"><i class="i i-file"></i></span><div><h2>Finish from paper sheet</h2><small>${esc(j.type || 'Visit')} · ${esc(c.name || '')}</small></div><button class="lvx" data-x type="button" title="Close"><i class="i i-x"></i></button></div>
+   <div class="lvb">
+    <div><label>Photo of the filled job sheet <em>*</em></label>
+     <p class="mut u-fs13 sdp-hint">With the customer’s signature on it. The checklist and the signature on the paper count, so they need not be typed again.</p>
+     <div class="sdp-ph" id="sdpph"></div></div>
+    <div class="two"><div><label for="sdpon">Visit done on</label><input type="date" id="sdpon" value="${day0}" min="${min}" max="${t0}"></div>
+     <div><label for="sdpkwh">Generation meter (kWh) <span class="mut u-fw400">· optional</span></label><input id="sdpkwh" inputmode="decimal" value="${esc(RD.gen_kwh || '')}" placeholder="From the sheet"></div></div>
+    <div><label>Work done</label><div class="sdk-wks">${SVC.WORKS.map(w => `<label class="sdk-wk"><input type="checkbox" data-pwk="${esc(w)}" ${(j.works || []).includes(w) ? 'checked' : ''}><span>${esc(w)}</span></label>`).join('')}</div>
+     <label for="sdpwd">What was done <span class="mut u-fw400">· needed for Other issue</span></label><textarea id="sdpwd" rows="3" ${SPELL} placeholder="As written on the sheet">${esc(j.work_done || '')}</textarea></div>
+    <div class="two">${finW ? `<div><label for="sdpch">Charge to the customer (₹)</label><input id="sdpch" type="number" min="0" step="0.01" inputmode="decimal" value="${+j.charge || ''}" placeholder="0 = free"></div>` : ''}
+     <div><label for="sdpsn">Signed by <span class="mut u-fw400">· optional</span></label><input id="sdpsn" value="${esc(j.sign_name || '')}" placeholder="The name on the sheet"></div></div>
+   </div>
+   <div class="lvf"><button class="btn sec" data-x type="button">Cancel</button><button class="btn ok" id="sdpgo" type="button"><i class="i i-check"></i> Finish job</button></div></div>`);
+  m.classList.add('lvmod');
+  let changed = false; /* photos added or deleted: the card shows them when the window closes */
+  $$('[data-x]', m).forEach(x => x.onclick = () => { m.remove(); if (changed) after(false); });
+  const add = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+    inp.onchange = async () => { const list = [...inp.files]; if (!list.length) return; if (!await keep()) return;
+      const b = $('#sdpadd', m); b.disabled = true; let n = 0;
+      for (const f of list) { $('b', b).textContent = `Uploading ${++n} of ${list.length}…`;
+        try { const fd = new FormData(); fd.append('job_id', j.id); fd.append('slot', 'sheet'); fd.append('file', typeof svShrink === 'function' ? await svShrink(f) : f); const r = await api('service', 'upload', fd); sheets.push(+r.id); changed = true; } catch (e) { } }
+      draw(); };
+    inp.click(); };
+  const draw = () => {
+    $('#sdpph', m).innerHTML = sheets.map(id => `<div class="sv-ph"><a href="${esc(sdkJobImg(id))}" target="_blank" rel="noopener"><img src="${esc(sdkJobImg(id))}" alt="Job sheet photo"></a><button type="button" class="sv-del" data-pdel="${+id}" title="Delete" aria-label="Delete this photo"><i class="i i-x"></i></button></div>`).join('')
+      + `<button type="button" class="sv-drop sdk-drop sdp-add" id="sdpadd"><i class="i i-upload"></i><b>${sheets.length ? 'Add another page' : 'Take a photo of the sheet'}</b><span>${sheets.length ? `${sheets.length} page${sheets.length > 1 ? 's' : ''} added` : 'Flat, in good light, the whole sheet in the photo'}</span></button>`;
+    $('#sdpadd', m).onclick = add;
+    $$('[data-pdel]', m).forEach(b => b.onclick = async () => { if (!await ask('Delete this photo? It goes to the Recycle bin.')) return;
+      try { await api('service', 'file_del', { id: +b.dataset.pdel }); sheets.splice(sheets.indexOf(+b.dataset.pdel), 1); changed = true; draw(); } catch (e) { } }); };
+  draw();
+  $('#sdpgo', m).onclick = async () => {
+    if (!sheets.length) return sayBad('Take a photo of the filled job sheet first');
+    const works = $$('[data-pwk]', m).filter(x => x.checked).map(x => x.dataset.pwk), wd = $('#sdpwd', m).value;
+    if (SVC.jobMissing({ has_sheet: 1, works, work_done: wd }).length) return sayBad(works.includes('Other issue') ? 'Say what the other issue was' : 'Tick the work done');
+    const on = $('#sdpon', m).value; if (!on || on > t0 || on < min) return sayBad('Pick the day the visit was done');
+    const kwh = $('#sdpkwh', m).value.trim().replace(/,/g, ''); if (kwh && !(+kwh >= 0)) return sayBad('The generation meter reading must be a number of kWh');
+    const rd = Object.assign({}, RD); if (kwh) rd.gen_kwh = kwh; else delete rd.gen_kwh;
+    const o = { id: j.id, paper: 1, done_on: on, works, work_done: wd, readings: rd, sign_name: $('#sdpsn', m).value };
+    if ($('#sdpch', m)) o.charge = $('#sdpch', m).value === '' ? 0 : +$('#sdpch', m).value;
+    const b = $('#sdpgo', m); b.disabled = true;
+    let r; try { r = await api('service', 'job_finish', o); } catch (e) { b.disabled = false; return; }
+    m.remove(); toast(`Job finished · ${r.report_no}${r.ticket_status === 'Resolved' ? ' · ticket resolved' : ''}`); after(true);
+  };
 }
 
 // ---------- the job sheet (owner 2026-12-12: Tickets list › Actions › "View / Print job sheet") ----------
@@ -413,7 +506,7 @@ async function sdkVisitList(boot) {
     <div class="sdg-opt sdv-days" role="radiogroup">${DAYS.map(([v, l, s], i) => `<label><input type="radio" name="sdvd" value="${v}" ${i ? '' : 'checked'}> <span><b>${l}</b><small class="mut">${esc(s)}</small></span></label>`).join('')}</div>
     <div id="sdvdw" hidden><label for="sdvdt">Date</label><input type="date" id="sdvdt" value="${add(1)}"></div>
     <label class="sdv-chk"><input type="checkbox" id="sdvod" checked> <span>Add the overdue visits that are still open</span></label>
-    <p class="mut u-fs13" id="sdvmsg">Each visit: customer, phone, address and map, the plant, the plan (free or chargeable), the complaint, the last service and the job notes. Phone numbers and the map can be tapped in the PDF.</p>
+    <p class="mut u-fs13" id="sdvmsg">Each visit: customer, phone, address and map, the plant, the plan (free or chargeable), the complaint, the last service and the job notes. Sorted by place, with the day’s route for Google Maps. Phone numbers and the map can be tapped in the PDF.</p>
    </div>
    <div class="lvf"><button class="btn sec" data-x type="button">Cancel</button><button class="btn" id="sdvgo" type="button"><i class="i i-file"></i> Make PDF</button></div></div>`);
   m.classList.add('lvmod');
@@ -435,13 +528,15 @@ async function sdkVisitList(boot) {
 }
 
 function sdkVisitDone(d, file) {
-  const od = d.rows.filter(r => r.overdue).length;
+  const od = d.rows.filter(r => r.overdue).length, rs = SVC.visitPlan(d).routes;
+  /* the day's route straight to Google Maps (the same links are in the PDF); at most 6 buttons here */
+  const rb = rs.flatMap(r => r.links.map(l => `<a class="btn sec sdk-tap" href="${esc(l.url)}" target="_blank" rel="noopener"><i class="i i-pin"></i> Route in Google Maps${rs.length > 1 ? ' · ' + esc(SVC.vlDate(r.date)) : ''}${r.links.length > 1 ? ` · stops ${l.from}–${l.to}` : ` · ${r.nums.length} stops`}</a>`)).slice(0, 6).join('');
   const m = modal(`<div class="lvm">
    <div class="lvh"><span class="lvi"><i class="i i-file"></i></span><div><h2>Visit list</h2><small>${esc(d.tech)} · ${esc(SVC.vlRange(d.from, d.to))} · ${d.rows.length} visit${d.rows.length === 1 ? '' : 's'}${od ? ` · ${od} overdue` : ''}</small></div><button class="lvx" data-x type="button" title="Close"><i class="i i-x"></i></button></div>
    <div class="lvb sdk-repb">
     <button type="button" class="btn sdk-tap" id="sdvdl"><i class="i i-download"></i> Download PDF</button>
     <button type="button" class="btn sec sdk-tap" id="sdvwa"><i class="i i-whatsapp"></i> Share on WhatsApp</button>
-    <button type="button" class="btn sec sdk-tap" id="sdvop"><i class="i i-file"></i> Open</button></div></div>`);
+    <button type="button" class="btn sec sdk-tap" id="sdvop"><i class="i i-file"></i> Open</button>${rb}</div></div>`);
   m.classList.add('lvmod');
   $$('[data-x]', m).forEach(x => x.onclick = () => m.remove());
   $('#sdvdl', m).onclick = () => acDownload(file);

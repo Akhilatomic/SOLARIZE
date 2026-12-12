@@ -147,6 +147,35 @@ const SVC = (() => {
     const q = [c && c.address, c && c.district].map(x => String(x || '').trim()).filter(Boolean).join(', ');
     return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
   }
+  /* the day's route (owner 2026-12-12, "build 4"): visits sorted by place (the customer's district), then PIN code, then name; places with no
+     name last. A stop for Google Maps is the customer's map pin, else the address. One Maps link takes at most 10 stops (9 on the way and the
+     last), so a longer day is split; the first part starts from where the phone is, the next from the last stop before. */
+  const vlArea = r => String(((r && r.customer) || {}).district || '').trim();
+  const vlSort = rows => rows.slice().sort((a, b) => { const x = vlArea(a).toLowerCase(), y = vlArea(b).toLowerCase(), ca = a.customer || {}, cb = b.customer || {};
+    if (!x !== !y) return x ? -1 : 1;
+    return x.localeCompare(y) || String(ca.pincode || '').localeCompare(String(cb.pincode || '')) || String(ca.name || '').localeCompare(String(cb.name || '')) || (+a.id - +b.id); });
+  const vlStop = c => c && +c.lat && +c.lng ? `${+c.lat},${+c.lng}` : [c && c.address, c && c.district, c && c.pincode].map(x => String(x || '').trim()).filter(Boolean).join(', ');
+  function vlRoute(stops) {
+    const out = [];
+    for (let i = 0; i < stops.length; i += 10) { const part = stops.slice(i, i + 10), way = part.slice(0, -1);
+      out.push({ from: i + 1, to: i + part.length, url: 'https://www.google.com/maps/dir/?api=1&travelmode=driving' + (i ? '&origin=' + encodeURIComponent(stops[i - 1]) : '')
+        + '&destination=' + encodeURIComponent(part[part.length - 1]) + (way.length ? '&waypoints=' + encodeURIComponent(way.join('|')) : '') }); }
+    return out;
+  }
+  /* the visit list's order and its routes: groups (overdue first, then each day, each sorted by place), the visit numbers, and a route per day
+     (the overdue visits ride with the first day) with two stops or more; none for Everyone (several technicians) */
+  function visitPlan(d) {
+    const rows = d.rows || [], late = vlSort(rows.filter(r => r.overdue)), now = rows.filter(r => !r.overdue), groups = [], num = new Map();
+    if (late.length) groups.push({ late: true, date: '', rows: late });
+    [...new Set(now.map(r => r.date))].forEach(dt => groups.push({ late: false, date: dt, rows: vlSort(now.filter(r => r.date === dt)) }));
+    let k = 0; groups.forEach(g => g.rows.forEach(r => num.set(r.id, ++k)));
+    const days = groups.filter(g => !g.late), routes = [];
+    if (d.tech !== 'Everyone') (days.length ? days : late.length ? [{ date: d.from, rows: [] }] : []).forEach((g, i) => {
+      const lot = i === 0 && late.length ? vlSort([...late, ...g.rows]) : g.rows, on = lot.filter(r => vlStop(r.customer)), off = lot.filter(r => !vlStop(r.customer));
+      if (on.length < 2) return;
+      routes.push({ date: g.date || d.from, late: i === 0 ? late.length : 0, nums: on.map(r => num.get(r.id)), missing: off.map(r => num.get(r.id)), links: vlRoute(on.map(r => vlStop(r.customer))) }); });
+    return { groups, num, routes };
+  }
   function visitLayout(d) {
     const M = 12, W = 210, H = 297, R = W - M, BOTTOM = H - 16, LH = 4.3, K = M + 7, V = M + 34, GREY = '#555555', RED = '#c9302c', BLUE = '#0b57d0';
     const wrap = d.wrap || ((t, w, s) => {
@@ -189,9 +218,11 @@ const SVC = (() => {
     };
     let cur = null; /* the heading the visits are under: said again, "continued", at the top of the next page */
     const headTxt = (t, c) => { text(M, y, 10, t, { b: 1, c: c || '#1d1d1f' }); y += 2; line(M, y, R, y, 0.3); y += 6; };
-    const visit = (r, k) => {
-      const f = block(r), h = 6 + f.reduce((a, x) => a + x[1].length * LH, 0) + 4;
+    /* area: the place's name over its first visit (kept on the same page as that visit) */
+    const visit = (r, k, area) => {
+      const f = block(r), h = (area ? 6 : 0) + 6 + f.reduce((a, x) => a + x[1].length * LH, 0) + 4;
       if (y + h > BOTTOM) { newPage(); if (cur) headTxt(cur[0] + ' · continued', cur[1]); }
+      if (area) { text(M, y, 8.5, area, { b: 1, c: BLUE }); y += 6; }
       text(M, y, 10, k + '.', { b: 1 }); text(K, y, 10.5, r.type || 'Visit', { b: 1 });
       const sub = [r.overdue && r.date ? 'Was due ' + vlDate(r.date, false) : '', /^(High|Urgent)$/.test(r.priority || '') ? r.priority : '', r.status === 'In progress' ? 'Started' : ''].filter(Boolean).join(' · ');
       if (sub) text(K + tw(r.type || 'Visit', 10.5, 1) + 4, y, 8.5, sub, { b: 1, c: RED });
@@ -208,12 +239,27 @@ const SVC = (() => {
     };
     newPage();
     if (!rows.length) text(M, y, 10, 'No open visits for these days.', { c: GREY });
+    const P = visitPlan(d);
+    /* the route box on the first page: the stops in order, and the Google Maps link(s) */
+    if (P.routes.length) {
+      text(M, y, 10, 'Route', { b: 1 }); y += 5.5;
+      P.routes.forEach(rt => {
+        const many = P.routes.length > 1 || d.from !== d.to;
+        wrap(`${many ? vlDate(rt.date) + ' · ' : ''}${rt.nums.length} stops in this order: ${rt.nums.join(', ')}${rt.late ? ` (with ${rt.late} overdue)` : ''}`, R - M, 9).forEach(l => { text(M, y, 9, l); y += LH; });
+        let x = M; rt.links.forEach(l => { const t = rt.links.length > 1 ? `Stops ${l.from}–${l.to} in Google Maps` : 'Open the route in Google Maps';
+          text(x, y, 9, t, { b: 1, c: BLUE }); ops.push({ t: 'link', x: x - 1, y: y - 3.6, w: tw(t, 9, 1) + 2, h: 5, url: l.url }); x += tw(t, 9, 1) + 8; });
+        y += LH;
+        if (rt.missing.length) { wrap(`Not on the route (no address or map pin): visit${rt.missing.length > 1 ? 's' : ''} ${rt.missing.join(', ')}`, R - M, 8.5).forEach(l => { text(M, y, 8.5, l, { c: GREY }); y += LH; }); }
+        y += 1.5; });
+      text(M, y, 7.5, 'Google Maps can reorder the stops: drag them in the route.', { c: GREY }); y += 2.5; line(M, y, R, y, 0.3); y += 7;
+    }
     const head = (t, c) => { if (y + 30 > BOTTOM) newPage(); cur = [t, c]; headTxt(t, c); };
-    let k = 0;
-    const late = rows.filter(r => r.overdue), now = rows.filter(r => !r.overdue);
-    if (late.length) { head(`Overdue · still open · ${late.length}`, RED); late.forEach(r => visit(r, ++k)); }
-    const days = [...new Set(now.map(r => r.date))], many = days.length > 1 || late.length || d.from !== d.to;
-    days.forEach(dt => { const g = now.filter(r => r.date === dt); if (many) head(`${dt ? vlDate(dt) : 'No date'} · ${g.length} visit${g.length === 1 ? '' : 's'}`); g.forEach(r => visit(r, ++k)); });
+    const many = P.groups.filter(g => !g.late).length > 1 || P.groups.some(g => g.late) || d.from !== d.to;
+    const areaOf = r => vlArea(r) || 'No place';
+    P.groups.forEach(g => {
+      if (g.late) head(`Overdue · still open · ${g.rows.length}`, RED); else if (many) head(`${g.date ? vlDate(g.date) : 'No date'} · ${g.rows.length} visit${g.rows.length === 1 ? '' : 's'}`);
+      const n = {}; g.rows.forEach(r => { n[areaOf(r)] = (n[areaOf(r)] || 0) + 1; }); const split = Object.keys(n).length > 1; let last = null;
+      g.rows.forEach(r => { const a = areaOf(r); visit(r, P.num.get(r.id), split && a !== last ? `${a} · ${n[a]} visit${n[a] === 1 ? '' : 's'}` : ''); last = a; }); });
     pages.forEach((pg, i) => { pg.ops.push({ t: 'text', x: M, y: H - 9, s: 7, txt: d.made ? 'Made ' + d.made : '', c: GREY }, { t: 'text', x: R, y: H - 9, s: 7, txt: `Page ${i + 1} of ${pages.length}`, a: 'r', c: GREY }); });
     return { pages };
   }
@@ -221,10 +267,11 @@ const SVC = (() => {
   const WORKS = ['Periodic maintenance', 'Cleaning', 'Other issue'];
   function jobMissing(job) {
     const j = job || {}, m = [], wk = (j.works || []).filter(w => WORKS.includes(w));
-    if (!(j.checklist || []).some(c => c && CHECK_STATES.includes(c.state))) m.push('Checklist');
+    /* has_sheet: a photo of the filled, signed paper job sheet is on the job (owner 2026-12-12): the checklist and signature are on paper */
+    if (!j.has_sheet && !(j.checklist || []).some(c => c && CHECK_STATES.includes(c.state))) m.push('Checklist');
     /* a tick is enough, except 'Other issue', which needs a line saying what it was */
     if (!String(j.work_done == null ? '' : j.work_done).trim() && (!wk.length || wk.includes('Other issue'))) m.push('Work done');
-    if (!j.has_sign && String(j.no_sign_reason == null ? '' : j.no_sign_reason).trim().length < 3) m.push('Customer signature');
+    if (!j.has_sheet && !j.has_sign && String(j.no_sign_reason == null ? '' : j.no_sign_reason).trim().length < 3) m.push('Customer signature');
     return m;
   }
   /* the checklist from the settings items, with the answers already saved kept (matched by item text); saved answers whose item left
@@ -351,6 +398,6 @@ const SVC = (() => {
   /* the New ticket picker before anything is typed: the n most recent DCR dates */
   const dcrLatest = (rows, n) => (rows || []).filter(r => r && ymd(r.dcr_date)).sort((a, b) => ymd(b.dcr_date).localeCompare(ymd(a.dcr_date)) || String(a.name || '').localeCompare(String(b.name || ''))).slice(0, n > 0 ? n : 8);
 
-  return { visitLayout, vlDate, vlRange, vlMap, vlTel, WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+  return { visitLayout, visitPlan, vlSort, vlStop, vlRoute, vlDate, vlRange, vlMap, vlTel, WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;
