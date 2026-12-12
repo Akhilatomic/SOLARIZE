@@ -98,16 +98,27 @@ async function sdkCustField(host, opt = {}) {
   const pick = c => { host.innerHTML = `<div class="sdk-cpick"><span><b>${esc(c.name)}</b><small class="mut">${esc([c.phone, c.district].filter(Boolean).join(' · '))}</small></span><button type="button" class="btn sec sm" data-sdkcch>Change</button></div>`;
     $('[data-sdkcch]', host).onclick = () => { if (opt.onClear) opt.onClear(); search(); };
     if (opt.onPick) opt.onPick(c); };
+  /* one result: name, phone · place, and the DCR certificate date (when the work was done) on the right */
+  const btn = (c, attr) => `<button type="button" ${attr}><span class="sdk-crn"><b>${esc(c.name)}</b><small class="mut">${esc([c.phone, c.district].filter(Boolean).join(' · '))}</small></span>${c.dcr_date ? `<small class="sdk-crd"><span>DCR ${esc(dmy(c.dcr_date))}</span><span class="mut">${esc(SVC.agoText(c.dcr_date, today()))}</span></small>` : ''}</button>`;
   const search = () => {
     host.innerHTML = `<input type="search" data-sdkcq placeholder="Name, phone, consumer no. or place" autocomplete="off" aria-label="Find the customer"><div class="sdk-cres" data-sdkcr></div>`;
-    let seq = 0; const inp = $('[data-sdkcq]', host);
+    let seq = 0, shown = 8; const inp = $('[data-sdkcq]', host);
+    /* nothing typed yet: the customers whose work was finished most recently (by DCR certificate date, Service desk › Completed work) */
+    const latest = async () => { const my = ++seq, box = $('[data-sdkcr]', host); if (!box || typeof sdkDcrData !== 'function') return;
+      let d; try { d = await sdkDcrData(); } catch (x) { return; }
+      if (my !== seq || !document.body.contains(box)) return;
+      const rs = SVC.dcrLatest(d.rows, shown), more = SVC.dcrLatest(d.rows, shown + 1).length > shown;
+      box.innerHTML = rs.length ? `<p class="sdk-crh">Latest work completed · by DCR date</p>${rs.map(c => btn(c, `data-cid="${+c.id}"`)).join('')}${more ? '<button type="button" class="sdk-crm" data-crm>Show more</button>' : ''}` : '';
+      $$('[data-cid]', box).forEach(x => x.onclick = async () => { let r; try { r = await api('service', 'cust_find', undefined, '&id=' + (+x.dataset.cid)); } catch (e) { return; } if (r.rows[0] && document.body.contains(host)) pick(r.rows[0]); });
+      const m = $('[data-crm]', box); if (m) m.onclick = () => { shown += 8; latest(); }; };
     inp.oninput = debounce(async e => { const q = e.target.value.trim(), my = ++seq, box = $('[data-sdkcr]', host); if (!box) return;
-      if (q.length < 2) { box.innerHTML = ''; return; }
+      if (q.length < 2) { if (!q) latest(); else box.innerHTML = ''; return; }
       let r; try { r = await api('service', 'cust_find', undefined, '&q=' + encodeURIComponent(q)); } catch (x) { return; }
       if (my !== seq || !document.body.contains(box)) return;
-      box.innerHTML = r.rows.length ? r.rows.map((c, i) => `<button type="button" data-ci="${i}"><b>${esc(c.name)}</b><small class="mut">${esc([c.phone, c.district].filter(Boolean).join(' · '))}</small></button>`).join('') : '<p class="mut u-fs13">No customer found.</p>';
+      box.innerHTML = r.rows.length ? r.rows.map((c, i) => btn(c, `data-ci="${i}"`)).join('') : '<p class="mut u-fs13">No customer found.</p>';
       $$('[data-ci]', box).forEach(x => x.onclick = () => pick(r.rows[+x.dataset.ci])); }, 250);
     setTimeout(() => { if (document.body.contains(inp)) inp.focus(); });
+    latest();
   };
   if (opt.id) { try { const r = await api('service', 'cust_find', undefined, '&id=' + (+opt.id)); if (r.rows[0]) return pick(r.rows[0]); } catch (e) { } }
   search();

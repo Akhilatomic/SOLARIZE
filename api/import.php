@@ -8,7 +8,7 @@
 const IMP_CUST = ['name', 'phone', 'alt_phone', 'email', 'address', 'district', 'pincode', 'consumer_no', 'kseb_section', 'kseb_subdivision', 'kseb_division', 'kseb_circle',
   'tariff', 'phase', 'sanctioned_load', 'meter_no', 'pole_no', 'transformer', 'jansamarth_id', 'loan_bank', 'loan_amount', 'loan_sanctioned_on', 'notes'];
 const IMP_PROJ = ['title', 'kw', 'panel', 'inverter', 'application_no', 'subsidy_amount', 'loan', 'start', 'end', 'notes'];
-const IMP_DATES = ['loan_sanctioned_on', 'start', 'end', 'application_date', 'approved_on', 'installed_on', 'commissioned_on', 'netmeter_on', 'inspected_on'];
+const IMP_DATES = ['loan_sanctioned_on', 'start', 'end', 'application_date', 'approved_on', 'installed_on', 'commissioned_on', 'netmeter_on', 'inspected_on', 'dcr_date'];
 const IMP_MAX = 500;
 const IMP_DONE = 'Project completed';
 

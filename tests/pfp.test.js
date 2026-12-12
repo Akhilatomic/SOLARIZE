@@ -9,7 +9,7 @@ const PHP = {
   reg: ['application_no', 'application_date', 'applied_kw', 'etoken_id', 'approved_kw', 'approved_on', 'sanction_no', 'ei_approval_no', 'ei_approval_date', 'kseb_reg_no', 'spin', 'installed_on', 'inspected_on', 'netmeter_on', 'commissioned_on', 'subsidy_amount'],
   bank: ['bank_holder', 'bank_name', 'bank_branch', 'bank_account', 'bank_ifsc', 'jansamarth_id', 'loan_bank', 'loan_branch', 'loan_amount', 'loan_sanctioned_on', 'loan_bank_email', 'loan_mgr_name', 'loan_mgr_phone']
 };
-const PLANT = ['capacity', 'panel_make', 'panel_type', 'panel_wattage', 'panel_count', 'panel_model', 'panel_efficiency', 'inverter_make', 'inverter_capacity', 'inverter_dc_voltage', 'meter_make', 'meter_serial', 'meter_reading', 'cell_invoice_no', 'cell_maker', 'dcr_po_no', 'dcr_po_date'];
+const PLANT = ['capacity', 'panel_make', 'panel_type', 'panel_wattage', 'panel_count', 'panel_model', 'panel_efficiency', 'inverter_make', 'inverter_capacity', 'inverter_dc_voltage', 'meter_make', 'meter_serial', 'meter_reading', 'cell_invoice_no', 'cell_maker', 'dcr_no', 'dcr_date', 'dcr_po_no', 'dcr_po_date'];
 
 function ctx(o) {
   o = o || {};

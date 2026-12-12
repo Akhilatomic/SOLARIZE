@@ -218,3 +218,68 @@ test('WhatsApp settings: template name, language, switched on with no template',
   assert.deepStrictEqual(SVC.waOnNoTemplate({ a: { on: 1, template: '' }, b: { on: 0, template: '' }, c: { on: 1, template: 'svc_c' }, d: { on: 1, template: '--' } }), ['a', 'd']);
   assert.deepStrictEqual(SVC.waOnNoTemplate(undefined), []);
 });
+
+// ---------- Completed work: customers by DCR certificate date (app71.js) ----------
+test('dcrPeriod: whole calendar months back from today; no date = none; a future date counts as recent', () => {
+  const t = '2026-12-12';
+  assert.strictEqual(SVC.dcrPeriod('2026-12-01', t), 'm3');
+  assert.strictEqual(SVC.dcrPeriod('2026-09-13', t), 'm3', 'just under 3 months');
+  assert.strictEqual(SVC.dcrPeriod('2026-09-12', t), 'm6', 'exactly 3 months ago is in 3 to 6');
+  assert.strictEqual(SVC.dcrPeriod('2026-06-13', t), 'm6');
+  assert.strictEqual(SVC.dcrPeriod('2026-06-12', t), 'm12', 'exactly 6 months ago is in 6 to 12');
+  assert.strictEqual(SVC.dcrPeriod('2025-12-13', t), 'm12');
+  assert.strictEqual(SVC.dcrPeriod('2025-12-12', t), 'old', 'a year or more');
+  assert.strictEqual(SVC.dcrPeriod('', t), 'none'); assert.strictEqual(SVC.dcrPeriod('rubbish', t), 'none');
+  assert.strictEqual(SVC.dcrPeriod('2027-01-05', t), 'm3');
+  assert.strictEqual(SVC.dcrPeriod('03-09-2026', t), 'm6', 'dd-mm-yyyy is read too');
+});
+test('monthsBetween and agoText', () => {
+  assert.strictEqual(SVC.monthsBetween('2026-09-03', '2026-12-02'), 2);
+  assert.strictEqual(SVC.monthsBetween('2026-09-03', '2026-12-03'), 3);
+  assert.strictEqual(SVC.monthsBetween('2026-01-31', '2026-02-28'), 1, '31 Jan + 1 month = 28 Feb');
+  assert.strictEqual(SVC.agoText('2026-12-12', '2026-12-12'), 'Today');
+  assert.strictEqual(SVC.agoText('2026-12-11', '2026-12-12'), 'Yesterday');
+  assert.strictEqual(SVC.agoText('2026-11-20', '2026-12-12'), '22 days ago');
+  assert.strictEqual(SVC.agoText('2026-11-12', '2026-12-12'), '1 month ago');
+  assert.strictEqual(SVC.agoText('2026-09-03', '2026-12-12'), '3 months ago');
+  assert.strictEqual(SVC.agoText('2025-12-12', '2026-12-12'), '1 year ago');
+  assert.strictEqual(SVC.agoText('2024-10-01', '2026-12-12'), '2 years 2 months ago');
+  assert.strictEqual(SVC.agoText('2027-01-01', '2026-12-12'), '', 'nothing for a future date');
+  assert.strictEqual(SVC.agoText('', '2026-12-12'), '');
+});
+const DCR_ROWS = [
+  { id: 1, name: 'Anil', phone: '98470 11111', district: 'Nedumangad', consumer_no: '1146793000001', dcr_no: '1111-2222-3333-4444', dcr_date: '2026-09-03', last_service: '' },
+  { id: 2, name: 'beena', phone: '9847022222', district: 'Kattakada', consumer_no: '', dcr_no: '', dcr_date: '2026-09-20', last_service: '2026-11-30' },
+  { id: 3, name: 'Chandran', phone: '', district: 'Vellanad', consumer_no: '', dcr_no: '', dcr_date: '2025-06-01', last_service: '' },
+  { id: 4, name: 'Deepa', phone: '9847044444', district: 'Nedumangad', consumer_no: '', dcr_no: '', dcr_date: '', last_service: '' },
+  { id: 5, name: 'Ajay', phone: '', district: '', consumer_no: '', dcr_no: '', dcr_date: '2026-09-03', last_service: '' },
+  { id: 6, name: 'Aadhi', phone: '', district: '', consumer_no: '', dcr_no: '', dcr_date: '', last_service: '' }];
+test('dcrGroups: newest first by DCR month, same date by name, no DCR date last by name', () => {
+  const g = SVC.dcrGroups(DCR_ROWS, {}, '2026-12-12');
+  assert.deepStrictEqual(g.map(x => [x.key, x.label]), [['2026-09', 'September 2026'], ['2025-06', 'June 2025'], ['none', 'DCR date not entered']]);
+  assert.deepStrictEqual(g[0].rows.map(r => r.id), [2, 5, 1], 'newest date first, then Ajay before Anil on the same date');
+  assert.deepStrictEqual(g[2].rows.map(r => r.id), [6, 4]);
+  const o = SVC.dcrGroups(DCR_ROWS, { sort: 'old' }, '2026-12-12');
+  assert.deepStrictEqual(o.map(x => x.key), ['2025-06', '2026-09', 'none'], 'oldest first; no DCR date still last');
+  assert.deepStrictEqual(o[1].rows.map(r => r.id), [5, 1, 2]);
+});
+test('dcrGroups: search, period and "never serviced" filters', () => {
+  const ids = f => SVC.dcrGroups(DCR_ROWS, f, '2026-12-12').reduce((a, g) => a.concat(g.rows.map(r => r.id)), []);
+  assert.deepStrictEqual(ids({ q: 'nedumangad' }), [1, 4], 'place');
+  assert.deepStrictEqual(ids({ q: 'BEENA' }), [2], 'name, any case');
+  assert.deepStrictEqual(ids({ q: '9847011111' }), [1], 'phone digits match a spaced phone');
+  assert.deepStrictEqual(ids({ q: '3333-4444' }), [1], 'DCR certificate no.');
+  assert.deepStrictEqual(ids({ q: '000001' }), [1], 'consumer no.');
+  assert.deepStrictEqual(ids({ period: 'm6' }), [5, 1]);
+  assert.deepStrictEqual(ids({ period: 'old' }), [3]);
+  assert.deepStrictEqual(ids({ period: 'none' }), [6, 4]);
+  assert.deepStrictEqual(ids({ period: 'm3' }), [2], '20 Sep is under 3 months before 12 Dec');
+  assert.deepStrictEqual(ids({ never: 1 }), [5, 1, 3, 6, 4], 'customers with a finished service visit drop out');
+  assert.deepStrictEqual(SVC.dcrGroups([], {}, '2026-12-12'), []);
+});
+test('dcrCounts and dcrLatest', () => {
+  assert.deepStrictEqual(SVC.dcrCounts(DCR_ROWS, '2026-12-12'), { all: 6, m3: 1, m6: 2, m12: 0, old: 1, none: 2 });
+  assert.deepStrictEqual(SVC.dcrLatest(DCR_ROWS, 3).map(r => r.id), [2, 5, 1]);
+  assert.deepStrictEqual(SVC.dcrLatest(DCR_ROWS).map(r => r.id), [2, 5, 1, 3], 'customers without a DCR date are not in the latest list');
+  assert.deepStrictEqual(SVC.DCR_PERIODS.map(p => p[0]), ['m3', 'm6', 'm12', 'old', 'none']);
+});

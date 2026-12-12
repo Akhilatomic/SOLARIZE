@@ -95,6 +95,7 @@ test('DCR certificate: customer, panels and serials; the vendor PIN is not taken
   assert.deepStrictEqual([r.fields.panel_make, r.fields.cell_maker, r.fields.panel_model, r.fields.panel_wattage, r.fields.panel_efficiency, r.fields.panel_count, r.fields.capacity, r.fields.dcr_po_no, r.fields.dcr_po_date, r.fields.panel_type],
     ['Test Modules Private Limited', 'Test Cells Private Limited', 'TM10-550', '550', '21.29', '6', '3.3', '39', '2026-09-02', 'Mono Perc']);
   assert.strictEqual(r.serials.length, 6); assert.strictEqual(r.serials[5], '5000000006');
+  assert.strictEqual(r.fields.dcr_no, '1111-2222-3333-4444', 'the certificate number'); assert.strictEqual(r.fields.dcr_date, '2026-09-03', 'the certificate date, not the invoice date');
   const noPin = K.parse(DCR.replace('Pin Code: 695001 State : Kerala Pin Code : 695001', 'State : Kerala Pin Code :'));
   assert.notStrictEqual(noPin.fields.pincode, '695541', 'Jasper\'s own PIN is never the customer\'s');
 });
@@ -142,6 +143,7 @@ test('spaces the PDF reader puts round hyphens do not break numbers and models',
   assert.strictEqual(K.parse(sp(LOAN)).fields.jansamarth_id, 'ANS-SOLAR-10000001-1000001');
   const d = K.parse(sp(DCR));
   assert.strictEqual(d.fields.application_no, 'NP-KLSEB26-1000001'); assert.strictEqual(d.fields.panel_model, 'TM10-550'); assert.strictEqual(d.fields.dcr_po_date, '2026-09-02');
+  assert.strictEqual(d.fields.dcr_no, '1111-2222-3333-4444'); assert.strictEqual(d.fields.dcr_date, '2026-09-03');
   assert.strictEqual(K.parse(DCR.replace('TM10-550 6 3.30', 'DESERV 585WP EXT - GG (DCR) MONO BIS 1500V 6 3.30')).fields.panel_model, 'DESERV 585WP EXT-GG (DCR) MONO BIS 1500V', 'real spaces in a model name stay');
 });
 

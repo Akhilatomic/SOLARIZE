@@ -193,6 +193,51 @@ const SVC = (() => {
   const waTpl = v => String(v == null ? '' : v).trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
   const waLang = v => String(v == null ? '' : v).replace(/[^A-Za-z_]/g, '') || 'en';
   const waOnNoTemplate = wa => Object.keys(wa || {}).filter(k => wa[k] && +wa[k].on && !waTpl(wa[k].template));
-  return { waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+
+  /* ---------- Completed work (app71.js): customers by their DCR certificate date ----------
+     Periods count back whole calendar months from today: under 3 months = 'm3', 3 to under 6 = 'm6', 6 to under 12 = 'm12', a year
+     or more = 'old'; no DCR date = 'none'. A date in the future (typed wrong) counts as recent. */
+  const DCR_PERIODS = [['m3', 'Last 3 months'], ['m6', '3 to 6 months ago'], ['m12', '6 to 12 months ago'], ['old', 'Over a year ago'], ['none', 'No DCR date']];
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function dcrPeriod(dYmd, todayYmd) {
+    const d = ymd(dYmd), t = ymd(todayYmd); if (!d) return 'none'; if (!t || d > addMonths(t, -3)) return 'm3';
+    return d > addMonths(t, -6) ? 'm6' : d > addMonths(t, -12) ? 'm12' : 'old';
+  }
+  /* whole calendar months from a to b (b later): 3 Sep → 2 Dec = 2, 3 Sep → 3 Dec = 3 */
+  function monthsBetween(a, b) {
+    const x = ymd(a), y = ymd(b); if (!x || !y) return null;
+    const [ay, am, ad] = x.split('-').map(Number), [by, bm, bd] = y.split('-').map(Number);
+    return (by - ay) * 12 + (bm - am) - (bd < ad && addMonths(x, (by - ay) * 12 + (bm - am)) > y ? 1 : 0);
+  }
+  /* "3 months ago", "1 year 2 months ago", "12 days ago", "Today"; '' for no date or a date after today */
+  function agoText(dYmd, todayYmd) {
+    const d = ymd(dYmd), t = ymd(todayYmd); if (!d || !t || d > t) return '';
+    if (d === t) return 'Today';
+    const m = monthsBetween(d, t), pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    if (m < 1) { const n = daysBetween(d, t); return n === 1 ? 'Yesterday' : n + ' days ago'; }
+    if (m < 12) return pl(m, 'month') + ' ago';
+    return pl(Math.floor(m / 12), 'year') + (m % 12 ? ' ' + pl(m % 12, 'month') : '') + ' ago';
+  }
+  /* the list: f = { q (name, place, phone, consumer no. or DCR no.), period ('' or a DCR_PERIODS key), never (no finished service
+     visit yet), sort ('new' newest first | 'old' oldest first) } → [{ key: 'YYYY-MM', label: 'September 2026', rows }…] by DCR month,
+     then { key: 'none', label: 'DCR date not entered', rows } (by name) last */
+  function dcrGroups(rows, f, todayYmd) {
+    f = f || {}; const q = String(f.q || '').trim().toLowerCase(), qd = q.replace(/\D/g, ''), low = v => String(v == null ? '' : v).toLowerCase();
+    const hit = r => !q || [r.name, r.district, r.consumer_no, r.dcr_no, r.phone].some(v => low(v).includes(q)) || (qd.length >= 4 && [r.phone, r.consumer_no, r.dcr_no].some(v => String(v || '').replace(/\D/g, '').includes(qd)));
+    const list = (rows || []).filter(r => r && hit(r) && (!f.never || !ymd(r.last_service)) && (!f.period || dcrPeriod(r.dcr_date, todayYmd) === f.period));
+    const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'en', { sensitivity: 'base' }), old = f.sort === 'old';
+    const dated = list.filter(r => ymd(r.dcr_date)).sort((a, b) => { const x = ymd(a.dcr_date), y = ymd(b.dcr_date); return (x === y ? 0 : (x < y) === old ? -1 : 1) || byName(a, b); });
+    const none = list.filter(r => !ymd(r.dcr_date)).sort(byName), out = [];
+    dated.forEach(r => { const k = ymd(r.dcr_date).slice(0, 7), g = out[out.length - 1];
+      if (g && g.key === k) g.rows.push(r); else out.push({ key: k, label: MONTH_NAMES[+k.slice(5) - 1] + ' ' + k.slice(0, 4), rows: [r] }); });
+    if (none.length) out.push({ key: 'none', label: 'DCR date not entered', rows: none });
+    return out;
+  }
+  /* how many customers in each period (the cards above the list); all = everyone */
+  function dcrCounts(rows, todayYmd) { const c = { all: 0, m3: 0, m6: 0, m12: 0, old: 0, none: 0 }; (rows || []).forEach(r => { if (!r) return; c.all++; c[dcrPeriod(r.dcr_date, todayYmd)]++; }); return c; }
+  /* the New ticket picker before anything is typed: the n most recent DCR dates */
+  const dcrLatest = (rows, n) => (rows || []).filter(r => r && ymd(r.dcr_date)).sort((a, b) => ymd(b.dcr_date).localeCompare(ymd(a.dcr_date)) || String(a.name || '').localeCompare(String(b.name || ''))).slice(0, n > 0 ? n : 8);
+
+  return { DCR_PERIODS, dcrPeriod, monthsBetween, agoText, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;

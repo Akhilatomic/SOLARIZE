@@ -32,7 +32,7 @@ var KREAD = (function () {
     ['jansamarth_id', 'Jan Samarth ID', 'bank'], ['loan_bank', 'Loan bank', 'bank'], ['loan_amount', 'Loan amount', 'bank'], ['loan_sanctioned_on', 'Loan sanctioned on', 'bank'],
     ['capacity', 'Solar capacity (kWp)', 'plant'], ['panel_make', 'Panel make', 'plant'], ['panel_type', 'Panel type', 'plant'], ['panel_wattage', 'Panel wattage (W)', 'plant'],
     ['panel_count', 'Number of panels', 'plant'], ['panel_model', 'Panel model no.', 'plant'], ['panel_efficiency', 'Panel efficiency (%)', 'plant'], ['cell_maker', 'Cell manufacturer', 'plant'],
-    ['dcr_po_no', 'DCR invoice no.', 'plant'], ['dcr_po_date', 'DCR invoice date', 'plant']
+    ['dcr_no', 'DCR certificate no.', 'plant'], ['dcr_date', 'DCR certificate date', 'plant'], ['dcr_po_no', 'DCR invoice no.', 'plant'], ['dcr_po_date', 'DCR invoice date', 'plant']
   ];
   var TITLES = { bill: 'KSEB bill', ack: 'MNRE application acknowledgement', feas: 'KSEB feasibility approval', feas_bank: 'Site feasibility report for bank', token: 'MNRE e-token',
     loan: 'Jan Samarth loan letter', dcr: 'DCR certificate' };
@@ -118,6 +118,10 @@ var KREAD = (function () {
         put('district', grab(/District:\s*([A-Za-z ]+?),\s*State/, head)); put('pincode', grab(/Pin Code\s*:\s*(\d{6})/i, head));
       }
       put('application_no', idv(grab(/Application Number\s*#\s*(NP\s*-\s*[A-Z0-9]+\s*-\s*\d+)/, T)));
+      /* the certificate's own number and date, at the top: "DCR Certificate Number : 1111-2222-3333-4444 (B2C) Revision : 00 Date : 03-Sep-2026"
+         (Service desk › Completed work sorts customers by this date) */
+      put('dcr_no', idv(grab(/DCR Certificate Number\s*:\s*(\d[\d -]*\d)/, T)));
+      put('dcr_date', iso(idv(grab(/DCR Certificate Number[\s\S]{0,80}?\bDate\s*:\s*(\d{1,2}\s*-\s*[A-Za-z]{3}\s*-\s*\d{4})/, T))));
       put('cell_maker', grab(/Solar Cell Manufactured By\s*:\s*(.+?)\s*Address/, T)); put('panel_make', grab(/Solar Module Manufactured By\s*:\s*(.+?)\s*Address/, T));
       var iv = /Invoice \/ E\s*-\s*Way Ref Date KW \(Kilowatt\) Quantity\s+(\S+)\s+(\d{1,2}\s*-\s*[A-Za-z]{3}\s*-\s*\d{4})\s+([\d.]+)\s+(\d+)/.exec(T);
       if (iv) { put('dcr_po_no', iv[1]); put('dcr_po_date', iso(idv(iv[2]))); put('capacity', num(iv[3])); put('panel_count', iv[4]); }

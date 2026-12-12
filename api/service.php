@@ -84,10 +84,60 @@ function svc_next_no() { $k = kv_get('svc_ticket_seq', ['n' => 0]);
 function svc_date($v) { return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$v) ? (string)$v : ''; }
 function svc_txt($v, $n) { return mb_substr(trim((string)$v), 0, $n); }
 
+/* ---------- Completed work: customers by their DCR certificate date (plant keys dcr_date / dcr_no) ----------
+   Owner (2026-12-12): "show customer based on dcr certificate date, so we can pick customer easily based on work completion".
+   Listed: every customer whose plant has a DCR date, and those whose work is done without one (a project at KSEB documents
+   submission or a later step, or an installation / commissioning date) — the page shows these last as "DCR date not entered". */
+const SVC_DCR_FROM = 'KSEB documents submission';
+function svc_dcr_stages() { $L = function_exists('pipe_labels') ? pipe_labels() : []; $i = array_search(SVC_DCR_FROM, $L, true);
+  return array_values(array_unique(array_merge($i === false ? [] : array_slice($L, $i), defined('SVC_GEN_DONE_STAGES') ? SVC_GEN_DONE_STAGES : []))); }
+/* "DCR certificate 3485-3865-5410-4962 dated 03-09-2026" (customer notes) or "DCR 3485-3865-5410-4962 (03-09-2026)" (project notes),
+   as the folder import of 2026-11-11 wrote them → [certificate no., Y-m-d] */
+function svc_dcr_note($t) { $t = (string)$t;
+  if (!preg_match('/DCR certificate\s+(\d[\d-]{6,}\d)\s+dated\s+(\d{1,2}-\d{1,2}-\d{4})/i', $t, $m) && !preg_match('/\bDCR\s+(\d[\d-]{6,}\d)\s*\((\d{1,2}-\d{1,2}-\d{4})\)/i', $t, $m)) return null;
+  $d = svc_ymd($m[2]); return $d === '' ? null : [$m[1], $d]; }
+/* once per database: the imported customers carry their DCR certificate only in the notes — copy it into the plant details
+   (only where the plant has no DCR date yet; the flag is claimed first so two requests never both do it) */
+function svc_dcr_ready() { static $ok = false; if ($ok) return; $ok = true;
+  if (row("SELECT 1 FROM settings WHERE k='svc_dcr_v1'")) return;
+  if (!q("INSERT OR IGNORE INTO settings(k,v) VALUES('svc_dcr_v1','1')")->rowCount()) return;
+  $found = [];
+  foreach (rows("SELECT id, notes FROM customers WHERE notes LIKE '%DCR%' ORDER BY id") as $r) if ($x = svc_dcr_note($r['notes'])) $found[(int)$r['id']] = $x;
+  foreach (rows("SELECT customer_id, notes FROM projects WHERE notes LIKE '%DCR%' AND customer_id IS NOT NULL ORDER BY id") as $r)
+    if (!isset($found[(int)$r['customer_id']]) && ($x = svc_dcr_note($r['notes']))) $found[(int)$r['customer_id']] = $x;
+  foreach ($found as $cid => [$no, $date]) {
+    if (!row('SELECT 1 FROM customers WHERE id=?', [$cid])) continue;
+    [$d] = plant_get($cid); if (svc_ymd($d['dcr_date'] ?? '') !== '') continue;
+    $kv = ['dcr_date' => $date]; if (trim((string)($d['dcr_no'] ?? '')) === '') $kv['dcr_no'] = $no;
+    plant_patch($cid, $kv); }
+}
+/* the Completed work rows (one customer with $cid): DCR date / no., the date the work was done when there is no DCR date,
+   capacity, the last finished service visit and how many tickets are open */
+function svc_dcr_rows($cid = 0) {
+  $j = fn($k) => "(CASE WHEN json_valid(x.data) THEN json_extract(x.data,'$." . $k . "') END)";
+  $st = implode(',', array_map(fn($s) => db()->quote($s), svc_dcr_stages() ?: ['Project completed']));
+  $rs = rows("SELECT c.id, c.name, c.phone, c.district, c.consumer_no, {$j('dcr_date')} dcr_date, {$j('dcr_no')} dcr_no, {$j('installed_on')} installed_on,
+      {$j('commissioned_on')} commissioned_on, {$j('capacity')} capacity,
+      (SELECT p.kw FROM projects p WHERE p.customer_id=c.id ORDER BY p.id DESC LIMIT 1) kw,
+      (SELECT p.stage FROM projects p WHERE p.customer_id=c.id ORDER BY p.id DESC LIMIT 1) stage,
+      (SELECT MAX(COALESCE(NULLIF(s.date,''), substr(s.done_at,1,10))) FROM services s WHERE s.status='Done' AND (s.customer_id=c.id OR s.project_id IN (SELECT p.id FROM projects p WHERE p.customer_id=c.id))) last_service,
+      (SELECT COUNT(*) FROM tickets t WHERE t.customer_id=c.id AND t.status NOT IN ('" . implode("','", SVC_DONE) . "')) open_tickets
+    FROM customers c LEFT JOIN plant x ON x.customer_id=c.id
+    WHERE " . cust_scope('c') . ($cid ? ' AND c.id=' . (int)$cid : '') . " AND (COALESCE({$j('dcr_date')},'')<>'' OR COALESCE({$j('installed_on')},'')<>'' OR COALESCE({$j('commissioned_on')},'')<>''
+      OR EXISTS(SELECT 1 FROM projects p WHERE p.customer_id=c.id AND p.stage IN ($st))) LIMIT 5000");
+  return array_map(function ($r) {
+    $kw = (float)$r['capacity'] > 0 ? (float)$r['capacity'] : (float)$r['kw'];
+    return ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'phone' => (string)$r['phone'], 'district' => (string)$r['district'], 'consumer_no' => (string)$r['consumer_no'],
+      'kw' => $kw > 0 ? round($kw, 3) : null, 'dcr_date' => svc_ymd($r['dcr_date'] ?? ''), 'dcr_no' => svc_txt($r['dcr_no'] ?? '', 60),
+      'done_on' => svc_ymd($r['installed_on'] ?? '') ?: svc_ymd($r['commissioned_on'] ?? ''), 'stage' => (string)$r['stage'],
+      'last_service' => svc_ymd($r['last_service'] ?? ''), 'open_tickets' => (int)$r['open_tickets']];
+  }, $rs);
+}
+
 function handle_service($a) {
   $in = body(); $uid = uid();
   /* writes only by POST (some action names, e.g. 'status', are on the router's GET list for other modules) */
-  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'dcr_list', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
   svc_amc_ready(); svc_more_ready();
   if (in_array($a, SVC_JOB_ACTIONS, true)) svc_job_handle($a, $in);
   if (in_array($a, SVC_AMC_ACTIONS, true)) svc_amc_handle($a, $in);
@@ -151,11 +201,26 @@ function handle_service($a) {
       if ((int)($_GET['id'] ?? 0)) { $c = svc_cust((int)$_GET['id']); if (!$c) fail('Customer not found', 404); $cs = [$c]; }
       else { $q = svc_txt($_GET['q'] ?? '', 60); if (mb_strlen($q) < 2) out(['rows' => []]);
         $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%'; $dg = preg_replace('/\D/', '', $q);
-        $cs = rows("SELECT c.id, c.name, c.phone, c.district FROM customers c WHERE " . cust_scope('c') . " AND (c.name LIKE :q ESCAPE '\\' OR c.consumer_no LIKE :q ESCAPE '\\' OR c.district LIKE :q ESCAPE '\\'" .
-          (strlen($dg) >= 4 ? " OR REPLACE(REPLACE(c.phone,' ',''),'+','') LIKE :d" : '') . ") ORDER BY c.name LIMIT 20", [':q' => $like] + (strlen($dg) >= 4 ? [':d' => '%' . $dg . '%'] : [])); }
-      $ids = array_map(fn($c) => (int)$c['id'], $cs); $pj = [];
+        /* newest DCR certificate first (the work done most recently), then the rest by name */
+        $cs = rows("SELECT c.id, c.name, c.phone, c.district FROM customers c LEFT JOIN plant x ON x.customer_id=c.id WHERE " . cust_scope('c') . " AND (c.name LIKE :q ESCAPE '\\' OR c.consumer_no LIKE :q ESCAPE '\\' OR c.district LIKE :q ESCAPE '\\'" .
+          (strlen($dg) >= 4 ? " OR REPLACE(REPLACE(c.phone,' ',''),'+','') LIKE :d" : '') . ") ORDER BY COALESCE(CASE WHEN json_valid(x.data) THEN json_extract(x.data,'$.dcr_date') END,'') DESC, c.name LIMIT 20", [':q' => $like] + (strlen($dg) >= 4 ? [':d' => '%' . $dg . '%'] : [])); }
+      $ids = array_map(fn($c) => (int)$c['id'], $cs); $pj = []; $dcr = [];
       if ($ids) foreach (rows('SELECT id, customer_id, title, kw, stage FROM projects WHERE customer_id IN (' . implode(',', $ids) . ') ORDER BY id DESC') as $p) $pj[(int)$p['customer_id']][] = $p;
-      out(['rows' => array_map(fn($c) => $c + ['projects' => $pj[(int)$c['id']] ?? []], $cs)]);
+      if ($ids) foreach (rows('SELECT customer_id, data FROM plant WHERE customer_id IN (' . implode(',', $ids) . ')') as $p) $dcr[(int)$p['customer_id']] = svc_ymd((json_decode((string)$p['data'], true) ?: [])['dcr_date'] ?? '');
+      out(['rows' => array_map(fn($c) => $c + ['dcr_date' => $dcr[(int)$c['id']] ?? '', 'projects' => $pj[(int)$c['id']] ?? []], $cs)]);
+
+    case 'dcr_list': /* GET: Service desk › Completed work and the New ticket picker (assets/app71.js) — see svc_dcr_rows */
+      need('service'); svc_dcr_ready();
+      out(['rows' => svc_dcr_rows(), 'today' => date('Y-m-d'), 'can_dcr' => can('customers', true) ? 1 : 0]);
+
+    case 'dcr_save': /* POST {customer_id, dcr_date, dcr_no?}: the Add DCR date button — the same plant keys as Plant details › DCR */
+      need('service'); need('customers', true);
+      $cid = (int)($in['customer_id'] ?? 0); if (!svc_cust($cid)) fail('Customer not found', 404);
+      $d = svc_ymd($in['dcr_date'] ?? ''); if ($d === '') fail('Enter the DCR certificate date');
+      if ($d > date('Y-m-d')) fail('The DCR certificate date cannot be in the future');
+      $kv = ['dcr_date' => $d]; if (array_key_exists('dcr_no', $in)) $kv['dcr_no'] = svc_txt($in['dcr_no'], 60);
+      plant_patch($cid, $kv); audit('plant', 'customers', $cid, 'DCR certificate date ' . date('d-m-Y', strtotime($d)) . (($kv['dcr_no'] ?? '') !== '' ? ' · no. ' . $kv['dcr_no'] : ''));
+      out(['ok' => true, 'row' => svc_dcr_rows($cid)[0] ?? null]);
 
     case 'list': /* GET filters: status ('' all | 'active' | a status), priority, assigned_to (an id | 'me' | 'none'), category, customer_id, q, overdue=1; limit / offset */
       need('service'); $now = svc_now(); $w = ['1=1']; $p = [];

@@ -114,6 +114,8 @@ var PFP = (function () {
       f('meter_reading', 'Meter reading', 'p', ['agr'], due('inspection', { t: 'num' })),
       f('cell_invoice_no', 'Cell invoice no.', 'p', ['cov', 'dcr'], due('delivery')),
       f('cell_maker', 'Cell manufacturer', 'p', ['dcr'], due('delivery')),
+      f('dcr_no', 'DCR certificate no.', 'p', [], due('kseb_docs', OPT)),
+      f('dcr_date', 'DCR certificate date', 'p', [], due('kseb_docs', { t: 'date' })),
       f('dcr_po_no', 'Purchase order / invoice no. (modules)', 'p', ['dcr'], due('delivery')),
       f('dcr_po_date', 'Purchase order / invoice date', 'p', ['dcr'], due('delivery', { t: 'date' })),
       f('panel_serials', 'Panel serial numbers', 'p', ['cov'].concat(DECL), due('electrical', { ro: true })),
