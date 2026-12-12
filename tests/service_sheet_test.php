@@ -59,6 +59,17 @@ if ($jobs === 0) chk(array_key_exists('job', $r) && $r['job'] === null && ($r['t
 else chk(($r['tech'] ?? '') === 'Js Tech', 'the ticket’s technician');
 chk(array_key_exists('name', $r['company'] ?? []), 'the company for the header');
 
+/* service history: finished visits only, newest first, with the work ticked and written, who did it and the report */
+$x("INSERT INTO services(customer_id,date,type,status,works,work_done,report_no,technician,done_at) VALUES(?,?,?,?,?,?,?,?,?)", [$A, ad($T, -20), 'Periodic maintenance', 'Done', json_encode(['Periodic maintenance', 'Cleaning']), 'Cleaned all 6 panels', 'SR-0042', 'Js Tech', ad($T, -20) . ' 11:00:00']);
+$x("INSERT INTO services(customer_id,date,type,status) VALUES(?,?,?,?)", [$A, ad($T, -10), 'Inspection', 'Cancelled']);
+$r = call($eng, 'service', 'job_sheet', null, "&id=$tA"); $h = $r['history'] ?? [];
+chk(($h['total'] ?? 0) === 2 && count($h['rows'] ?? []) === 2, 'history: the 2 finished visits (not the cancelled one)');
+chk(($h['rows'][0]['date'] ?? '') === ad($T, -20) && ($h['rows'][0]['works'] ?? null) === ['Periodic maintenance', 'Cleaning'] && ($h['rows'][0]['work_done'] ?? '') === 'Cleaned all 6 panels' && ($h['rows'][0]['report_no'] ?? '') === 'SR-0042' && ($h['rows'][0]['technician'] ?? '') === 'Js Tech', 'history: newest first, with the work, technician and report');
+chk(($h['rows'][1]['date'] ?? '') === ad($T, -50) && ($r['last_service'] ?? '') === ad($T, -20), 'history: the older one second; last service moves on');
+for ($i = 1; $i <= 7; $i++) $x("INSERT INTO services(customer_id,date,type,status) VALUES(?,?,?,?)", [$A, ad($T, -200 - $i), 'General service', 'Done']);
+$h = call($eng, 'service', 'job_sheet', null, "&id=$tA")['history'] ?? [];
+chk(($h['total'] ?? 0) === 9 && count($h['rows'] ?? []) === 6, 'history: the latest 6 of 9 on the sheet');
+
 /* with visits: the next open one wins (not the cancelled or the later one) */
 $job = fn($date, $uid, $type) => (int)(call($admin, 'service', 'job_save', ['ticket_id' => $tA, 'type' => $type, 'date' => $date, 'assigned_to' => $uid, 'notes' => 'Bring the long ladder'])['id'] ?? 0);
 $j1 = $job(ad($T, 1), $UO, 'Panel cleaning'); $j2 = $job(ad($T, 8), $UE, 'Repair / complaint'); $j3 = $job($T, $UE, 'Inspection');

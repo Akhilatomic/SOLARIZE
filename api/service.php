@@ -77,6 +77,16 @@ function svc_sheet_plan($cid, $contractId = 0) {
   $k = (int)$contractId ?: (int)(row("SELECT id FROM amc_contracts WHERE customer_id=? AND status='Active' ORDER BY id DESC LIMIT 1", [(int)$cid])['id'] ?? 0);
   $p = $k ? row('SELECT a.price, a.start, a.end, pl.name, pl.includes FROM amc_contracts a LEFT JOIN amc_plans pl ON pl.id=a.plan_id WHERE a.id=?', [$k]) : null;
   return $p ? ['name' => (string)($p['name'] ?: 'AMC'), 'charge' => (float)$p['price'] > 0 ? 'Chargeable' : 'Free', 'start' => (string)$p['start'], 'end' => (string)$p['end'], 'includes' => (string)($p['includes'] ?? '')] : null; }
+/* the customer's service history (owner 2026-12-12 "also show service history" on the job sheet): the latest $n finished visits,
+   newest first: day, visit type, the work ticked and written, technician, report no., the ticket; plus how many there are in all */
+function svc_history($cid, $n = 6) { $cid = (int)$cid; $w = "s.status='Done' AND (s.customer_id=$cid OR s.project_id IN (SELECT id FROM projects WHERE customer_id=$cid))";
+  $day = "COALESCE(NULLIF(s.date,''), substr(s.done_at,1,10))";
+  $rs = rows("SELECT $day day, s.type, s.works, s.work_done, s.report_no, s.technician, u.name assigned_name, t.no ticket_no, t.title ticket_title
+    FROM services s LEFT JOIN users u ON u.id=s.assigned_to LEFT JOIN tickets t ON t.id=s.ticket_id WHERE $w ORDER BY $day DESC, s.id DESC LIMIT " . max(1, (int)$n));
+  return ['rows' => array_map(fn($r) => ['date' => svc_ymd((string)$r['day']), 'type' => (string)$r['type'], 'works' => function_exists('svc_works') ? svc_works($r['works'] ?? '') : [],
+      'work_done' => mb_substr(trim((string)$r['work_done']), 0, 300), 'report_no' => (string)$r['report_no'], 'technician' => (string)($r['assigned_name'] ?: $r['technician']),
+      'ticket_no' => (string)$r['ticket_no'], 'ticket_title' => (string)$r['ticket_title']], $rs),
+    'total' => (int)row("SELECT COUNT(*) n FROM services s WHERE $w")['n']]; }
 function svc_log($tid, $kind, $text) { q('INSERT INTO ticket_log(ticket_id,kind,text,user_id,user) VALUES(?,?,?,?,?)', [(int)$tid, $kind, mb_substr((string)$text, 0, 1000), uid() ?: null, $_SESSION['name'] ?? 'System']); }
 function svc_ticket($id) { $t = row('SELECT * FROM tickets WHERE id=?', [(int)$id]); if (!$t) fail('Service ticket not found', 404); return $t; }
 function svc_cust($cid) { return row('SELECT id, name, phone, alt_phone, district, address FROM customers c WHERE id=? AND ' . cust_scope('c'), [(int)$cid]); }
@@ -289,7 +299,7 @@ function handle_service($a) {
           'priority' => (string)$t['priority'], 'status' => (string)$t['status'], 'visit_date' => (string)$t['visit_date'], 'source' => (string)$t['source']],
         'job' => $j ? ['id' => (int)$j['id'], 'type' => (string)$j['type'], 'date' => (string)$j['date'], 'status' => (string)$j['status'], 'notes' => trim(svc_set_no_sign((string)$j['notes'], ''))] : null,
         'tech' => (string)(($j ? ($j['assigned_name'] ?: $j['technician']) : '') ?: svc_uname($t['assigned_to'])),
-        'customer' => $c, 'plant' => $p + ['dcr_date' => svc_dcr_of($cid)], 'plan' => svc_sheet_plan($cid, $j['contract_id'] ?? 0), 'last_service' => svc_last_done($cid),
+        'customer' => $c, 'plant' => $p + ['dcr_date' => svc_dcr_of($cid)], 'plan' => svc_sheet_plan($cid, $j['contract_id'] ?? 0), 'last_service' => svc_last_done($cid), 'history' => svc_history($cid),
         'checklist' => array_values(svc_settings()['checklist']), 'works' => SVC_WORKS, 'today' => date('Y-m-d'),
         'company' => ['name' => (string)($co['name'] ?? ''), 'address' => (string)($co['address'] ?? ''), 'phone' => (string)($co['phone'] ?? ''), 'email' => (string)($co['email'] ?? ''), 'gstin' => (string)($co['gstin'] ?? '')]]);
 

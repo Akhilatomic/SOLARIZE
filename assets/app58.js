@@ -290,7 +290,19 @@ const SDK_JS_CSS = '.djs .jsx-bx{display:inline-block;width:11px;height:11px;bor
   + '.djs .jsx-ln{border-bottom:1px solid #8e8e93;height:22px}.djs .jsx-rd{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}.djs .jsx-rd div{display:flex;align-items:flex-end;gap:6px;min-height:22px}'
   + '.djs .jsx-rd span{white-space:nowrap;color:#3a3a3c}.djs .jsx-rd i{flex:1;border-bottom:1px solid #8e8e93;height:15px}.djs .jsx-row{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:flex-end}'
   + '.djs .jsx-row>div{display:flex;align-items:flex-end;gap:6px}.djs .jsx-row i{display:inline-block;width:90px;border-bottom:1px solid #8e8e93;height:15px}.djs .jsx-rt b{display:inline-block;width:20px;height:20px;border:1.3px solid #3a3a3c;border-radius:50%;text-align:center;line-height:18px;font-weight:600;margin-left:3px}'
-  + '.djs .dt td{height:21px}.djs .jsx-pl{font-weight:600}.djs .jsx-mut{color:#6e6e73}';
+  + '.djs .dt td{height:21px}.djs .jsx-pl{font-weight:600}.djs .jsx-mut{color:#6e6e73}'
+  + '.djs .jsx-h{margin:2px 0 10px}.djs .jsx-h h4{margin:0 0 2px;font-size:11px;color:#6e6e73;font-weight:600}.djs .jsx-h .dt{margin:0}.djs .jsx-h .dt td{height:auto;font-size:10.5px}'
+  + '.djs .jsx-h .jsx-d{white-space:nowrap;width:78px}.djs .jsx-h .jsx-v{width:136px}.djs .jsx-h .jsx-t{width:96px}.djs .jsx-h .jsx-r{white-space:nowrap;width:70px}.djs .jsx-h small{color:#6e6e73}';
+/* the earlier finished visits, newest first: when, what, the work done, who, the report */
+function sdkJobSheetHist(h) {
+  const rs = (h && h.rows) || [], more = ((h && h.total) || 0) - rs.length;
+  if (!rs.length) return '<div class="jsx-h"><h4>Service history</h4><div class="dsmall">No earlier visits.</div></div>';
+  const done = r => { const w = [(r.works || []).join(', '), r.work_done].filter(Boolean).join(' — '); return w.length > 140 ? w.slice(0, 139) + '…' : w; };
+  return `<div class="jsx-h"><h4>Service history · ${h.total} visit${h.total === 1 ? '' : 's'} done${more > 0 ? ` · latest ${rs.length}` : ''}</h4>
+   <table class="dt"><thead><tr><th class="jsx-d">Date</th><th class="jsx-v">Visit</th><th>Work done</th><th class="jsx-t">Technician</th><th class="jsx-r">Report</th></tr></thead>
+    <tbody>${rs.map(r => `<tr><td class="jsx-d">${esc(r.date ? fdt(r.date) : '—')}</td><td class="jsx-v">${esc(r.type || 'Visit')}${r.ticket_title && r.ticket_title !== r.type ? `<br><small>${esc(r.ticket_title)}</small>` : ''}</td>
+     <td>${esc(done(r) || '—')}</td><td class="jsx-t">${esc(r.technician || '—')}</td><td class="jsx-r">${esc(r.report_no || r.ticket_no || '—')}</td></tr>`).join('')}</tbody></table></div>`;
+}
 function sdkJobSheetHtml(d) {
   const t = d.ticket || {}, j = d.job || {}, c = d.customer || {}, p = d.plant || {}, pl = d.plan, co = d.company || {};
   const date = j.date || t.visit_date;
@@ -309,7 +321,8 @@ function sdkJobSheetHtml(d) {
      <div>${esc([p.dcr_date && 'DCR ' + fdt(p.dcr_date), war].filter(Boolean).join(' · '))}</div>
      ${pl ? `<div class="jsx-pl">Plan: ${esc(pl.name)} · ${esc(pl.charge)}${pl.end ? ` · till ${esc(fdt(pl.end))}` : ''}</div>` : ''}</div></div>
    <div class="dbox"><h4>Complaint / job</h4>${esc(t.title || '')}${t.details ? `<div class="dsmall">${esc(t.details)}</div>` : ''}${j.notes ? `<div class="dsmall"><b>Notes:</b> ${esc(j.notes)}</div>` : ''}
-    <div class="dsmall">Last service: ${esc(d.last_service ? fdt(d.last_service) : 'none yet')}${pl && pl.includes ? ` · Plan includes: ${esc(pl.includes)}` : ''}</div></div>
+    ${pl && pl.includes ? `<div class="dsmall">Plan includes: ${esc(pl.includes)}</div>` : ''}</div>
+   ${sdkJobSheetHist(d.history)}
    <div class="dbox"><h4>Work done · tick</h4><div class="jsx-tk">${(d.works || []).map(w => `<span>${box}${esc(w)}</span>`).join('')}</div></div>
    <table class="dt"><thead><tr><th>#</th><th>Check</th><th class="jsx-c">OK</th><th class="jsx-c">Issue</th><th class="jsx-c">N/A</th><th>Note</th></tr></thead>
     <tbody>${(d.checklist || []).map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x)}</td><td class="jsx-c">${box}</td><td class="jsx-c">${box}</td><td class="jsx-c">${box}</td><td></td></tr>`).join('')}</tbody></table>
