@@ -130,6 +130,93 @@ const SVC = (() => {
      job = { checklist: [{item, state OK|Issue|NA|'', note}], work_done, has_sign (a signature photo is saved), no_sign_reason } */
   const JOB_STATUSES = ['Scheduled', 'In progress', 'Done', 'Cancelled'];
   const CHECK_STATES = ['OK', 'Issue', 'NA'];
+  /* ---------- the technician's visit list PDF (owner 2026-12-12: "PDF for technician", picked "Day's visit list") ----------
+     d = a service/visit_list answer (+ d.made, the time it was made, as it should print; d.wrap(text, widthMm, sizePt) -> string[] may be
+     jsPDF's splitTextToSize, the default estimates; d.measure(text, sizePt, bold) -> mm may be jsPDF's getTextWidth, for the tappable
+     areas). mm on A4, text sizes in pt. Returns {pages:[{ops}]}; the caller draws the ops with
+     jsPDF. Ops: {t:'text',x,y,s,txt,b?,c?,a?} (a:'r' = right-aligned at x), {t:'line',x1,y1,x2,y2,w}, {t:'box',x,y,w,h},
+     {t:'link',x,y,w,h,url} (a tappable area: phone tel:, map). Overdue visits first, then one heading per day (none for a single day);
+     a visit is never split over two pages. Never a price: the plan says Free or Chargeable only. */
+  const VL_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'], VL_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const vlDate = (v, wd) => { const s = ymd(v); if (!s) return ''; const [y, m, dd] = s.split('-').map(Number), w = new Date(Date.UTC(y, m - 1, dd)).getUTCDay();
+    return `${wd === false ? '' : VL_DAY[w] + ' '}${dd} ${VL_MON[m - 1]} ${y}`; };
+  const vlRange = (a, b) => !b || a === b ? vlDate(a) : `${vlDate(a)} to ${vlDate(b)}`;
+  const vlTel = p => { let n = String(p || '').replace(/\D/g, '').replace(/^0+/, ''); if (n.length === 10) n = '91' + n; return n.length >= 10 ? 'tel:+' + n : ''; };
+  function vlMap(c) {
+    if (c && +c.lat && +c.lng) return `https://maps.google.com/?q=${+c.lat},${+c.lng}`;
+    const q = [c && c.address, c && c.district].map(x => String(x || '').trim()).filter(Boolean).join(', ');
+    return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
+  }
+  function visitLayout(d) {
+    const M = 12, W = 210, H = 297, R = W - M, BOTTOM = H - 16, LH = 4.3, K = M + 7, V = M + 34, GREY = '#555555', RED = '#c9302c', BLUE = '#0b57d0';
+    const wrap = d.wrap || ((t, w, s) => {
+      const per = Math.max(1, Math.floor(w / (0.5 * s * 0.3528))), out = []; let cur = '';
+      String(t || '').split(/\s+/).filter(Boolean).forEach(word => {
+        while (word.length > per) { if (cur) { out.push(cur); cur = ''; } out.push(word.slice(0, per)); word = word.slice(per); }
+        if (!cur) cur = word; else if ((cur + ' ' + word).length <= per) cur += ' ' + word; else { out.push(cur); cur = word; }
+      });
+      if (cur) out.push(cur); return out.length ? out : [''];
+    });
+    const tw = (t, s, b) => d.measure ? d.measure(String(t || ''), s, !!b) : String(t || '').length * s * 0.3528 * (b ? 0.56 : 0.52); /* text width (mm) */
+    const co = d.company || {}, rows = d.rows || [], all = d.tech === 'Everyone', pages = []; let ops, y;
+    const text = (x, yy, s, txt, o) => ops.push(Object.assign({ t: 'text', x, y: yy, s, txt: String(txt == null ? '' : txt) }, o));
+    const line = (x1, y1, x2, y2, w) => ops.push({ t: 'line', x1, y1, x2, y2, w: w || 0.2 });
+    const od = rows.filter(r => r.overdue).length;
+    const newPage = () => {
+      ops = []; pages.push({ ops }); y = M + 4;
+      text(M, y, 13, co.name || '', { b: 1 }); text(R, y, 13, 'VISIT LIST', { b: 1, a: 'r' });
+      y += 5; text(M, y, 9, [d.tech, vlRange(d.from, d.to)].filter(Boolean).join(' · '), { c: GREY });
+      text(R, y, 9, `${rows.length} visit${rows.length === 1 ? '' : 's'}${od ? ` · ${od} overdue` : ''}`, { a: 'r', c: GREY });
+      y += 3; line(M, y, R, y, 0.5); y += 7;
+    };
+    /* one visit: [label, lines, style] rows, measured first so it never splits */
+    const plantTxt = p => { p = p || {};
+      const pn = [p.panel_make, p.panel_wattage && p.panel_wattage + ' Wp', +p.panel_count ? '× ' + p.panel_count : ''].filter(Boolean).join(' '), iv = [p.inverter_make, p.inverter_capacity && p.inverter_capacity + ' kW'].filter(Boolean).join(' ');
+      return [p.capacity && p.capacity + ' kW', p.system_type, pn && 'Panels: ' + pn, iv && 'Inverter: ' + iv].filter(Boolean).join(' · '); };
+    const block = r => {
+      const c = r.customer || {}, p = r.plant || {}, f = [], add = (k, v, o) => { if (String(v == null ? '' : v).trim() !== '') f.push([k, wrap(String(v), R - V - 2, 9), o || {}]); };
+      add('Customer', c.name, { b: 1 }); add('Phone', [c.phone, c.alt_phone].filter(Boolean).join(' / '), { tel: c.phone ? vlTel(c.phone) : '', tel2: c.alt_phone ? vlTel(c.alt_phone) : '', p1: c.phone || '', p2: c.alt_phone || '' });
+      add('Address', [c.address, c.district].filter(Boolean).join(', ')); const map = vlMap(c); if (map) add('Map', 'Open in Google Maps', { url: map, c: BLUE });
+      if (c.consumer_no) add('Consumer no.', c.consumer_no);
+      add('Plant', plantTxt(p));
+      add('DCR / warranty', [p.dcr_date && 'DCR ' + vlDate(p.dcr_date, false), p.warranty === 'in' ? 'In warranty' : p.warranty === 'out' ? 'Out of warranty' : ''].filter(Boolean).join(' · '));
+      if (r.plan) { add('Plan', `${r.plan.name} · visit ${r.plan.visit || 1} · ${r.plan.charge}`, { b: 1 }); if (r.plan.includes) add('', r.plan.includes, { c: GREY }); }
+      const t = String(r.title || '').trim(), same = !t || t.toLowerCase() === String(r.type || '').toLowerCase() || (r.plan && t.toLowerCase().startsWith(String(r.type || '').toLowerCase()));
+      add('Complaint', [same ? '' : t, r.details].filter(Boolean).join(' — '));
+      add('Last service', r.last_service ? vlDate(r.last_service, false) : 'None yet', r.last_service ? {} : { c: GREY });
+      add('Notes', r.notes); if (all) add('Technician', r.assigned_name || 'Nobody yet', r.assigned_name ? {} : { c: RED });
+      return f;
+    };
+    let cur = null; /* the heading the visits are under: said again, "continued", at the top of the next page */
+    const headTxt = (t, c) => { text(M, y, 10, t, { b: 1, c: c || '#1d1d1f' }); y += 2; line(M, y, R, y, 0.3); y += 6; };
+    const visit = (r, k) => {
+      const f = block(r), h = 6 + f.reduce((a, x) => a + x[1].length * LH, 0) + 4;
+      if (y + h > BOTTOM) { newPage(); if (cur) headTxt(cur[0] + ' · continued', cur[1]); }
+      text(M, y, 10, k + '.', { b: 1 }); text(K, y, 10.5, r.type || 'Visit', { b: 1 });
+      const sub = [r.overdue && r.date ? 'Was due ' + vlDate(r.date, false) : '', /^(High|Urgent)$/.test(r.priority || '') ? r.priority : '', r.status === 'In progress' ? 'Started' : ''].filter(Boolean).join(' · ');
+      if (sub) text(K + tw(r.type || 'Visit', 10.5, 1) + 4, y, 8.5, sub, { b: 1, c: RED });
+      text(R - 13, y, 8.5, r.ticket_no || '', { a: 'r', c: GREY }); text(R - 5.2, y, 7, 'Done', { a: 'r', c: GREY }); ops.push({ t: 'box', x: R - 4, y: y - 3.2, w: 4, h: 4 });
+      y += 6;
+      f.forEach(([lab, ls, o]) => {
+        if (lab) text(K, y, 8, lab, { c: GREY });
+        ls.forEach((l, i) => { text(V, y + i * LH, 9, l, Object.assign({}, o.b ? { b: 1 } : {}, o.c ? { c: o.c } : {}));
+          if (i === 0 && o.url) ops.push({ t: 'link', x: V - 1, y: y - 3.6, w: tw(l, 9, o.b) + 2, h: 5, url: o.url }); });
+        if (o.tel) ops.push({ t: 'link', x: V - 1, y: y - 3.6, w: tw(o.p1, 9) + 2, h: 5, url: o.tel });
+        if (o.tel2) { const x2 = V + (o.p1 ? tw(o.p1 + ' / ', 9) : 0); ops.push({ t: 'link', x: x2 - 1, y: y - 3.6, w: tw(o.p2, 9) + 2, h: 5, url: o.tel2 }); }
+        y += ls.length * LH; });
+      y += 1.5; line(M, y, R, y, 0.15); y += 6;
+    };
+    newPage();
+    if (!rows.length) text(M, y, 10, 'No open visits for these days.', { c: GREY });
+    const head = (t, c) => { if (y + 30 > BOTTOM) newPage(); cur = [t, c]; headTxt(t, c); };
+    let k = 0;
+    const late = rows.filter(r => r.overdue), now = rows.filter(r => !r.overdue);
+    if (late.length) { head(`Overdue · still open · ${late.length}`, RED); late.forEach(r => visit(r, ++k)); }
+    const days = [...new Set(now.map(r => r.date))], many = days.length > 1 || late.length || d.from !== d.to;
+    days.forEach(dt => { const g = now.filter(r => r.date === dt); if (many) head(`${dt ? vlDate(dt) : 'No date'} · ${g.length} visit${g.length === 1 ? '' : 's'}`); g.forEach(r => visit(r, ++k)); });
+    pages.forEach((pg, i) => { pg.ops.push({ t: 'text', x: M, y: H - 9, s: 7, txt: d.made ? 'Made ' + d.made : '', c: GREY }, { t: 'text', x: R, y: H - 9, s: 7, txt: `Page ${i + 1} of ${pages.length}`, a: 'r', c: GREY }); });
+    return { pages };
+  }
   /* the work ticked on the job card (owner 2026-12-12). Same list as SVC_WORKS in api/service.php. */
   const WORKS = ['Periodic maintenance', 'Cleaning', 'Other issue'];
   function jobMissing(job) {
@@ -264,6 +351,6 @@ const SVC = (() => {
   /* the New ticket picker before anything is typed: the n most recent DCR dates */
   const dcrLatest = (rows, n) => (rows || []).filter(r => r && ymd(r.dcr_date)).sort((a, b) => ymd(b.dcr_date).localeCompare(ymd(a.dcr_date)) || String(a.name || '').localeCompare(String(b.name || ''))).slice(0, n > 0 ? n : 8);
 
-  return { WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+  return { visitLayout, vlDate, vlRange, vlMap, vlTel, WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;

@@ -2386,3 +2386,8 @@ table.stack.sdc-tbl td.sdc-c-cu{padding-right:36px!important}
 table.stack.sdc-tbl tr.row.sdc-on{background:var(--blue-tint)}
 table.stack.sdc-tbl tr.row.sdc-on>td{background:none}
 @media(max-width:560px){.sdc-bar{flex-wrap:wrap;row-gap:8px}.sdc-bar>b{flex-basis:100%}}
+/* the technician's visit list PDF (My jobs) */
+.sdk-filters .sdk-sp{flex:1}
+@media(max-width:560px){.lvb .sdg-opt.sdv-days{grid-template-columns:1fr 1fr}}
+.sdv-chk{display:flex;align-items:center;gap:10px;font-weight:400;margin-top:14px;cursor:pointer}
+.sdv-chk input{width:auto;flex:none;margin:0}

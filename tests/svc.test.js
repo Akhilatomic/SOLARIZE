@@ -334,3 +334,42 @@ test('jobMissing: ticks count as work done, except Other issue without a line', 
   assert.deepStrictEqual(SVC.jobMissing({ ...ok, works: ['Bogus'] }), ['Work done']);
   assert.deepStrictEqual(SVC.WORKS, ['Periodic maintenance', 'Cleaning', 'Other issue']);
 });
+test('visitLayout: the technician visit list PDF pages', () => {
+  const cu = (n, o) => Object.assign({ name: n, phone: '9446000001', alt_phone: '', address: 'House 1, Main road', district: 'Vellanad', lat: null, lng: null }, o || {});
+  const row = (id, o) => Object.assign({ id, ticket_no: 'SRV-' + id, date: '2027-03-15', type: 'Periodic maintenance', status: 'Scheduled', overdue: false, priority: 'Normal', title: 'Periodic maintenance', details: '', notes: '',
+    customer: cu('Cust ' + id), plant: { capacity: '3', panel_make: 'Test', panel_wattage: '540', panel_count: '6', inverter_make: 'Inv', inverter_capacity: '3', warranty: 'in', dcr_date: '2026-09-03' },
+    plan: { name: 'Periodic maintenance', visit: 2, charge: 'Free', includes: 'Check-up and cleaning' }, last_service: '2026-12-03' }, o || {});
+  const txt = L => L.pages.map(p => p.ops.filter(o => o.t === 'text').map(o => o.txt).join('\n')).join('\n---\n');
+  const one = SVC.visitLayout({ company: { name: 'Test Solar' }, tech: 'Anil', from: '2027-03-15', to: '2027-03-15', rows: [row(1, { customer: cu('Indira', { lat: 8.5, lng: 76.9, alt_phone: '9446000002' }) })], made: '12 Dec 2026, 10:00' });
+  const t1 = txt(one);
+  assert.strictEqual(one.pages.length, 1);
+  assert.ok(t1.includes('VISIT LIST') && t1.includes('Anil · Mon 15 Mar 2027') && t1.includes('1 visit'), 'header: technician, day, count');
+  assert.ok(!t1.includes('Mon 15 Mar 2027 · 1 visit'), 'a single day: no day heading');
+  assert.ok(t1.includes('Periodic maintenance · visit 2 · Free') && !/₹|\d{3,},\d|price/i.test(t1), 'plan: Free / Chargeable, never an amount');
+  assert.ok(!t1.includes('Complaint'), 'the automatic title is not repeated as a complaint');
+  assert.ok(t1.includes('DCR 3 Sept 2026 · In warranty') && t1.includes('9446000001 / 9446000002'));
+  assert.ok(t1.includes('Page 1 of 1') && t1.includes('Made 12 Dec 2026, 10:00'));
+  const links = one.pages[0].ops.filter(o => o.t === 'link').map(o => o.url);
+  assert.deepStrictEqual(links, ['tel:+919446000001', 'tel:+919446000002', 'https://maps.google.com/?q=8.5,76.9'], 'phones and the map are tappable');
+  assert.strictEqual(SVC.vlMap({ address: 'House 1', district: 'Vellanad' }), 'https://www.google.com/maps/search/?api=1&query=House%201%2C%20Vellanad', 'no location: search the address');
+  assert.strictEqual(SVC.vlMap({}), '');
+  /* overdue first, a heading per day, Everyone shows the technician, a complaint shows */
+  const rows = [row(2, { date: '2027-03-16' }), row(3, { overdue: true, date: '2027-03-10', priority: 'Urgent', plan: null, title: 'Inverter shows grid fault', details: 'Since Monday', type: 'Repair / complaint', assigned_name: 'Anil' }), row(4, { assigned_name: '' })];
+  const many = SVC.visitLayout({ company: {}, tech: 'Everyone', from: '2027-03-15', to: '2027-03-21', rows: [rows[1], rows[2], rows[0]] });
+  const t2 = txt(many), at = s => t2.indexOf(s);
+  assert.ok(at('Overdue · still open · 1') < at('Mon 15 Mar 2027 · 1 visit') && at('Mon 15 Mar 2027 · 1 visit') < at('Tue 16 Mar 2027 · 1 visit'), 'overdue, then each day in order');
+  assert.ok(t2.includes('Was due 10 Mar 2027 · Urgent') && t2.includes('Inverter shows grid fault — Since Monday'));
+  assert.ok(t2.includes('Technician') && t2.includes('Nobody yet'), 'Everyone: who goes');
+  assert.ok(t2.includes('Mon 15 Mar 2027 to Sun 21 Mar 2027') && t2.includes('3 visits · 1 overdue'));
+  /* many visits: more pages, a visit never split, page numbers */
+  const big = SVC.visitLayout({ company: {}, tech: 'Anil', from: '2027-03-15', to: '2027-03-15', rows: Array.from({ length: 14 }, (_, i) => row(10 + i)) });
+  assert.ok(big.pages.length >= 3, 'several pages');
+  big.pages.forEach((p, i) => { const ys = p.ops.filter(o => o.t === 'text' && o.s >= 9 && o.s < 13).map(o => o.y); assert.ok(Math.max(...ys) <= 297 - 16, 'page ' + (i + 1) + ' stays above the footer');
+    assert.ok(p.ops.some(o => o.txt === `Page ${i + 1} of ${big.pages.length}`)); });
+  const many2 = SVC.visitLayout({ company: {}, tech: 'Anil', from: '2027-03-15', to: '2027-03-16', rows: Array.from({ length: 8 }, (_, i) => row(40 + i)) });
+  assert.ok(many2.pages.length >= 2 && many2.pages[1].ops.some(o => o.txt === 'Mon 15 Mar 2027 · 8 visits · continued'), 'a day running onto the next page: its heading again, continued');
+  const starts = big.pages.map(p => p.ops.filter(o => o.t === 'text' && /^\d+\.$/.test(o.txt)).length);
+  assert.strictEqual(starts.reduce((a, b) => a + b, 0), 14, 'every visit once');
+  big.pages.forEach(p => { const nums = p.ops.filter(o => o.t === 'text' && /^\d+\.$/.test(o.txt)).length, custs = p.ops.filter(o => o.t === 'text' && o.txt === 'Customer').length; assert.strictEqual(nums, custs, 'a visit is not split'); });
+  assert.ok(txt(SVC.visitLayout({ company: {}, tech: 'Anil', from: '2027-03-15', to: '2027-03-15', rows: [] })).includes('No open visits for these days.'));
+});

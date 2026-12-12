@@ -144,7 +144,7 @@ function svc_dcr_rows($cid = 0) {
 function handle_service($a) {
   $in = body(); $uid = uid();
   /* writes only by POST (some action names, e.g. 'status', are on the router's GET list for other modules) */
-  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'dcr_list', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  if (!in_array($a, ['boot', 'list', 'get', 'cust_find', 'dcr_list', 'visit_list', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
   svc_amc_ready(); svc_more_ready();
   if (in_array($a, SVC_JOB_ACTIONS, true)) svc_job_handle($a, $in);
   if (in_array($a, SVC_AMC_ACTIONS, true)) svc_amc_handle($a, $in);
@@ -358,7 +358,7 @@ function handle_service($a) {
    Finish needs: at least one checklist answer, the work done, and the customer's signature (a 'sign' photo) — or, when the customer
    could not sign, a reason (no_sign_reason), kept on the job's notes as "Signature not taken: …" (same rule as SVC.jobMissing, app55.js).
    Charge is money: read with finance (stripped otherwise), written with finance write only. */
-const SVC_JOB_ACTIONS = ['job_save', 'job_get', 'job_start', 'job_update', 'job_finish', 'job_reopen', 'job_delete', 'jobs_list', 'upload', 'img', 'file_del', 'spare_use', 'spare_unuse'];
+const SVC_JOB_ACTIONS = ['job_save', 'job_get', 'job_start', 'job_update', 'job_finish', 'job_reopen', 'job_delete', 'jobs_list', 'visit_list', 'upload', 'img', 'file_del', 'spare_use', 'spare_unuse'];
 const SVC_JOB_ST = ['Scheduled', 'In progress', 'Done', 'Cancelled'];
 const SVC_SLOTS = ['before' => 'Before', 'after' => 'After', 'sign' => 'Customer signature', 'other' => 'Other'];
 const SVC_CHK_ST = ['OK', 'Issue', 'NA'];
@@ -512,6 +512,45 @@ function svc_job_handle($a, array $in) {
         WHERE ' . implode(' AND ', $w) . " ORDER BY CASE WHEN s.date='' THEN 1 ELSE 0 END, s.date, s.id LIMIT $lim", $p);
       foreach ($rs as &$r) foreach (['id', 'ticket_id', 'customer_id', 'assigned_to', 'rating'] as $k) $r[$k] = $r[$k] === null ? null : (int)$r[$k]; unset($r);
       out(['rows' => $rs, 'today' => date('Y-m-d'), 'users' => svc_manager() ? svc_users() : [], 'can_manage' => svc_manager() ? 1 : 0]);
+
+    case 'visit_list': /* GET assigned_to = me (default) | an id | all (another person / all: managers), from (default today), to (default from,
+                           at most 31 days), overdue = 1 (default) also the open visits dated before `from`. The technician's visit list PDF
+                           (owner 2026-12-12: "PDF for technician", picked "Day's visit list"): every open visit (Scheduled / In progress) with
+                           the customer, phones, address and map, the plant, the plan (Free / Chargeable, never the amount), the complaint, the
+                           last finished service and the job notes. */
+      need('service'); $to = (string)($_GET['assigned_to'] ?? 'me'); $w = ["s.status IN ('Scheduled','In progress')", 's.ticket_id IS NOT NULL', cust_scope('c')];
+      if ($to === 'me' || $to === '') $w[] = 's.assigned_to=' . (int)$uid; elseif ((int)$to) $w[] = 's.assigned_to=' . (int)$to; elseif ($to !== 'all') fail('Unknown technician');
+      if ($to !== 'me' && $to !== '' && (int)$to !== (int)$uid && !svc_manager()) fail('Only a manager can see the jobs of someone else', 403);
+      $from = svc_date($_GET['from'] ?? '') ?: date('Y-m-d'); $till = svc_date($_GET['to'] ?? '') ?: $from;
+      if ($till < $from) fail('The end date is before the start'); if (svc_days_between($from, $till) > 31) fail('Up to 31 days at a time');
+      $od = ($_GET['overdue'] ?? '1') !== '0';
+      $w[] = "((s.date >= " . db()->quote($from) . " AND s.date <= " . db()->quote($till) . ")" . ($od ? " OR (s.date <> '' AND s.date < " . db()->quote($from) . ")" : '') . ')';
+      $rs = rows('SELECT s.id, s.ticket_id, s.customer_id, s.contract_id, s.date, s.type, s.status, s.notes, s.assigned_to, u.name assigned_name,
+          t.no ticket_no, t.title, t.details, t.category, t.priority, c.name, c.phone, c.alt_phone, c.address, c.district, c.consumer_no, c.lat, c.lng,
+          pl.name plan_name, a.price plan_price, a.start plan_start, a.end plan_end, pl.includes plan_includes
+        FROM services s JOIN tickets t ON t.id=s.ticket_id LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN users u ON u.id=s.assigned_to
+          LEFT JOIN amc_contracts a ON a.id=s.contract_id LEFT JOIN amc_plans pl ON pl.id=a.plan_id
+        WHERE ' . implode(' AND ', $w) . ' ORDER BY s.date, u.name, s.id LIMIT 300');
+      $out = [];
+      foreach ($rs as $r) { $p = svc_plant((int)$r['customer_id']);
+        $dcr = svc_ymd(row("SELECT CASE WHEN json_valid(data) THEN json_extract(data,'$.dcr_date') END d FROM plant WHERE customer_id=?", [(int)$r['customer_id']])['d'] ?? '');
+        $last = (string)(row("SELECT MAX(COALESCE(NULLIF(date,''), substr(done_at,1,10))) d FROM services WHERE status='Done' AND id<>? AND (customer_id=? OR project_id IN (SELECT id FROM projects WHERE customer_id=?))", [(int)$r['id'], (int)$r['customer_id'], (int)$r['customer_id']])['d'] ?? '');
+        $plan = null;
+        if ((int)$r['contract_id']) $plan = ['name' => (string)($r['plan_name'] ?: 'AMC'), 'charge' => (float)$r['plan_price'] > 0 ? 'Chargeable' : 'Free', 'includes' => (string)($r['plan_includes'] ?? ''),
+          'start' => (string)$r['plan_start'], 'end' => (string)$r['plan_end'],
+          'visit' => (int)row("SELECT COUNT(*) n FROM services WHERE contract_id=? AND status<>'Cancelled' AND (date<? OR (date=? AND id<=?))", [(int)$r['contract_id'], $r['date'], $r['date'], (int)$r['id']])['n']];
+        $out[] = ['id' => (int)$r['id'], 'ticket_id' => (int)$r['ticket_id'], 'ticket_no' => (string)$r['ticket_no'], 'date' => (string)$r['date'], 'type' => (string)$r['type'], 'status' => (string)$r['status'],
+          'overdue' => $r['date'] !== '' && $r['date'] < $from, 'assigned_name' => (string)($r['assigned_name'] ?? ''), 'priority' => (string)$r['priority'], 'category' => (string)$r['category'],
+          'title' => (string)$r['title'], 'details' => (string)$r['details'], 'notes' => trim(svc_set_no_sign((string)$r['notes'], '')),
+          'customer' => ['id' => (int)$r['customer_id'], 'name' => (string)$r['name'], 'phone' => (string)$r['phone'], 'alt_phone' => (string)$r['alt_phone'], 'address' => (string)$r['address'],
+            'district' => (string)$r['district'], 'consumer_no' => (string)$r['consumer_no'], 'lat' => (float)$r['lat'] ?: null, 'lng' => (float)$r['lng'] ?: null],
+          'plant' => ['capacity' => $p['capacity'], 'panel_make' => $p['panel_make'], 'panel_wattage' => $p['panel_wattage'], 'panel_count' => $p['panel_count'], 'inverter_make' => $p['inverter_make'],
+            'inverter_capacity' => $p['inverter_capacity'], 'system_type' => $p['system_type'], 'warranty' => $p['warranty'], 'dcr_date' => $dcr],
+          'plan' => $plan, 'last_service' => svc_ymd($last)]; }
+      $co = function_exists('acc_company') ? acc_company() : [];
+      out(['rows' => $out, 'from' => $from, 'to' => $till, 'today' => date('Y-m-d'), 'overdue' => $od ? 1 : 0,
+        'tech' => $to === 'all' ? 'Everyone' : svc_uname(($to === 'me' || $to === '') ? $uid : (int)$to),
+        'company' => ['name' => (string)($co['name'] ?? ''), 'phone' => (string)($co['phone'] ?? ''), 'address' => (string)($co['address'] ?? '')]]);
 
     case 'job_start': /* POST id: the technician is on site */
       need('service', true); [$j, $t] = svc_job($in['id'] ?? 0); svc_job_lock($j);

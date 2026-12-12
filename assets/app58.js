@@ -281,6 +281,78 @@ async function sdkReport(d, btn) {
   $('#sdrpr', m).onclick = () => printDoc('Service report ' + (j.report_no || ''), `<style>${SDK_REP_CSS}</style>${html}`, true);
 }
 
+// ---------- the technician's visit list PDF (owner 2026-12-12: "PDF for technician", picked "Day's visit list") ----------
+/* service/visit_list -> SVC.visitLayout (assets/app55.js, tested) -> jsPDF text, so phone numbers and the map link can be tapped.
+   From My jobs: a technician makes their own; a manager also anyone's, or everyone's. Download / Share on WhatsApp / Open. */
+async function sdkVisitPdf(d) {
+  await qpLibs();
+  const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+  const font = (s, b) => { pdf.setFont('helvetica', b ? 'bold' : 'normal'); pdf.setFontSize(s); };
+  const now = new Date(), made = `${fdt(today())}, ${now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
+  const L = SVC.visitLayout(Object.assign({}, d, { made,
+    wrap: (t, w, s) => { font(s); return pdf.splitTextToSize(acPdfTxt(t), w); },
+    measure: (t, s, b) => { font(s, b); return pdf.getTextWidth(acPdfTxt(t)); } }));
+  L.pages.forEach((pg, i) => {
+    if (i) pdf.addPage();
+    pg.ops.forEach(o => {
+      if (o.t === 'text') { font(o.s, o.b); pdf.setTextColor(o.c || '#1d1d1f'); pdf.text(acPdfTxt(o.txt), o.x, o.y, o.a === 'r' ? { align: 'right' } : {}); }
+      else if (o.t === 'line') { pdf.setDrawColor(o.w >= 0.5 ? '#1d1d1f' : o.w >= 0.3 ? '#8e8e93' : '#c7c7cc'); pdf.setLineWidth(o.w); pdf.line(o.x1, o.y1, o.x2, o.y2); }
+      else if (o.t === 'box') { pdf.setDrawColor('#555555'); pdf.setLineWidth(0.3); pdf.rect(o.x, o.y, o.w, o.h, 'S'); }
+      else if (o.t === 'link' && typeof pdf.link === 'function') pdf.link(o.x, o.y, o.w, o.h, { url: o.url });
+    });
+  });
+  const name = acFileName('Visit list', d.tech, SVC.vlRange(d.from, d.to).replace(/^\w{3} /, '').replace(/ to \w{3} /, ' to '));
+  pdf.setProperties({ title: name.replace(/\.pdf$/i, ''), subject: 'Visit list for the technician' });
+  return new File([pdf.output('blob')], name, { type: 'application/pdf' });
+}
+
+async function sdkVisitList(boot) {
+  const mg = !!boot.can_manage, t0 = today(), add = n => { const x = new Date(t0 + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const DAYS = [['today', 'Today', SVC.vlDate(t0)], ['tomorrow', 'Tomorrow', SVC.vlDate(add(1))], ['week', 'Next 7 days', 'Till ' + SVC.vlDate(add(6))], ['day', 'Another day', 'Pick the date']];
+  const m = modal(`<div class="lvm">
+   <div class="lvh"><span class="lvi"><i class="i i-file"></i></span><div><h2>Visit list PDF</h2><small>For the technician to take on the visits</small></div><button class="lvx" data-x type="button" title="Close"><i class="i i-x"></i></button></div>
+   <div class="lvb">
+    ${mg ? `<label for="sdvwho">Whose visits</label><select id="sdvwho"><option value="me">My visits</option><option value="all">Everyone’s visits</option>${(boot.users || []).filter(u => u.id != ME.id).map(u => `<option value="${+u.id}">${esc(u.name)}</option>`).join('')}</select>` : ''}
+    <label>Days</label>
+    <div class="sdg-opt sdv-days" role="radiogroup">${DAYS.map(([v, l, s], i) => `<label><input type="radio" name="sdvd" value="${v}" ${i ? '' : 'checked'}> <span><b>${l}</b><small class="mut">${esc(s)}</small></span></label>`).join('')}</div>
+    <div id="sdvdw" hidden><label for="sdvdt">Date</label><input type="date" id="sdvdt" value="${add(1)}"></div>
+    <label class="sdv-chk"><input type="checkbox" id="sdvod" checked> <span>Add the overdue visits that are still open</span></label>
+    <p class="mut u-fs13" id="sdvmsg">Each visit: customer, phone, address and map, the plant, the plan (free or chargeable), the complaint, the last service and the job notes. Phone numbers and the map can be tapped in the PDF.</p>
+   </div>
+   <div class="lvf"><button class="btn sec" data-x type="button">Cancel</button><button class="btn" id="sdvgo" type="button"><i class="i i-file"></i> Make PDF</button></div></div>`);
+  m.classList.add('lvmod');
+  $$('[data-x]', m).forEach(x => x.onclick = () => m.remove());
+  if (mg) $('#sdvwho', m).value = SDK_JF.to;
+  const day = () => ($('[name=sdvd]:checked', m) || {}).value;
+  $$('[name=sdvd]', m).forEach(r => r.onchange = () => { $('#sdvdw', m).hidden = day() !== 'day'; });
+  $('#sdvgo', m).onclick = async () => {
+    const v = day(), dt = $('#sdvdt', m).value, from = v === 'tomorrow' ? add(1) : v === 'day' ? dt : t0, to = v === 'week' ? add(6) : from;
+    if (!from) return toast('Pick the date', true);
+    const b = $('#sdvgo', m); b.disabled = true;
+    try {
+      let d; try { d = await api('service', 'visit_list', undefined, `&assigned_to=${encodeURIComponent(mg ? $('#sdvwho', m).value : 'me')}&from=${from}&to=${to}&overdue=${$('#sdvod', m).checked ? 1 : 0}`); } catch (e) { return; }
+      if (!d.rows.length) { $('#sdvmsg', m).innerHTML = `<b class="over">No open visits for ${esc(SVC.vlRange(d.from, d.to))}${d.tech && d.tech !== 'Everyone' ? ' for ' + esc(d.tech) : ''}.</b> Visits show here once they are given to someone with a date.`; return; }
+      let file; try { file = await sdkVisitPdf(d); } catch (e) { return toast('The PDF could not be made: ' + (e.message || e), true); }
+      m.remove(); sdkVisitDone(d, file);
+    } finally { b.disabled = false; }
+  };
+}
+
+function sdkVisitDone(d, file) {
+  const od = d.rows.filter(r => r.overdue).length;
+  const m = modal(`<div class="lvm">
+   <div class="lvh"><span class="lvi"><i class="i i-file"></i></span><div><h2>Visit list</h2><small>${esc(d.tech)} · ${esc(SVC.vlRange(d.from, d.to))} · ${d.rows.length} visit${d.rows.length === 1 ? '' : 's'}${od ? ` · ${od} overdue` : ''}</small></div><button class="lvx" data-x type="button" title="Close"><i class="i i-x"></i></button></div>
+   <div class="lvb sdk-repb">
+    <button type="button" class="btn sdk-tap" id="sdvdl"><i class="i i-download"></i> Download PDF</button>
+    <button type="button" class="btn sec sdk-tap" id="sdvwa"><i class="i i-whatsapp"></i> Share on WhatsApp</button>
+    <button type="button" class="btn sec sdk-tap" id="sdvop"><i class="i i-file"></i> Open</button></div></div>`);
+  m.classList.add('lvmod');
+  $$('[data-x]', m).forEach(x => x.onclick = () => m.remove());
+  $('#sdvdl', m).onclick = () => acDownload(file);
+  $('#sdvwa', m).onclick = () => acWaFile(file, '', `Visit list · ${d.tech} · ${SVC.vlRange(d.from, d.to)} · ${d.rows.length} visit${d.rows.length === 1 ? '' : 's'}`, null);
+  $('#sdvop', m).onclick = () => { const u = URL.createObjectURL(file); window.open(u, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+}
+
 // ---------- My jobs tab ----------
 const SDK_JF = { to: 'me' };
 const SDK_JG = [['today', 'Today'], ['overdue', 'Overdue'], ['upcoming', 'Upcoming'], ['done', 'Done · last 30 days']];
@@ -288,8 +360,9 @@ sdkTab('jobs', {
   label: 'My jobs', order: 20,
   render: async (box, ctx) => {
     const mg = !!ctx.boot.can_manage;
-    box.innerHTML = `${mg ? `<div class="sdk-filters"><select id="sdjft" aria-label="Whose jobs"><option value="me">My jobs</option><option value="all">Everyone’s jobs</option>${ctx.boot.users.filter(u => u.id != ME.id).map(u => `<option value="${+u.id}">${esc(u.name)}</option>`).join('')}</select></div>` : ''}<div id="sdjbox"><p class="mut">Loading…</p></div>`;
+    box.innerHTML = `<div class="sdk-filters">${mg ? `<select id="sdjft" aria-label="Whose jobs"><option value="me">My jobs</option><option value="all">Everyone’s jobs</option>${ctx.boot.users.filter(u => u.id != ME.id).map(u => `<option value="${+u.id}">${esc(u.name)}</option>`).join('')}</select>` : ''}<span class="sdk-sp"></span><button type="button" class="btn sec sm" id="sdjvl"><i class="i i-file"></i> Visit list PDF</button></div><div id="sdjbox"><p class="mut">Loading…</p></div>`;
     if (mg) { $('#sdjft', box).value = SDK_JF.to; $('#sdjft', box).onchange = e => { SDK_JF.to = e.target.value; load(); }; }
+    $('#sdjvl', box).onclick = () => sdkVisitList(ctx.boot);
     const card = r => { const tel = sdkTel(r.phone), late = SVC.jobGroup(r, today()) === 'overdue';
       return `<div class="card sdk-jcard${late ? ' sdk-late' : ''}" data-href="${sdkJobHref(r.ticket_id, r.id)}" role="link" tabindex="0" aria-label="${esc((r.type || 'Visit') + ' · ' + (r.customer_name || ''))}">
        <div class="sdk-jct"><b>${esc(r.customer_name || '—')}</b>${sdkPill(r.status, SDK_JST)}</div>
