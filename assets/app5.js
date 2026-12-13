@@ -25,7 +25,7 @@ function calItems() {
     out.push({ kind: 'event', id: e.id, title: e.title, type: e.type, date: sd, endDate: ed < sd ? sd : ed, time: e.all_day ? '' : e.start.slice(11, 16), endTime: !e.all_day && e.end && e.end.length > 10 ? e.end.slice(11, 16) : '', status: e.status, raw: e, can: !!e.can_edit,
       sub: [e.user_name, e.lead_name || e.customer_name || e.project_title, e.location].filter(Boolean).join(' · ') });
   }
-  if (!CAL.hide.has('Lead appointment')) for (const l of D.appts) out.push({ kind: 'appt', id: l.id, title: l.name, type: 'Lead appointment', date: l.appt, endDate: l.appt, time: '', status: l.status, raw: l, can: !!l.can_edit, sub: [l.owner_name ? 'Claimed by ' + l.owner_name : 'Unclaimed', l.city, l.phone].filter(Boolean).join(' · ') });
+  if (!CAL.hide.has('Lead appointment')) for (const l of D.appts) out.push({ kind: 'appt', id: l.id, title: l.name, type: 'Lead appointment', date: l.appt, endDate: l.appt, time: l.appt_time || '', status: l.status, raw: l, can: !!l.can_edit, sub: [l.appt_note, l.owner_name ? 'Claimed by ' + l.owner_name : 'Unclaimed', l.city, l.phone].filter(Boolean).join(' · ') });
   if (!CAL.hide.has('Project')) for (const p of D.projects) {
     if (p.start) out.push({ kind: 'proj', id: p.id, title: 'Start: ' + (p.customer || p.title), type: 'Project', date: p.start, endDate: p.start, time: '', raw: p, can: false, sub: p.title + ' · ' + p.stage });
     if (p.end) out.push({ kind: 'proj', id: p.id, title: 'Finish: ' + (p.customer || p.title), type: 'Project', date: p.end, endDate: p.end, time: '', raw: p, can: false, sub: p.title + ' · ' + p.stage });

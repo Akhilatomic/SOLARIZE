@@ -412,6 +412,21 @@ function lead_guard($a, $in) {
       audit('assign', 'leads', $l['id'], ($l['assigned_to'] ? owner_name($l['assigned_to']) . ' ' : '') . '→ ' . $u['name']);
       owner_notify($u['id'], 'lead_id', $l['id'], ($_SESSION['name'] ?? 'Someone') . ' assigned you the lead ' . $l['name']);
       out(['ok' => true, 'owner_id' => (int)$u['id'], 'owner_name' => $u['name']]);
+    /* Schedule appointment (owner 2026-12-13: replaces WhatsApp in the lead window): {id, date:'Y-m-d' or '' (= remove), time:'H:i' or '',
+       note}. The date is the lead's appointment (leads.appt: Calendar, Leads list, claim hold); time and note ride with it. A date already
+       saved may stay in the past (to edit its note); a new one must be today or later, and a time today must still be ahead. */
+    case 'appt':
+      need('leads', true);
+      $l = lead_or_404($in['id'] ?? 0); lead_need_write($l);
+      $d = trim((string)($in['date'] ?? '')); $tm = $d === '' ? '' : trim((string)($in['time'] ?? ''));
+      if ($d !== '') { $x = DateTime::createFromFormat('!Y-m-d', $d); if (!$x || $x->format('Y-m-d') !== $d) fail('Pick a valid date'); }
+      if ($tm !== '') { $x = DateTime::createFromFormat('!H:i', $tm); if (!$x || $x->format('H:i') !== $tm) fail('Pick a valid time'); }
+      if ($d !== '' && $d !== (string)$l['appt']) { if ($d < date('Y-m-d')) fail('Pick today or a later date');
+        if ($d === date('Y-m-d') && $tm !== '' && $tm <= date('H:i')) fail('That time has already passed — pick a later time.'); }
+      $note = $d === '' ? '' : mb_substr(trim((string)($in['note'] ?? '')), 0, 500);
+      q('UPDATE leads SET appt=?, appt_time=?, appt_note=?, updated=CURRENT_TIMESTAMP WHERE id=?', [$d, $tm, $note, $l['id']]);
+      audit('appt', 'leads', $l['id'], $d === '' ? 'appointment removed' : 'appointment ' . $d . ($tm !== '' ? " $tm" : '') . ($note !== '' ? ' — ' . $note : ''));
+      out(['ok' => true, 'appt' => $d, 'appt_time' => $tm, 'appt_note' => $note] + claim_state($l['id']));
     case 'callback': // set, move or clear the call-back reminder: {id, at:'Y-m-d H:i' or '', note, done}
       need('leads', true);
       $l = lead_or_404($in['id'] ?? 0); lead_need_write($l);

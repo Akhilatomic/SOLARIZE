@@ -155,6 +155,7 @@ function handle_crud($t, $a) {
         if ($an !== (string)($pd['application_no'] ?? '')) plant_patch((int)$v['customer_id'], ['application_no' => $an]);
       }
       if ($t === 'leads' && $tfMark !== null) q('UPDATE leads SET tf_on=?, tf_by=? WHERE id=?', [$tfMark[0], $tfMark[1], $id]);
+      if ($t === 'leads' && array_key_exists('appt', $v) && (string)$v['appt'] === '') q("UPDATE leads SET appt_time='', appt_note='' WHERE id=? AND (appt_time<>'' OR appt_note<>'')", [$id]); /* appointment date cleared on the form: its time and note go too */
       if ($t === 'projects') cap_from_project($id); /* the system size is the customer's plant capacity, shown everywhere */
       if ($t === 'projects' && (int)($v['customer_id'] ?? 0)) ref_recalc((int)$v['customer_id']); /* a waiting referral reward follows the kW */
       out(['id' => $id] + ($refWhy !== '' ? ['referrer_error' => $refWhy] : []) + ($t === 'leads' ? claim_state($id) : [])); /* leads: the claim clock may have moved with the appointment */

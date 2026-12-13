@@ -607,7 +607,7 @@ const dshort = s => { if (!s) return ''; const d = new Date(s.slice(0, 10) + 'T0
 function apptBadge(l) {
   if (!l.appt) return '<span class="mut apnone">Not scheduled</span>';
   const od = l.appt < today() && isActiveLead(l), days = Math.round((new Date(today()) - new Date(l.appt)) / 864e5);
-  return `<span class="pill ${od ? 'r' : 'g'}" title="${dmy(l.appt)}${od ? ' — overdue by ' + days + ' day' + (days > 1 ? 's' : '') : ''}">${od ? '<i class="i i-alert"></i> ' : '● '}${dshort(l.appt)}${od ? ' · ' + days + 'd' : ''}</span>`;
+  return `<span class="pill ${od ? 'r' : 'g'}" title="${esc(dmy(l.appt) + (l.appt_time ? ', ' + cbT12(l.appt_time) : '') + (od ? ' — overdue by ' + days + ' day' + (days > 1 ? 's' : '') : '') + (l.appt_note ? '\n' + l.appt_note : ''))}">${od ? '<i class="i i-alert"></i> ' : '● '}${dshort(l.appt)}${l.appt_time && !od ? ' · ' + cbT12(l.appt_time) : ''}${od ? ' · ' + days + 'd' : ''}</span>`;
 }
 function apptBadgeOld(l) {
   if (!l.appt) return '<span class="pill" style="color:var(--mut)">● Not Scheduled</span>';
@@ -661,6 +661,39 @@ function callbackBox(l, after) {
   if (cur) { $('#cbdone', m).onclick = () => send('', true); $('#cbx', m).onclick = () => send(''); }
   m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); m.remove(); } }); /* only this box, not the lead form under it */
   $('[data-q].on', m)?.focus();
+}
+/* ---- Schedule appointment (owner 2026-12-13: in the lead window instead of WhatsApp — WhatsApp stays in the Leads ⋯ menu): a date,
+   an optional time and a note. The date is the lead's appointment (leads.appt: Calendar, Leads list, the claim lock); time and note
+   ride with it (leads/appt in api/claims.php). */
+const AP_QUICK = [[0, 'Today'], [1, 'Tomorrow'], [2, 'In 2 days'], [3, 'In 3 days'], [7, 'In a week']];
+const apWhen = l => cbDay(l.appt, 1) + (l.appt_time ? ', ' + cbT12(l.appt_time) : ''); // "Tue 15 Dec, 11 AM"
+const apBtnTxt = l => '<i class="i i-calendar"></i> ' + (l.appt ? 'Appointment: ' + esc(apWhen(l)) : 'Schedule appointment');
+function apptBox(l, after) {
+  const cur = l.appt || '', tmr = cbYmd(new Date(Date.now() + 864e5)), od = !!cur && cur < today();
+  const m = modal(`<h3 class="u-mt0"><i class="i i-calendar"></i> Appointment — ${esc(l.name)}</h3>
+   <p class="mut" style="margin:-4px 0 12px;font-size:13px">${cur ? `Scheduled for <b>${esc(apWhen(l))}</b>${od ? ' — <b style="color:#c4271f">overdue</b>' : ''}.` : 'When are you meeting them? It shows on the Calendar and keeps the lead with its owner until a day after.'}</p>
+   <div class="cbq">${AP_QUICK.map(([n, t]) => `<button type="button" class="btn sec sm" data-apq="${n}">${t}</button>`).join('')}</div>
+   <div class="two"><div><label for="apd">Date</label><input id="apd" type="date" min="${od ? cur : today()}" value="${cur || tmr}"></div><div><label for="aptm">Time (optional)</label><input id="aptm" type="time" value="${esc(l.appt_time || '')}"></div></div>
+   <label for="apnote">Note</label><textarea id="apnote" rows="3" maxlength="500" ${SPELL} placeholder="e.g. Site visit with the engineer — check the roof and the meter position">${esc(l.appt_note || '')}</textarea>
+   <div class="bar u-mt14"><button class="btn" id="aps"><i class="i i-calendar"></i> ${cur ? 'Update appointment' : 'Schedule appointment'}</button><button class="btn sec" id="apc">Cancel</button>${cur ? '<span class="sp"></span><button class="btn sec" id="apdel">Remove</button>' : ''}</div>`);
+  const D = $('#apd', m), T = $('#aptm', m), N = $('#apnote', m), mark = () => $$('[data-apq]', m).forEach(b => b.classList.toggle('on', cbYmd(new Date(Date.now() + 864e5 * +b.dataset.apq)) === D.value));
+  $$('[data-apq]', m).forEach(b => b.onclick = () => { D.value = cbYmd(new Date(Date.now() + 864e5 * +b.dataset.apq)); mark(); });
+  D.onchange = mark; mark();
+  N.addEventListener('input', () => taGrow(N)); taGrow(N);
+  const send = async date => {
+    const r = await api('leads', 'appt', { id: l.id, date, time: date ? T.value : '', note: date ? N.value.trim() : '' });
+    l.appt = r.appt; l.appt_time = r.appt_time; l.appt_note = r.appt_note; claimSaved(l, r); m.remove();
+    toast(date ? 'Appointment set — ' + apWhen(l) : 'Appointment removed'); if (after) after();
+  };
+  $('#aps', m).onclick = () => { const d = D.value, t = T.value;
+    if (!d) return sayBad('Pick a date');
+    if (d !== cur && d < today()) return sayBad('Pick today or a later date.');
+    if (d !== cur && d === today() && t && t <= cbNow().slice(11)) return sayBad('That time has already passed — pick a later time.');
+    send(d); };
+  $('#apc', m).onclick = () => m.remove();
+  if (cur) $('#apdel', m).onclick = () => send('');
+  m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); m.remove(); } }); /* only this box, not the lead form under it */
+  setTimeout(() => (cur ? N : D).focus());
 }
 // ---- claiming: a claimed lead is locked to its owner; owner/admin can unclaim, owner/admin/assistant manager can reassign ----
 const isAdm = () => ME.role === 'admin';
@@ -986,7 +1019,7 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
    <div class="lmb"><div class="ltp ltp-d">${ntop ? leadNotesBox(l, w) : ''}<div class="two">${F.map(f => f.html || fld(f, l)).join('')}</div><label>Referred by</label><div id="lrefby"></div>${ntop ? '' : `<label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea>`}</div>${leadSitePane(l)}${leadPlantPane(l)}
    ${id ? `<div class="ltp-d"><p class="mut u-fs12">Added by ${esc(l.added_by || '—')} on ${dmy(l.created)}</p>` + (canR('tasks') ? '<div class="card u-mt10" id="ltsk"></div>' : '') + noteBox('leads', id, l.notes_log) + `<div class="card u-mt10"><h3>Messages sent</h3>${(l.messages || []).map(x => `<div class="act">${esc(x.text)}<br><small>${esc(x.user)} · ${x.created}</small></div>`).join('') || '<p class="mut">None</p>'}</div></div>` : ''}</div>
    <div class="lmf">${w ? '<button class="btn" id="sv">Save</button>' : ''}<button class="btn sec" id="cx">Close</button>${id && w ? `<button class="btn sec${l.callback_at && l.callback_at <= cbNow() ? ' cbdue' : ''}" id="lcbk">${cbBtnTxt(l)}</button>` : ''}
-   ${id && l.can_edit !== 0 ? '<button class="btn sec" id="lds"><i class="i i-chat"></i> Discussion</button>' : ''}${id && l.phone && w ? (BA() ? '' : '<button class="btn ok" id="wa">WhatsApp</button>') + '<a class="btn call" href="tel:' + esc(l.phone) + '"><i class="i i-phone"></i> Call</a>' : ''}
+   ${id && l.can_edit !== 0 ? '<button class="btn sec" id="lds"><i class="i i-chat"></i> Discussion</button>' : ''}${id && w ? `<button class="btn sec${l.appt && l.appt < today() && isActiveLead(l) ? ' cbdue' : ''}" id="lappt" title="${esc(l.appt_note || '')}">${apBtnTxt(l)}</button>` : ''}${id && l.phone && w ? '<a class="btn call" href="tel:' + esc(l.phone) + '"><i class="i i-phone"></i> Call</a>' : ''}
    ${id && w && !l.customer_id ? '<button class="btn sec" id="cv">Convert to customer</button>' : ''}${l.customer_id ? `<a class="btn sec" href="#/customers/${l.customer_id}" id="oc">Open customer</a>` : ''}
    ${id && canW('quotes') && w ? '<button class="btn sec" id="qt">Create quotation</button>' : ''}<span class="sp"></span>${id && w ? '<button class="btn bad" id="dl">Delete</button>' : ''}</div>`, 1);
   m.classList.add('lmod');
@@ -1012,7 +1045,10 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
     if (!o.lead_type) { const lt = $('[data-k="lead_type"]', m); if (lt) { lt.focus(); lt.classList.add('bad'); } return sayBad('Choose the lead type: Own lead, Office or Meta'); } delete o.referrer; delete o.referrer_id; if (!id && rfh && rfh.id()) { o.referrer_id = rfh.id(); o.referrer_phone = rfh.phone(); }
     const sv = await api('leads', 'save', o); if (id && o.status === 'Lost' && l.status !== 'Lost') toast((o.name || 'The lead') + ' marked lost · under Lost leads'); if (sv.referrer_error) sayBad('The lead is saved, but “Referred by” was not set: ' + sv.referrer_error); m.remove(); route(); };
   if ($('#lcbk', m)) $('#lcbk', m).onclick = () => callbackBox(l, () => { const b = $('#lcbk', m); if (b) { b.innerHTML = cbBtnTxt(l); b.classList.toggle('cbdue', !!l.callback_at && l.callback_at <= cbNow()); } });
-  if ($('#wa', m)) $('#wa', m).onclick = () => waOpen({ name: l.name, phone: l.phone, lead_id: id });
+  if ($('#lappt', m)) $('#lappt', m).onclick = () => apptBox(l, () => { const b = $('#lappt', m), f = $('[data-k="appt"]', m);
+    if (b) { b.innerHTML = apBtnTxt(l); b.title = l.appt_note || ''; b.classList.toggle('cbdue', !!l.appt && l.appt < today()); }
+    if (f) f.value = l.appt || ''; /* the Details form's Appointment date follows, so Save keeps it */
+    if (location.hash.startsWith('#/leads')) route(); });
   if ($('#lds', m)) $('#lds', m).onclick = () => { m.remove(); discOpen({ lead_id: id }); };
   const fv = k => { const e = $(`[data-k="${k}"]`, m); return e ? e.value : l[k]; }; /* the transformer check as the form shows it */
   if ($('#cv', m)) $('#cv', m).onclick = () => convertBox({ id, name: l.name, phone: l.phone, tf_status: fv('tf_status'), tf_kw: fv('tf_kw'), kw: fv('kw') }, r => { m.remove(); location.hash = '#/customers/' + r.customer_id; });
