@@ -32,6 +32,7 @@ const SVC_DEFAULTS = [
     'DCDB: fuses, SPD and isolator OK', 'ACDB: MCB / RCCB and SPD OK', 'Inverter display normal, no error codes', 'Earthing connections tight, earth pits watered',
     'Lightning arrester connected', 'Net meter / generation meter reading noted'],
   'units_per_kwp_day' => 4.0, 'low_pct' => 70, 'amc_remind_days' => 7,
+  'eve_hour' => 18, /* the technicians' visit reminder for the next day (api/service_digest.php); 0 = off */
   'wa' => [], /* event => {on, template, lang}: the automatic WhatsApp messages (SVC_WA_EVENTS, api/service_wa.php) */
 ];
 
@@ -218,11 +219,12 @@ function svc_dcr_rows($cid = 0) {
 function handle_service($a) {
   $in = body(); $uid = uid();
   /* writes only by POST (some action names, e.g. 'status', are on the router's GET list for other modules) */
-  if (!in_array($a, ['boot', 'list', 'get', 'job_sheet', 'area_places', 'area_who', 'cust_find', 'dcr_list', 'visit_list', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  if (!in_array($a, ['boot', 'list', 'get', 'job_sheet', 'area_places', 'area_who', 'cust_find', 'dcr_list', 'visit_list', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET, ...SVC_DIGEST_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
   svc_amc_ready(); svc_more_ready(); svc_qr_ready(); svc_quality_ready();
   if (in_array($a, SVC_JOB_ACTIONS, true)) svc_job_handle($a, $in);
   if (in_array($a, SVC_QR_ACTIONS, true)) svc_qr_handle($a, $in);
   if (in_array($a, SVC_QUALITY_ACTIONS, true)) svc_quality_handle($a, $in);
+  if (in_array($a, SVC_DIGEST_ACTIONS, true)) svc_digest_handle($a, $in);
   if (in_array($a, SVC_AMC_ACTIONS, true)) svc_amc_handle($a, $in);
   if (in_array($a, SVC_MORE_ACTIONS, true)) svc_more_handle($a, $in);
   if (in_array($a, SVC_WA_ACTIONS, true)) svc_wa_handle($a, $in);
@@ -230,7 +232,7 @@ function handle_service($a) {
     case 'boot': /* what every Service desk screen needs once */
       need('service'); $s = svc_settings();
       out(['settings' => ['categories' => $s['categories'], 'due_hours' => $s['due_hours'], 'checklist' => $s['checklist'],
-          'area_tech' => array_values(is_array($s['area_tech'] ?? null) ? $s['area_tech'] : []), 'area_default' => (int)($s['area_default'] ?? 0), 'units_per_kwp_day' => (float)$s['units_per_kwp_day'], 'low_pct' => (int)$s['low_pct'], 'amc_remind_days' => (int)$s['amc_remind_days'], 'wa' => (object)$s['wa']],
+          'area_tech' => array_values(is_array($s['area_tech'] ?? null) ? $s['area_tech'] : []), 'area_default' => (int)($s['area_default'] ?? 0), 'units_per_kwp_day' => (float)$s['units_per_kwp_day'], 'low_pct' => (int)$s['low_pct'], 'amc_remind_days' => (int)$s['amc_remind_days'], 'eve_hour' => svc_eve_hour(), 'wa' => (object)$s['wa']],
         'users' => svc_users(), 'categories' => $s['categories'], 'statuses' => SVC_STATUSES, 'done' => SVC_DONE, 'priorities' => SVC_PRIORITIES, 'sources' => SVC_SOURCES, 'moves' => SVC_MOVES, 'service_types' => svc_job_types(),
         'can_write' => can('service', true) ? 1 : 0, 'can_manage' => svc_manager() ? 1 : 0, 'fin' => can('finance') ? 1 : 0, 'now' => svc_now()]);
 
@@ -274,6 +276,7 @@ function handle_service($a) {
       if (isset($in['units_per_kwp_day'])) $s['units_per_kwp_day'] = round(max(1, min(8, (float)$in['units_per_kwp_day'])), 2);
       if (isset($in['low_pct'])) $s['low_pct'] = max(10, min(100, (int)$in['low_pct']));
       if (isset($in['amc_remind_days'])) $s['amc_remind_days'] = max(1, min(60, (int)$in['amc_remind_days']));
+      if (isset($in['eve_hour'])) { $h = (int)$in['eve_hour']; if (!in_array($h, SVC_EVE_HOURS, true)) fail('Pick the time for the visit reminder'); $s['eve_hour'] = $h; }
       if (isset($in['area_tech']) && is_array($in['area_tech'])) { $r = []; $seen = [];
         foreach (array_slice($in['area_tech'], 0, 100) as $x) { $a = svc_txt(is_array($x) ? ($x['area'] ?? '') : '', 60); $u = (int)(is_array($x) ? ($x['user_id'] ?? 0) : 0);
           if ($a === '' && !$u) continue; if ($a === '') fail('Type the place or PIN code for each technician'); if (!svc_user_ok($u)) fail("Choose the technician for $a");

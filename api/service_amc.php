@@ -164,6 +164,7 @@ function svc_alerts($force = false) {
     foreach ($to as $u) notif_add($u, 'svc_due', mb_substr($t['no'] . ' · ' . ($t['name'] ?? '') . ' · ' . $t['title'] . ' — was due ' . date('j M, g:i A', strtotime($t['due_by'])), 0, 200), ['service_id' => (int)$t['id'], 'customer_id' => (int)$t['customer_id']]);
     $n['svc_due']++; }
   $n += svc_more_alerts_fast(); /* spares low (api/service_more.php) */
+  $n['eve'] = function_exists('svc_eve_alerts') ? svc_eve_alerts() : 0; /* the technicians' visit reminder at the set hour (api/service_digest.php) */
   if (!$force) { $last = (int)json_decode((string)(row("SELECT v FROM settings WHERE k='svc_alerts_at'")['v'] ?? '0'));
     if (time() - $last < 600) return $n; }
   kv_set('svc_alerts_at', time());

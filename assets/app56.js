@@ -251,7 +251,10 @@ async function sdkSettings() {
     <div><label>Job checklist <span class="mut u-fw400">· one item per line</span></label><textarea id="sdschk" rows="8">${esc(s.checklist.join('\n'))}</textarea></div>
     <div class="two"><div><label>Expected units per kWp per day</label><input type="number" step="0.1" min="1" max="8" id="sdsupk" value="${+s.units_per_kwp_day}"></div>
      <div><label>Low generation below (% of expected)</label><input type="number" min="10" max="100" id="sdslow" value="${+s.low_pct}"></div>
-     <div><label>AMC visit reminder (days before)</label><input type="number" min="1" max="60" id="sdsamc" value="${+s.amc_remind_days}"></div></div>
+     <div><label>AMC visit reminder (days before)</label><input type="number" min="1" max="60" id="sdsamc" value="${+s.amc_remind_days}"></div>
+     <div><label for="sdseve">Technicians’ visit reminder</label><select id="sdseve">${[[0, 'Off'], [16, '4 pm'], [17, '5 pm'], [18, '6 pm'], [19, '7 pm'], [20, '8 pm']].map(([v, l]) => `<option value="${v}" ${+s.eve_hour === v ? 'selected' : ''}>${v ? 'Every evening at ' + l : l}</option>`).join('')}</select>
+      <small class="mut">In each technician’s bell: “Tomorrow: 3 visits”; a tap gives the visit list with the route.</small>
+      <button type="button" class="btn sec sm sdk-evn" id="sdsevn"><i class="i i-bell"></i> Send tomorrow’s now</button></div></div>
     <div class="sdk-area"><label>Technician by place <span class="mut u-fw400">· automatic visits go straight to them</span></label>
      <small class="mut">A place matches the customer’s place or a word in their address; 6 digits is a PIN code. The New ticket window and Give to technician use it too.</small>
      <div id="sdsar"></div>
@@ -263,6 +266,8 @@ async function sdkSettings() {
    <div class="lvf"><button class="btn sec" id="sdsc" type="button">Cancel</button><button class="btn" id="sdss" type="button">Save</button></div></div>`);
   m.classList.add('lvmod');
   $('#sdsx', m).onclick = $('#sdsc', m).onclick = () => m.remove();
+  $('#sdsevn', m).onclick = async e => { const b = e.target; b.disabled = true; /* the visit reminders for tomorrow at once (api/service_digest.php) */
+    try { const r = await api('service', 'eve_send', { day: 'tomorrow' }); toast(`Tomorrow’s reminder sent to ${r.people} ${r.people === 1 ? 'person' : 'people'} · ${r.visits} visit${r.visits === 1 ? '' : 's'}`); } catch (x) { } finally { b.disabled = false; } };
   const lines = id => $(id, m).value.split('\n').map(x => x.trim()).filter(Boolean);
   const arRow = (a = '', u = 0) => `<div class="sdk-arow"><input data-ara list="sdsarpl" maxlength="60" placeholder="Place or PIN code" value="${esc(a)}" aria-label="Place or PIN code">
     <select data-aru aria-label="Technician"><option value="">Choose…</option>${b.users.map(x => `<option value="${+x.id}" ${+u === +x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
@@ -281,7 +286,7 @@ async function sdkSettings() {
     const due_hours = {}; $$('[data-hp]', m).forEach(i => { if (+i.value > 0) due_hours[i.dataset.hp] = +i.value; });
     const area_tech = $$('.sdk-arow', $('#sdsar', m)).map(r => ({ area: $('[data-ara]', r).value.trim(), user_id: +$('[data-aru]', r).value || 0 })).filter(x => x.area || x.user_id);
     const bad = area_tech.find(x => !x.area || !x.user_id); if (bad) { btn.disabled = false; return sayBad(bad.area ? `Choose the technician for ${bad.area}` : 'Type the place or PIN code for each technician'); }
-    try { await api('service', 'settings_save', { area_tech, area_default: +$('#sdsard', m).value || 0, categories: lines('#sdscat'), checklist: lines('#sdschk'), due_hours, units_per_kwp_day: +$('#sdsupk', m).value, low_pct: +$('#sdslow', m).value, amc_remind_days: +$('#sdsamc', m).value, ...(wa ? { wa } : {}) });
+    try { await api('service', 'settings_save', { area_tech, area_default: +$('#sdsard', m).value || 0, categories: lines('#sdscat'), checklist: lines('#sdschk'), due_hours, units_per_kwp_day: +$('#sdsupk', m).value, low_pct: +$('#sdslow', m).value, amc_remind_days: +$('#sdsamc', m).value, eve_hour: +$('#sdseve', m).value, ...(wa ? { wa } : {}) });
       SDK.boot = null; m.remove(); toast('Service desk settings saved'); if (/^#\/service\/?$/.test(location.hash)) pgService(); }
     catch (e) { btn.disabled = false; } };
 }

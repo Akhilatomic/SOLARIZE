@@ -476,6 +476,30 @@ const SVC = (() => {
     for (let i = 0; i < n; i++, s++) { const k = s % per; out.push({ page: Math.floor(s / per), x: L.left + (k % L.cols) * (L.w + L.gap), y: L.top + Math.floor(k / L.cols) * L.h }); }
     return out; }
 
-  return { qr, qrSheet, QR_LABEL, visitLayout, visitPlan, vlSort, vlStop, vlRoute, vlDate, vlRange, vlMap, vlTel, WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+  /* ---------- the monthly service report (app72.js, api/service_digest.php) ---------- */
+  /* '2026-12' → 'December 2026' */
+  const repMonth = m => { const x = /^(\d{4})-(\d{2})$/.exec(String(m || '')); return x ? MONTH_NAMES[+x[2] - 1] + ' ' + x[1] : ''; };
+  /* hours to fix as people say it: "40 minutes", "5.5 hours", "2.3 days"; null → '—' */
+  const repHours = h => { if (h === null || h === undefined || h === '' || !isFinite(+h)) return '—'; h = +h;
+    if (h < 1) { const n = Math.max(1, Math.round(h * 60)); return n + ' minute' + (n === 1 ? '' : 's'); }
+    if (h < 48) { const n = Math.round(h * 10) / 10; return n + ' hour' + (n === 1 ? '' : 's'); }
+    const n = Math.round(h / 24 * 10) / 10; return n + ' days'; };
+  /* a / b as a whole percent; null when there is nothing to count */
+  const repPct = (a, b) => +b > 0 ? Math.round(+a * 100 / +b) : null;
+  /* the change against the month before: {text: '+3 vs Nov' | 'Same as Nov' | '', tone: 'g' | 'r' | ''}. up = 'good' | 'bad' | '' (neither).
+     unit: '' for counts, '%' for percent points (pts), 'h' for hours (compared as repHours), '★' for ratings (1 decimal) */
+  function repDelta(cur, prev, up, prevLabel, unit) {
+    if (cur === null || cur === undefined || prev === null || prev === undefined || !isFinite(+cur) || !isFinite(+prev)) return { text: '', tone: '' };
+    const c = +cur, p = +prev, lab = prevLabel ? ' vs ' + prevLabel : '';
+    const d = unit === '★' ? Math.round((c - p) * 10) / 10 : unit === 'h' ? Math.round((c - p) * 10) / 10 : Math.round(c - p);
+    if (!d) return { text: 'Same as ' + (prevLabel || 'before'), tone: '' };
+    const sign = d > 0 ? '+' : '−', a = Math.abs(d);
+    const txt = unit === '%' ? a + ' pts' : unit === 'h' ? repHours(a) : unit === '★' ? a.toFixed(1) + '★' : String(a);
+    return { text: sign + txt + lab, tone: !up ? '' : (d > 0) === (up === 'good') ? 'g' : 'r' };
+  }
+  /* the bell line of the visit reminder keeps the visit day as 20261214 (notifs.ref_id) → '2026-12-14' */
+  const eveDay = n => { const s = String(+n || ''); return /^20\d{6}$/.test(s) ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6) : ''; };
+
+  return { repMonth, repHours, repPct, repDelta, eveDay, qr, qrSheet, QR_LABEL, visitLayout, visitPlan, vlSort, vlStop, vlRoute, vlDate, vlRange, vlMap, vlTel, WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;

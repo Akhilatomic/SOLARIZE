@@ -92,6 +92,7 @@ RC=0
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_paper_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_qr_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_quality_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_digest_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/tasks_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/referral_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/inc_scheme_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1

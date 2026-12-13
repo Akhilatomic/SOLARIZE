@@ -20,7 +20,10 @@ const sdkUtc = s => { if (!s) return ''; const d = new Date(String(s).replace(' 
 
 // ---------- the route: #/service/<ticketId>/job/<jobId> ----------
 const sdkTicketPage = pgTicket;
-pgTicket = async function (id) { const m = /^#\/service\/\d+\/job\/(\d+)/.exec(location.hash); return m ? sdkJobCard(+m[1], +id) : sdkTicketPage(id); };
+pgTicket = async function (id) { const m = /^#\/service\/\d+\/job\/(\d+)/.exec(location.hash); if (m) return sdkJobCard(+m[1], +id);
+  const v = /^#\/service\/visits-(\d{4}-\d{2}-\d{2})\/?$/.exec(location.hash.replace(/\?.*$/, '')); /* the visit reminder in the bell (api/service_digest.php): My jobs with that day's visit list (route() makes the id NaN, so the address) */
+  if (v) { SDK.tab = 'jobs'; SDK_JF.to = 'me'; SDK_VLGO.day = v[1]; history.replaceState(null, '', '#/service'); return pgService(); }
+  return sdkTicketPage(id); };
 
 // ---------- Jobs part of the ticket page ----------
 sdkTicketPart('jobs', {
@@ -504,7 +507,8 @@ async function sdkVisitPdf(d) {
   return new File([pdf.output('blob')], name, { type: 'application/pdf' });
 }
 
-async function sdkVisitList(boot) {
+/* pre = 'YYYY-MM-DD': that day picked and the list made at once (the tap on the visit reminder) */
+async function sdkVisitList(boot, pre) {
   const mg = !!boot.can_manage, t0 = today(), add = n => { const x = new Date(t0 + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const DAYS = [['today', 'Today', SVC.vlDate(t0)], ['tomorrow', 'Tomorrow', SVC.vlDate(add(1))], ['week', 'Next 7 days', 'Till ' + SVC.vlDate(add(6))], ['day', 'Another day', 'Pick the date']];
   const m = modal(`<div class="lvm">
@@ -513,7 +517,7 @@ async function sdkVisitList(boot) {
     ${mg ? `<label for="sdvwho">Whose visits</label><select id="sdvwho"><option value="me">My visits</option><option value="all">Everyone’s visits</option>${(boot.users || []).filter(u => u.id != ME.id).map(u => `<option value="${+u.id}">${esc(u.name)}</option>`).join('')}</select>` : ''}
     <label>Days</label>
     <div class="sdg-opt sdv-days" role="radiogroup">${DAYS.map(([v, l, s], i) => `<label><input type="radio" name="sdvd" value="${v}" ${i ? '' : 'checked'}> <span><b>${l}</b><small class="mut">${esc(s)}</small></span></label>`).join('')}</div>
-    <div id="sdvdw" hidden><label for="sdvdt">Date</label><input type="date" id="sdvdt" value="${add(1)}"></div>
+    <div id="sdvdw" hidden><label for="sdvdt">Date</label><input type="date" id="sdvdt" value="${esc(pre || add(1))}"></div>
     <label class="sdv-chk"><input type="checkbox" id="sdvod" checked> <span>Add the overdue visits that are still open</span></label>
     <p class="mut u-fs13" id="sdvmsg">Each visit: customer, phone, address and map, the plant, the plan (free or chargeable), the complaint, the last service and the job notes. Sorted by place, with the day’s route for Google Maps. Phone numbers and the map can be tapped in the PDF.</p>
    </div>
@@ -523,6 +527,7 @@ async function sdkVisitList(boot) {
   if (mg) $('#sdvwho', m).value = SDK_JF.to;
   const day = () => ($('[name=sdvd]:checked', m) || {}).value;
   $$('[name=sdvd]', m).forEach(r => r.onchange = () => { $('#sdvdw', m).hidden = day() !== 'day'; });
+  if (pre) { const k = pre === t0 ? 'today' : pre === add(1) ? 'tomorrow' : 'day'; $(`[name=sdvd][value=${k}]`, m).checked = true; $('#sdvdw', m).hidden = k !== 'day'; if (mg) $('#sdvwho', m).value = 'me'; }
   $('#sdvgo', m).onclick = async () => {
     const v = day(), dt = $('#sdvdt', m).value, from = v === 'tomorrow' ? add(1) : v === 'day' ? dt : t0, to = v === 'week' ? add(6) : from;
     if (!from) return toast('Pick the date', true);
@@ -534,6 +539,7 @@ async function sdkVisitList(boot) {
       m.remove(); sdkVisitDone(d, file);
     } finally { b.disabled = false; }
   };
+  if (pre) $('#sdvgo', m).click();
 }
 
 function sdkVisitDone(d, file) {
@@ -555,6 +561,7 @@ function sdkVisitDone(d, file) {
 
 // ---------- My jobs tab ----------
 const SDK_JF = { to: 'me' };
+const SDK_VLGO = { day: '' }; /* set by the reminder's tap (pgTicket above): My jobs opens that day's visit list */
 const SDK_JG = [['today', 'Today'], ['overdue', 'Overdue'], ['upcoming', 'Upcoming'], ['done', 'Done · last 30 days']];
 sdkTab('jobs', {
   label: 'My jobs', order: 20,
@@ -563,6 +570,7 @@ sdkTab('jobs', {
     box.innerHTML = `<div class="sdk-filters">${mg ? `<select id="sdjft" aria-label="Whose jobs"><option value="me">My jobs</option><option value="all">Everyone’s jobs</option>${ctx.boot.users.filter(u => u.id != ME.id).map(u => `<option value="${+u.id}">${esc(u.name)}</option>`).join('')}</select>` : ''}<span class="sdk-sp"></span><button type="button" class="btn sec sm" id="sdjvl"><i class="i i-file"></i> Visit list PDF</button></div><div id="sdjbox"><p class="mut">Loading…</p></div>`;
     if (mg) { $('#sdjft', box).value = SDK_JF.to; $('#sdjft', box).onchange = e => { SDK_JF.to = e.target.value; load(); }; }
     $('#sdjvl', box).onclick = () => sdkVisitList(ctx.boot);
+    if (SDK_VLGO.day) { const dd = SDK_VLGO.day; SDK_VLGO.day = ''; sdkVisitList(ctx.boot, dd); }
     const card = r => { const tel = sdkTel(r.phone), late = SVC.jobGroup(r, today()) === 'overdue';
       return `<div class="card sdk-jcard${late ? ' sdk-late' : ''}" data-href="${sdkJobHref(r.ticket_id, r.id)}" role="link" tabindex="0" aria-label="${esc((r.type || 'Visit') + ' · ' + (r.customer_name || ''))}">
        <div class="sdk-jct"><b>${esc(r.customer_name || '—')}</b>${sdkPill(r.status, SDK_JST)}</div>

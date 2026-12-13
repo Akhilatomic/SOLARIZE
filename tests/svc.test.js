@@ -470,3 +470,36 @@ test('QR stickers on the A4 sheet of 8', () => {
   const php = fs.readFileSync(path.join(__dirname, '../api/service.php'), 'utf8').match(/const SVC_SOURCES = \[([^\]]*)\]/)[1];
   assert.deepStrictEqual(SVC.SOURCES, php.split(',').map(s => s.trim().replace(/^'|'$/g, '')), 'SOURCES the same as SVC_SOURCES in api/service.php');
 });
+test('monthly report: month name, time to fix, percent', () => {
+  assert.strictEqual(SVC.repMonth('2026-12'), 'December 2026');
+  assert.strictEqual(SVC.repMonth('2025-03'), 'March 2025');
+  assert.strictEqual(SVC.repMonth('nonsense'), '');
+  assert.strictEqual(SVC.repHours(null), '—');
+  assert.strictEqual(SVC.repHours(0.01), '1 minute');
+  assert.strictEqual(SVC.repHours(0.5), '30 minutes');
+  assert.strictEqual(SVC.repHours(1), '1 hour');
+  assert.strictEqual(SVC.repHours(27), '27 hours');
+  assert.strictEqual(SVC.repHours(47.94), '47.9 hours');
+  assert.strictEqual(SVC.repHours(60), '2.5 days');
+  assert.strictEqual(SVC.repPct(1, 2), 50);
+  assert.strictEqual(SVC.repPct(2, 3), 67);
+  assert.strictEqual(SVC.repPct(0, 0), null);
+});
+test('monthly report: the change against the month before', () => {
+  assert.deepStrictEqual(SVC.repDelta(12, 9, 'bad', 'Nov'), { text: '+3 vs Nov', tone: 'r' }, 'more complaints is bad');
+  assert.deepStrictEqual(SVC.repDelta(7, 9, 'bad', 'Nov'), { text: '−2 vs Nov', tone: 'g' }, 'fewer complaints is good');
+  assert.deepStrictEqual(SVC.repDelta(9, 9, 'bad', 'Nov'), { text: 'Same as Nov', tone: '' });
+  assert.deepStrictEqual(SVC.repDelta(30, 20, '', 'Nov'), { text: '+10 vs Nov', tone: '' }, 'neither good nor bad: no colour');
+  assert.deepStrictEqual(SVC.repDelta(80, 85, 'good', 'Nov', '%'), { text: '−5 pts vs Nov', tone: 'r' });
+  assert.deepStrictEqual(SVC.repDelta(20, 27, 'bad', 'Nov', 'h'), { text: '−7 hours vs Nov', tone: 'g' });
+  assert.deepStrictEqual(SVC.repDelta(4.5, 4.2, 'good', 'Nov', '★'), { text: '+0.3★ vs Nov', tone: 'g' });
+  assert.deepStrictEqual(SVC.repDelta(null, 3, 'good', 'Nov'), { text: '', tone: '' }, 'nothing to compare');
+  assert.deepStrictEqual(SVC.repDelta(3, null, 'good', 'Nov'), { text: '', tone: '' });
+});
+test('visit reminder: the day kept on the bell line', () => {
+  assert.strictEqual(SVC.eveDay(20261214), '2026-12-14');
+  assert.strictEqual(SVC.eveDay('20270101'), '2027-01-01');
+  assert.strictEqual(SVC.eveDay(0), '');
+  assert.strictEqual(SVC.eveDay(null), '');
+  assert.strictEqual(SVC.eveDay(123), '');
+});
