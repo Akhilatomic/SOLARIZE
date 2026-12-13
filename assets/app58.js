@@ -105,6 +105,8 @@ async function sdkJobCard(jid, tid) {
   const files = k => d.files.filter(f => f.slot === k), sign = files('sign').slice(-1)[0], sheet = files('sheet');
   const CK = SVC.jobChecklist(d.checklist, j.checklist), RD = Object.assign({}, j.readings || {});
   let rating = +j.rating || 0;
+  /* owner 2026-12-13: the customer rates from the phone (api/service_quality.php); their rating stays theirs */
+  const custRated = j.rating_by === 'customer', rateOk = rateEd && !custRated, ask = done && w && !custRated && d.rate && d.rate.open;
   const tel = sdkTel(c.phone), tel2 = sdkTel(c.alt_phone), map = c.lat && c.lng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.lat + ',' + c.lng)}` : c.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([c.address, c.district].filter(Boolean).join(', '))}` : '';
   const inv = (p.inverters || []).filter(x => x.make || x.serial).map(x => [x.make, x.serial && 'S/N ' + x.serial].filter(Boolean).join(' ')).join(', ') || [p.inverter_make, p.inverter_capacity && p.inverter_capacity + ' kW'].filter(Boolean).join(' ');
   const sec = (n, title, body) => `<section class="sv-sec sdk-jsec" id="sdjs${n}"><div class="sv-sh"><span class="sv-no">${n}</span><h3>${title}</h3><span class="sv-st" data-sdjst="${n}"></span></div>${body}</section>`;
@@ -150,8 +152,11 @@ async function sdkJobCard(jid, tid) {
         <div class="sdk-padb"><button type="button" class="btn sec sdk-tap" id="sdjclr">Clear</button><button type="button" class="btn sdk-tap" id="sdjsgn"><i class="i i-check"></i> Save signature</button></div></div>` : !sign && !sheet.length ? '<div class="sv-empty">Not signed.</div>' : ''}
       <label for="sdjsn">Signed by (name)</label><input id="sdjsn" value="${esc(j.sign_name || '')}" placeholder="Customer or the person at the site" ${dis}>
       ${!sign && !sheet.length ? `<label for="sdjns">Could not sign? Say why</label><input id="sdjns" value="${esc(j.no_sign_reason || '')}" placeholder="e.g. Customer away, the tenant was at the site" ${SPELL} ${dis}>` : ''}</div>`)}
-   ${sec(8, 'Customer rating', `<div class="card"><div class="sdk-stars" role="radiogroup" aria-label="Rating">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" data-star="${n}" class="${n <= rating ? 'on' : ''}" aria-checked="${n === rating}" aria-label="${n} star${n > 1 ? 's' : ''}" ${rateEd ? '' : 'disabled'}>${SDK_STAR}</button>`).join('')}<span class="mut" id="sdjrt">${rating ? rating + ' of 5' : 'Not rated'}</span></div>
-      <label for="sdjfb">Comment</label><textarea id="sdjfb" rows="2" ${SPELL} placeholder="What the customer said about the visit" ${rateEd ? '' : 'disabled'}>${esc(j.feedback || '')}</textarea></div>`)}
+   ${sec(8, 'Customer rating', `<div class="card"><div class="sdk-stars" role="radiogroup" aria-label="Rating">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" data-star="${n}" class="${n <= rating ? 'on' : ''}" aria-checked="${n === rating}" aria-label="${n} star${n > 1 ? 's' : ''}" ${rateOk ? '' : 'disabled'}>${SDK_STAR}</button>`).join('')}<span class="mut" id="sdjrt">${rating ? rating + ' of 5' : 'Not rated'}</span></div>
+      ${custRated ? `<p class="sdk-rby"><i class="i i-phone"></i> The customer rated it from the phone${j.rated_at ? ' · ' + esc(dshort(dt(j.rated_at))) : ''}</p>` : ''}
+      <label for="sdjfb">Comment</label><textarea id="sdjfb" rows="2" ${SPELL} placeholder="What the customer said about the visit" ${rateOk ? '' : 'disabled'}>${esc(j.feedback || '')}</textarea>
+      ${ask ? `<div class="sdk-ask"><div><b>Let the customer rate it</b><small class="mut">A link for the phone: 5 stars and a comment. It works for ${+d.rate.days} days after the visit.</small></div>
+        <div class="sdk-ask-b"><button type="button" class="btn sec sm" id="sdjrwa"><i class="i i-whatsapp"></i> Send on WhatsApp</button><button type="button" class="btn sec sm" id="sdjrcp"><i class="i i-copy"></i> Copy link</button></div></div>` : ''}</div>`)}
    ${rateEd ? `<div class="sv-bar sdk-jbar"><span class="mut" id="sdjmsg"></span><span class="sp"></span>${d.can_manage ? '<button type="button" class="ib" id="sdjdel" title="Delete job" aria-label="Delete job"><i class="i i-trash"></i></button>' : ''}<button type="button" class="btn sec sdk-tap" id="sdjsave">Save</button>${ed ? '<button type="button" class="btn ok sdk-tap" id="sdjfin"><i class="i i-check"></i> Finish job</button>' : ''}</div>` : ''}`;
 
   /* what is on the screen now */
@@ -174,6 +179,9 @@ async function sdkJobCard(jid, tid) {
   $$('[data-wk]').forEach(i => i.addEventListener('change', touch));
   $$('[data-ck]').forEach(b => b.onclick = () => { const i = +b.dataset.ck, v = b.dataset.v; CK[i].state = CK[i].state === v ? '' : v;
     $$(`[data-ck="${i}"]`).forEach(x => { const on = CK[i].state === x.dataset.v; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); touch(); });
+  if ($('#sdjrwa')) $('#sdjrwa').onclick = () => { if (!String(c.phone || '').replace(/\D/g, '')) return toast('This customer has no phone number', true);
+    waLaunch(c.phone, `Dear ${c.name || 'customer'},\n\nThank you for letting us service your solar plant${j.date ? ' on ' + dshort(j.date) : ''}. Please rate our visit here, it takes ten seconds:\n${d.rate.url}\n\nRegards,\n${(ME || {}).name || ''}\n${(d.company || {}).name || ''}`); };
+  if ($('#sdjrcp')) $('#sdjrcp').onclick = () => copyText(d.rate.url, 'the rating link');
   $$('[data-star]').forEach(b => b.onclick = () => { const n = +b.dataset.star; rating = rating === n ? 0 : n;
     $$('[data-star]').forEach(x => { x.classList.toggle('on', +x.dataset.star <= rating); x.setAttribute('aria-checked', +x.dataset.star === rating); }); $('#sdjrt').textContent = rating ? rating + ' of 5' : 'Not rated'; touch(); });
   const save = async () => { const g = grab(); await api('service', 'job_update', Object.assign({ id: j.id }, done ? { rating: g.rating, feedback: g.feedback } : g)); dirty = false; const m = $('#sdjmsg'); if (m) m.textContent = 'Saved'; };
@@ -286,7 +294,8 @@ async function sdkReport(d, btn) {
   $('#sdrx', m).onclick = () => m.remove();
   $('#sdrdl', m).onclick = () => acDownload(file);
   $('#sdrwa', m).onclick = () => { const phone = String(c.phone || '').trim(); if (!phone.replace(/\D/g, '')) return toast('This customer has no phone number', true);
-    const text = `Dear ${c.name || 'customer'},\n\nThank you for your time. Please find attached the service report ${j.report_no || ''} for the ${j.type || 'service'} visit to your solar plant.\n\nRegards,\n${(ME || {}).name || ''}\n${(d.company || {}).name || ''}`;
+    const rate = d.rate && d.rate.open && j.rating_by !== 'customer' ? `\n\nHow was our visit? Please rate it here: ${d.rate.url}` : '';
+    const text = `Dear ${c.name || 'customer'},\n\nThank you for your time. Please find attached the service report ${j.report_no || ''} for the ${j.type || 'service'} visit to your solar plant.${rate}\n\nRegards,\n${(ME || {}).name || ''}\n${(d.company || {}).name || ''}`;
     acWaFile(file, phone, text, null); };
   /* with the paper sheet the PDF has more than one page: print that */
   $('#sdrpr', m).onclick = () => { if (paper && file) { const u = URL.createObjectURL(file); window.open(u, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(u), 120000); return; }

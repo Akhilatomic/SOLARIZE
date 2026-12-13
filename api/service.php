@@ -219,9 +219,10 @@ function handle_service($a) {
   $in = body(); $uid = uid();
   /* writes only by POST (some action names, e.g. 'status', are on the router's GET list for other modules) */
   if (!in_array($a, ['boot', 'list', 'get', 'job_sheet', 'area_places', 'area_who', 'cust_find', 'dcr_list', 'visit_list', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
-  svc_amc_ready(); svc_more_ready(); svc_qr_ready();
+  svc_amc_ready(); svc_more_ready(); svc_qr_ready(); svc_quality_ready();
   if (in_array($a, SVC_JOB_ACTIONS, true)) svc_job_handle($a, $in);
   if (in_array($a, SVC_QR_ACTIONS, true)) svc_qr_handle($a, $in);
+  if (in_array($a, SVC_QUALITY_ACTIONS, true)) svc_quality_handle($a, $in);
   if (in_array($a, SVC_AMC_ACTIONS, true)) svc_amc_handle($a, $in);
   if (in_array($a, SVC_MORE_ACTIONS, true)) svc_more_handle($a, $in);
   if (in_array($a, SVC_WA_ACTIONS, true)) svc_wa_handle($a, $in);
@@ -336,16 +337,17 @@ function handle_service($a) {
       if ((int)($_GET['customer_id'] ?? 0)) $w[] = 't.customer_id=' . (int)$_GET['customer_id'];
       $odSql = "(t.status NOT IN ('" . implode("','", SVC_DONE) . "') AND t.due_by<>'' AND t.due_by<" . db()->quote($now) . ')';
       if (!empty($_GET['overdue'])) $w[] = $odSql;
+      if (!empty($_GET['repeat'])) $w[] = 'COALESCE(t.repeat_job,0)>0'; /* a repeat complaint (api/service_quality.php) */
       $q = svc_txt($_GET['q'] ?? '', 60);
       if ($q !== '') { $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
         $w[] = "(t.no LIKE ? ESCAPE '\\' OR t.title LIKE ? ESCAPE '\\' OR t.details LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\' OR c.district LIKE ? ESCAPE '\\')"; array_push($p, $like, $like, $like, $like, $like, $like); }
       $w[] = cust_scope('c');
       $from = 'FROM tickets t LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN users u ON u.id=t.assigned_to WHERE ' . implode(' AND ', $w);
       $lim = max(1, min(1000, (int)($_GET['limit'] ?? 500))); $off = max(0, (int)($_GET['offset'] ?? 0));
-      $rs = rows("SELECT t.id, t.no, t.customer_id, t.project_id, t.source, t.category, t.priority, t.status, t.title, t.assigned_to, t.visit_date, t.due_by, t.warranty, t.created, t.updated, t.resolved_at, t.closed_at,
+      $rs = rows("SELECT t.id, t.no, t.customer_id, t.project_id, t.source, t.category, t.priority, t.status, t.title, t.assigned_to, t.visit_date, t.due_by, t.warranty, t.created, t.updated, t.resolved_at, t.closed_at, CASE WHEN COALESCE(t.repeat_job,0)>0 THEN 1 ELSE 0 END rpt,
         c.name customer_name, c.phone, c.district, u.name assigned_name, CASE WHEN $odSql THEN 1 ELSE 0 END overdue
         $from ORDER BY CASE WHEN t.status IN ('" . implode("','", SVC_DONE) . "') THEN 1 ELSE 0 END, CASE WHEN t.due_by='' THEN 1 ELSE 0 END, t.due_by, t.id DESC LIMIT $lim OFFSET $off", $p);
-      foreach ($rs as &$r) { $r['overdue'] = (int)$r['overdue']; foreach (['id', 'customer_id', 'project_id', 'assigned_to'] as $k) $r[$k] = $r[$k] === null ? null : (int)$r[$k]; } unset($r);
+      foreach ($rs as &$r) { $r['overdue'] = (int)$r['overdue']; $r['rpt'] = (int)$r['rpt']; foreach (['id', 'customer_id', 'project_id', 'assigned_to'] as $k) $r[$k] = $r[$k] === null ? null : (int)$r[$k]; } unset($r);
       $cnt = []; foreach (rows('SELECT status, COUNT(*) n FROM tickets GROUP BY status') as $r) $cnt[$r['status']] = (int)$r['n'];
       out(['rows' => $rs, 'total' => (int)row("SELECT COUNT(*) n $from", $p)['n'], 'limit' => $lim, 'offset' => $off, 'now' => $now,
         'counts' => ['by_status' => (object)$cnt, 'active' => (int)row("SELECT COUNT(*) n FROM tickets WHERE status NOT IN ('" . implode("','", SVC_DONE) . "')")['n'],
@@ -358,9 +360,10 @@ function handle_service($a) {
       $pj = $pj ?: row('SELECT id, title, kw, stage, panel, inverter, amc_start, amc_end, amc_interval FROM projects WHERE customer_id=? ORDER BY id DESC LIMIT 1', [(int)$t['customer_id']]);
       $now = svc_now(); $t['overdue'] = !in_array($t['status'], SVC_DONE, true) && $t['due_by'] !== '' && $t['due_by'] < $now ? 1 : 0;
       $t['assigned_name'] = svc_uname($t['assigned_to']); $t['created_name'] = svc_uname($t['created_by']);
-      foreach (['id', 'customer_id', 'project_id', 'assigned_to', 'created_by'] as $k) $t[$k] = $t[$k] === null ? null : (int)$t[$k];
+      $rep = svc_repeat_info($t); /* a repeat complaint: the earlier visit (api/service_quality.php) */
+      foreach (['id', 'customer_id', 'project_id', 'assigned_to', 'created_by', 'repeat_job'] as $k) $t[$k] = ($t[$k] ?? null) === null ? null : (int)$t[$k];
       $jobs = rows('SELECT s.id, s.date, s.type, s.status, s.technician, s.assigned_to, s.started_at, s.done_at, s.report_no, s.work_done, s.rating, s.notes, u.name assigned_name' . (can('finance') ? ', s.charge' : '') . ' FROM services s LEFT JOIN users u ON u.id=s.assigned_to WHERE s.ticket_id=? ORDER BY s.date, s.id', [(int)$t['id']]);
-      out(['ticket' => $t, 'customer' => $c, 'plant' => svc_plant($t['customer_id']), 'project' => $pj, 'jobs' => $jobs,
+      out(['ticket' => $t, 'customer' => $c, 'plant' => svc_plant($t['customer_id']), 'project' => $pj, 'jobs' => $jobs, 'repeat' => $rep,
         'log' => rows('SELECT id, kind, text, user_id, user, at FROM ticket_log WHERE ticket_id=? ORDER BY id DESC', [(int)$t['id']]),
         'moves' => SVC_MOVES[$t['status']] ?? [], 'users' => svc_users(), 'can_write' => can('service', true) ? 1 : 0, 'can_manage' => svc_manager() ? 1 : 0, 'now' => $now]);
 
@@ -430,6 +433,7 @@ function handle_service($a) {
         $t = svc_ticket($id);
         svc_log($id, 'create', 'Ticket logged · ' . $t['priority'] . ($t['category'] !== '' ? ' · ' . $t['category'] : '') . ' · from ' . $t['source']);
         if ($t['assigned_to']) { svc_log($id, 'assign', 'Given to ' . svc_uname($t['assigned_to'])); svc_assign_notif($t, (int)$t['assigned_to']); }
+        svc_repeat_mark($id); /* a finished visit in the last 30 days: Repeat, and the managers hear (api/service_quality.php) */
         audit('svc_create', 'tickets', $id, $t['no'] . ' · ' . (row('SELECT name FROM customers WHERE id=?', [$cid])['name'] ?? ''));
         /* automatic WhatsApp (api/service_wa.php); the automatic AMC tickets send 'amc_due' from svc_alerts() instead */
         if ($t['source'] !== 'AMC') svc_wa_queue('ticket_logged', $cid, ['ticket_no' => $t['no'], 'category' => $t['category'] !== '' ? $t['category'] : $t['title']], 'ticket:' . $id, $id);
@@ -618,7 +622,8 @@ function svc_job_handle($a, array $in) {
       foreach ($used as &$x) { $x['id'] = (int)$x['id']; $x['spare_id'] = (int)$x['spare_id']; $x['qty'] = (float)$x['qty']; } unset($x);
       foreach ($spares as &$x) { $x['id'] = (int)$x['id']; $x['stock'] = (float)$x['stock']; } unset($x);
       $co = function_exists('acc_company') ? acc_company() : [];
-      out(['job' => svc_job_out($j) + ['assigned_name' => svc_uname($j['assigned_to'])],
+      $rate = svc_rate_info($j); /* a finished visit: the customer's rating link (api/service_quality.php) */
+      out(['job' => svc_job_out($j) + ['assigned_name' => svc_uname($j['assigned_to'])], 'rate' => $rate,
         'ticket' => ['id' => (int)$t['id'], 'no' => $t['no'], 'title' => $t['title'], 'category' => $t['category'], 'status' => $t['status'], 'priority' => $t['priority'], 'warranty' => $t['warranty'], 'details' => $t['details']],
         'customer' => $c, 'plant' => svc_plant($t['customer_id']), 'project' => $pj, 'files' => $files, 'spares_used' => $used, 'spares' => $spares,
         'checklist' => svc_settings()['checklist'], 'slots' => SVC_SLOTS, 'types' => svc_job_types(), 'users' => svc_users(), 'max_files' => SVC_JOB_FILES_MAX,
@@ -696,6 +701,7 @@ function svc_job_handle($a, array $in) {
                           A finished job only takes the rating and the feedback (the customer may rate later). */
       need('service', true); [$j, $t] = svc_job($in['id'] ?? 0);
       if ($j['status'] === 'Done') $in = array_intersect_key($in, array_flip(['id', 'rating', 'feedback'])); else svc_job_lock($j);
+      if (($j['rating_by'] ?? '') === 'customer') unset($in['rating'], $in['feedback']); /* the customer rated it from the phone: theirs stays */
       $ch = svc_changed(svc_job_fields($in, $j), $j); svc_job_set($j['id'], $ch);
       if ($ch) audit('svc_job_update', 'services', (int)$j['id'], svc_label($j, $t) . ' · ' . implode(', ', array_keys($ch)));
       if (array_key_exists('rating', $ch)) svc_rating_check($j['id']); /* a low rating on a finished job: the managers hear once (api/service_more.php) */
@@ -732,7 +738,10 @@ function svc_job_handle($a, array $in) {
       audit('svc_job_done', 'services', (int)$j['id'], svc_label($j, $t) . ' · ' . $no);
       svc_rating_check($j['id']);
       svc_wa_queue('job_done', $t['customer_id'], ['report_no' => $no, 'ticket_no' => $t['no']], 'done:' . $j['id'] . ':' . $no, $t['id']);
-      svc_wa_queue('feedback_request', $t['customer_id'], ['ticket_no' => $t['no']], 'feedback:' . $j['id'], $t['id']);
+      /* the rating link when that message is on, else the plain feedback request (api/service_quality.php) */
+      $rk = svc_rate_key((int)$j['id']);
+      if (!svc_wa_queue('rate_link', $t['customer_id'], ['visit' => svc_dm($day !== '' ? $day : date('Y-m-d')), 'link' => svc_rate_url($rk)], 'rate:' . $j['id'], $t['id']))
+        svc_wa_queue('feedback_request', $t['customer_id'], ['ticket_no' => $t['no']], 'feedback:' . $j['id'], $t['id']);
       out(['ok' => true, 'report_no' => $no, 'status' => 'Done', 'ticket_status' => svc_ticket($t['id'])['status'], 'gen_reading' => $kwh !== null ? 1 : 0]);
 
     case 'job_reopen': /* POST id, managers: a finished or cancelled job back to work (keeps its report number; finishing again replaces the meter reading) */

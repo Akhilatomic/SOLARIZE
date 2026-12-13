@@ -47,6 +47,12 @@ const SVC_WA_EVENTS = [
     'suggest' => 'svc_feedback_request', 'body' => 'Hello, how was our service for your request {{1}}? Please reply with a rating from 1 to 5 and any comments.',
     'text' => 'Dear {name}, how was our service for your request {ticket_no}? Please reply with a rating from 1 to 5 and any comments. — {company}',
     'sample' => ['ticket_no' => 'SRV-0000']],
+  /* owner 2026-12-13: the customer rates the visit from the phone (api/service_quality.php); when on, sent instead of the feedback request */
+  'rate_link' => ['label' => 'Rating link', 'when' => 'Right after a visit is finished, instead of the feedback request',
+    'params' => ['visit' => 'Visit day', 'link' => 'Rating link'],
+    'suggest' => 'svc_rate_link', 'body' => 'Hello, thank you for letting us service your solar plant on {{1}}. Please rate our visit here: {{2}} It takes ten seconds.',
+    'text' => 'Dear {name}, thank you for letting us service your solar plant on {visit}. Please rate our visit here: {link} It takes ten seconds. — {company}',
+    'sample' => ['visit' => '12 Dec', 'link' => 'https://solarize.jasper.solar/r/ABCDEFGHJK']],
   'amc_due' => ['label' => 'AMC visit due', 'when' => 'An AMC visit falls due (the automatic AMC visit is made)',
     'params' => ['date' => 'Visit date', 'plan' => 'AMC plan'],
     'suggest' => 'svc_amc_due', 'body' => 'Hello, your solar plant maintenance visit is due on {{1}} under your {{2}} plan. We will call you to fix a time.',

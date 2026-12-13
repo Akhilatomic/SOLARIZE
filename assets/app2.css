@@ -2433,3 +2433,13 @@ table.stack.sdk-tbl tr.row{position:relative}
 .sdq-sheet span{border-radius:2px;background:var(--fill)}.sdq-sheet span.on{background:var(--blue)}.sdq-sheet span.old{background:repeating-linear-gradient(45deg,var(--fill),var(--fill) 3px,var(--line) 3px,var(--line) 5px)}
 .sdq-new{display:flex;gap:8px;align-items:center;margin-top:14px;font-weight:600}.sdq-new input{width:18px;height:18px;margin:0}
 .sdq-tip{margin:12px 0 0}
+/* visit quality (owner 2026-12-13): the customer's rating link on the job card, repeat complaints on the ticket and the list */
+.i-star{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'2'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D'M12%203.6l2.55%205.2%205.75.84-4.15%204.05.98%205.72L12%2016.72l-5.13%202.7.98-5.72L3.7%209.64l5.75-.84z'%2F%3E%3C%2Fsvg%3E")}
+.sdk-rby{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:13px;font-weight:600;color:var(--green-text)}.sdk-rby .i{width:14px;height:14px}
+.sdk-ask{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;margin-top:14px;padding:12px 14px;border:1px dashed var(--line-strong);border-radius:12px;background:var(--fill)}
+.sdk-ask b{display:block;font-size:14px}.sdk-ask small{display:block;font-size:12.5px;margin-top:2px}.sdk-ask-b{display:flex;flex-wrap:wrap;gap:8px}
+.sdk-rep{display:flex;align-items:flex-start;gap:10px;margin:14px 0 4px;padding:11px 14px;border-radius:12px;background:var(--orange-tint);color:var(--orange-text);font-size:14px}
+.sdk-rep>.i{width:18px;height:18px;flex:none;margin-top:1px}.sdk-rep>div{flex:1;min-width:0}.sdk-rep small{font-size:12.5px}.sdk-rep a{color:inherit;font-weight:600;text-decoration:underline}
+.sdk-rep .btn{flex:none;align-self:center}
+.sdk-rpt{display:inline-block;margin-left:4px;padding:0 6px;border-radius:6px;background:var(--orange-tint);color:var(--orange-text);font-size:11px;font-weight:700;line-height:18px;vertical-align:1px}
+.sdk-fbph{width:12px;height:12px;vertical-align:-1px}

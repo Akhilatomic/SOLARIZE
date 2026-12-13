@@ -364,7 +364,7 @@ const SDK_FB_COLS = [
   ['Done', r => esc(dshort(dt(r.done_at) || r.date))],
   ['Customer', r => `${esc(r.customer_name || '—')}<br><small class="mut">${esc(r.ticket_no || '')}${r.report_no ? ' · ' + esc(r.report_no) : ''}</small>`],
   ['Technician', r => esc(r.technician || '—')],
-  ['Rating', r => r.rating ? sdkStars(r.rating, r.low ? 'sdk-rlow' : '') : '<span class="mut">Not rated</span>'],
+  ['Rating', r => (r.rating ? sdkStars(r.rating, r.low ? 'sdk-rlow' : '') : '<span class="mut">Not rated</span>') + (r.rating_by === 'customer' ? '<br><small class="mut" title="The customer rated it from the phone (the rating link)"><i class="i i-phone sdk-fbph"></i> From the customer’s phone</small>' : '')],
   ['Comment', r => r.feedback ? `<span class="sdk-clip">${esc(r.feedback)}</span>` : '<span class="mut">—</span>']];
 sdkTab('feedback', {
   label: 'Feedback', order: 80,

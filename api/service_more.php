@@ -404,7 +404,7 @@ function svc_more_handle($a, array $in) {
       $w[] = cust_scope('c');
       $from = 'FROM services s JOIN tickets t ON t.id=s.ticket_id LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN users u ON u.id=s.assigned_to WHERE ' . implode(' AND ', $w);
       $lim = max(1, min(2000, (int)($_GET['limit'] ?? 1000)));
-      $rs = rows("SELECT s.id, s.ticket_id, s.type, s.date, s.done_at, s.report_no, s.rating, s.feedback, COALESCE(u.name, s.technician) technician, t.no ticket_no, t.customer_id, c.name customer_name, c.phone $from ORDER BY s.done_at DESC, s.id DESC LIMIT $lim", $p);
+      $rs = rows("SELECT s.id, s.ticket_id, s.type, s.date, s.done_at, s.report_no, s.rating, s.feedback, COALESCE(s.rating_by,'') rating_by, COALESCE(u.name, s.technician) technician, t.no ticket_no, t.customer_id, c.name customer_name, c.phone $from ORDER BY s.done_at DESC, s.id DESC LIMIT $lim", $p);
       foreach ($rs as &$r) { foreach (['id', 'ticket_id', 'customer_id', 'rating'] as $x) $r[$x] = $r[$x] === null ? null : (int)$r[$x]; $r['low'] = $r['rating'] !== null && $r['rating'] <= 2 ? 1 : 0; } unset($r);
       $st = row("SELECT COUNT(*) n, COUNT(s.rating) rated, AVG(s.rating) av, SUM(CASE WHEN s.rating<=2 THEN 1 ELSE 0 END) low $from", $p);
       $dist = array_fill(1, 5, 0); foreach (rows("SELECT s.rating r, COUNT(*) n $from AND s.rating BETWEEN 1 AND 5 GROUP BY s.rating", $p) as $x) $dist[(int)$x['r']] = (int)$x['n'];

@@ -79,7 +79,7 @@ if ($bad) echo '    ' . implode(', ', $bad) . "\n";
 chk(!$bad, 'BA gets 403 on every WhatsApp action; the engineer on the manager ones');
 chk(call($admin, 'service', 'wa_run', null)['_code'] === 405, 'a write by GET is refused');
 $st = call($am, 'service', 'wa_status');
-chk($st['_code'] === 200 && !$st['on'] && count($st['events']) === 8 && array_column($st['events'][1]['params'], 'key') === ['technician', 'date', 'ticket_no'], 'wa_status (assistant manager): not set up, 8 events with their parameters');
+chk($st['_code'] === 200 && !$st['on'] && count($st['events']) === 9 && array_column($st['events'][1]['params'], 'key') === ['technician', 'date', 'ticket_no'], 'wa_status (assistant manager): not set up, 9 events with their parameters');
 
 /* ---------- event off → nothing ---------- */
 $t0 = call($eng, 'service', 'save', ['customer_id' => $c1, 'category' => 'Low generation', 'title' => 'Low units', 'assigned_to' => $eid]);

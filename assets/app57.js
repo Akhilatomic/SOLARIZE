@@ -5,7 +5,7 @@
 //   sdkTicketPart(key, { order, html: d => '…', bind: (root, d, reload) => {} })   d = the service/get answer
 const SDK_PARTS = {};
 function sdkTicketPart(key, def) { SDK_PARTS[key] = Object.assign({ order: 50, bind: () => { } }, def); }
-const SDK_LOGI = { create: 'plus', status: 'tag', assign: 'user', note: 'chat', edit: 'pencil', job: 'tool', wa: 'whatsapp' };
+const SDK_LOGI = { create: 'plus', status: 'tag', assign: 'user', note: 'chat', edit: 'pencil', job: 'tool', wa: 'whatsapp', rating: 'star', repeat: 'refresh' };
 
 async function pgTicket(id) {
   const nav = ROUTE_N;
@@ -22,13 +22,14 @@ async function pgTicket(id) {
   $('#main').innerHTML = `<div class="card sdk-head">
      <a class="sv-back" href="#/service"><i class="i i-chev"></i> Service desk</a>
      <h2><span class="sdk-no">${esc(t.no)}</span> ${esc(t.title || t.category || '')}</h2>
-     <div class="sdk-pills">${sdkPill(t.status, SDK_ST)} ${sdkPill(t.priority, SDK_PR)} ${sdkWarr(t.warranty)}${t.overdue ? ' ' + pill('Overdue', 'r') : ''}${t.category && t.category !== t.title ? ' ' + pill(t.category) : ''}</div>
+     <div class="sdk-pills">${sdkPill(t.status, SDK_ST)} ${sdkPill(t.priority, SDK_PR)} ${sdkWarr(t.warranty)}${t.overdue ? ' ' + pill('Overdue', 'r') : ''}${d.repeat ? ' ' + pill('Repeat', 'y') : ''}${t.category && t.category !== t.title ? ' ' + pill(t.category) : ''}</div>
      <div class="sdk-meta">
       ${canR('customers') ? `<a href="#/customers/${+c.id}"><i class="i i-user"></i>${esc(c.name)}</a>` : `<span><i class="i i-user"></i>${esc(c.name)}</span>`}
       ${tel ? `<a href="tel:${esc(tel)}"><i class="i i-phone"></i>${esc(c.phone)}</a>` : ''}
       ${c.district ? `<span><i class="i i-pin"></i>${esc(c.district)}</span>` : ''}
       ${pj && canR('projects') ? `<a href="#/projects/${+pj.id}"><i class="i i-project"></i>${esc(pj.title || 'Project')}${pj.stage ? ' · ' + esc(pj.stage) : ''}</a>` : ''}
      </div>
+     ${d.repeat ? `<div class="sdk-rep" role="note"><i class="i i-refresh"></i><div><b>Repeat complaint</b> · ${esc(d.repeat.text)}<br><small>The earlier visit: <a href="${esc(sdkJobHref(d.repeat.ticket_id, d.repeat.job_id))}">${esc(d.repeat.no)}${d.repeat.report_no ? ' · ' + esc(d.repeat.report_no) : ''}</a></small></div>${d.can_manage ? '<button type="button" class="btn sec sm" id="sdkrepx" title="The new complaint has nothing to do with that visit">Not a repeat</button>' : ''}</div>` : ''}
      <dl class="sdk-dl">
       ${kv('Due by', t.due_by ? `<span class="${t.overdue ? 'over' : ''}">${esc(sdkWhen(t.due_by))}</span>` : '')}
       ${kv('Visit', t.visit_date ? esc(dshort(t.visit_date)) : '')}
@@ -70,6 +71,9 @@ async function pgTicket(id) {
   $('#sdked').onclick = () => sdkEditTicket(d, reload);
   if ($('#sdkdel')) $('#sdkdel').onclick = async () => { if (!await ask(`Delete ticket ${t.no}?\n\nIt goes to the Recycle bin with its notes and jobs.`)) return;
     await api('service', 'delete', { id: t.id }); toast('Deleted · ' + t.no); location.hash = '#/service'; };
+  if ($('#sdkrepx')) $('#sdkrepx').onclick = async () => {
+    if (!await ask(`${t.no} is not a repeat?\n\nUse this when the new complaint has nothing to do with the earlier visit (${d.repeat.text}). The Repeat mark goes; the timeline keeps a line.`)) return;
+    await api('service', 'repeat_clear', { id: t.id }); toast('Marked as not a repeat'); reload(); };
 }
 /* a date, in a small window; null = cancelled, '' allowed (no date) */
 function sdkAskDate(title, v = '') {

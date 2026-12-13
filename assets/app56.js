@@ -5,7 +5,7 @@
 //   sdkTab(key, { label, order, show: () => bool, render: async (box, ctx) => {} })
 // ctx = { boot, nav, count(text), redraw(), stale() } — boot = service/boot (settings, users, statuses …); count() writes the
 // figure on the left of the page's first row; stale() is true once the person has left the page (check it after every await).
-const SDK = { tab: 'tickets', boot: null, bootAt: 0, f: { status: 'active', priority: '', assigned_to: '', category: '', q: '', overdue: 0 } };
+const SDK = { tab: 'tickets', boot: null, bootAt: 0, f: { status: 'active', priority: '', assigned_to: '', category: '', q: '', overdue: 0, repeat: 0 } };
 const SDK_TABS = {};
 function sdkTab(key, def) { SDK_TABS[key] = Object.assign({ order: 50, show: () => true }, SDK_TABS[key] && SDK_TABS[key].placeholder ? { order: SDK_TABS[key].order } : {}, def); }
 async function sdkBoot(fresh) {
@@ -44,7 +44,7 @@ async function pgService() {
 const SDK_TSEL = new Set();
 const SDK_COLS = [
   ['<input type="checkbox" id="sdtall" aria-label="Tick every ticket shown">', r => `<label class="sdc-sel"><input type="checkbox" data-tsel="${+r.id}" ${SDK_TSEL.has(+r.id) ? 'checked' : ''} aria-label="Tick ${esc(r.no)}"></label>`, 'sdc-c-sel'],
-  ['Ticket', r => `<b>${esc(r.no)}</b><br><span class="sdk-ttl">${esc(r.title || r.category || '')}</span>${r.category && r.title !== r.category ? `<br><small class="mut">${esc(r.category)}</small>` : ''}`, 'sdk-c-tk'],
+  ['Ticket', r => `<b>${esc(r.no)}</b>${r.rpt ? ' <span class="sdk-rpt" title="Repeat complaint: a visit was finished for this customer in the 30 days before">Repeat</span>' : ''}<br><span class="sdk-ttl">${esc(r.title || r.category || '')}</span>${r.category && r.title !== r.category ? `<br><small class="mut">${esc(r.category)}</small>` : ''}`, 'sdk-c-tk'],
   ['Customer', r => `${esc(r.customer_name || '—')}<br><small class="mut">${esc([r.phone, r.district].filter(Boolean).join(' · '))}</small>`, 'sdk-c-cu'],
   ['Priority', r => sdkPill(r.priority, SDK_PR), 'sdk-c-pr'],
   ['Status', r => sdkPill(r.status, SDK_ST), 'sdk-c-st'],
@@ -62,7 +62,8 @@ async function sdkTickets(box, ctx) {
      ${sel('sdkfp', F.priority, [['', 'Any priority'], ...b.priorities.map(p => [p, p])])}
      ${sel('sdkft', F.assigned_to, [['', 'Any technician'], ['me', 'Given to me'], ['none', 'Not given to anyone'], ...b.users.map(u => [u.id, u.name])])}
      ${sel('sdkfc', F.category, [['', 'Any category'], ...b.categories.map(c => [c, c])])}
-     <button type="button" class="btn sec sm sdk-chip${F.overdue ? ' on' : ''}" id="sdkfo" aria-pressed="${!!F.overdue}"><i class="i i-clock"></i> Overdue only</button></div>
+     <button type="button" class="btn sec sm sdk-chip${F.overdue ? ' on' : ''}" id="sdkfo" aria-pressed="${!!F.overdue}"><i class="i i-clock"></i> Overdue only</button>
+     <button type="button" class="btn sec sm sdk-chip${F.repeat ? ' on' : ''}" id="sdkfrp" aria-pressed="${!!F.repeat}" title="Complaints that came within 30 days of a finished visit"><i class="i i-refresh"></i> Repeat only</button></div>
    <div id="sdkt"><p class="mut">Loading…</p></div><div id="sdtb" class="sdc-bar" hidden></div>`;
   let rows = [];
   const bar = () => { const el = $('#sdtb', box), n = SDK_TSEL.size; if (!el) return; el.hidden = !n;
@@ -72,7 +73,7 @@ async function sdkTickets(box, ctx) {
   const tick = (on, ids) => { ids.forEach(id => on ? SDK_TSEL.add(id) : SDK_TSEL.delete(id));
     $$('[data-tsel]', box).forEach(x => { if (ids.includes(+x.dataset.tsel)) { x.checked = on; x.closest('tr').classList.toggle('sdc-on', on); } }); bar(); };
   const load = async () => {
-    const qs = '&' + new URLSearchParams(Object.entries({ status: F.status, priority: F.priority, assigned_to: F.assigned_to, category: F.category, q: F.q.trim(), overdue: F.overdue ? 1 : '' }).filter(([, v]) => v !== '')).toString();
+    const qs = '&' + new URLSearchParams(Object.entries({ status: F.status, priority: F.priority, assigned_to: F.assigned_to, category: F.category, q: F.q.trim(), overdue: F.overdue ? 1 : '', repeat: F.repeat ? 1 : '' }).filter(([, v]) => v !== '')).toString();
     let d; try { d = await api('service', 'list', undefined, qs); } catch (e) { return; }
     if (ctx.stale() || !document.body.contains(box)) return;
     const c = d.counts || {};
@@ -83,7 +84,7 @@ async function sdkTickets(box, ctx) {
     const tb = $('table', t); if (!tb) return;
     tb.classList.add('sdk-tbl', 'sdc-tbl');
     $$('tbody tr.row', tb).forEach((tr, i) => { if (rows[i] && rows[i].overdue) tr.classList.add('sdk-od'); if (rows[i] && SDK_TSEL.has(+rows[i].id)) tr.classList.add('sdc-on'); });
-    if (!rows.length) tb.tBodies[0].innerHTML = `<tr><td colspan="${SDK_COLS.length}" class="mut">${F.status === 'active' && !F.q && !F.priority && !F.assigned_to && !F.category && !F.overdue ? 'No open tickets. Press New ticket to log a complaint.' : 'No tickets match these filters.'}</td></tr>`;
+    if (!rows.length) tb.tBodies[0].innerHTML = `<tr><td colspan="${SDK_COLS.length}" class="mut">${F.status === 'active' && !F.q && !F.priority && !F.assigned_to && !F.category && !F.overdue && !F.repeat ? 'No open tickets. Press New ticket to log a complaint.' : 'No tickets match these filters.'}</td></tr>`;
     let n = n0;
     lazyMore(tb, step => { const next = rows.slice(n, n + step); tb.tBodies[0].insertAdjacentHTML('beforeend', next.map(sdkRow).join('')); n += next.length; if (typeof fitSoon === 'function') fitSoon(); return n < rows.length; }, n < rows.length);
     if (d.total > rows.length) t.insertAdjacentHTML('beforeend', `<p class="mut u-fs13">Showing the first ${rows.length} of ${d.total}. Narrow the filters or search to find older tickets.</p>`);
@@ -107,6 +108,7 @@ async function sdkTickets(box, ctx) {
   on('sdkfs', 'status'); on('sdkfp', 'priority'); on('sdkft', 'assigned_to'); on('sdkfc', 'category');
   $('#sdkq', box).oninput = debounce(e => { F.q = e.target.value; load(); }, 300);
   $('#sdkfo', box).onclick = e => { F.overdue = F.overdue ? 0 : 1; e.currentTarget.classList.toggle('on', !!F.overdue); e.currentTarget.setAttribute('aria-pressed', !!F.overdue); load(); };
+  $('#sdkfrp', box).onclick = e => { F.repeat = F.repeat ? 0 : 1; e.currentTarget.classList.toggle('on', !!F.repeat); e.currentTarget.setAttribute('aria-pressed', !!F.repeat); load(); };
   await load();
 }
 

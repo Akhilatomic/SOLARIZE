@@ -56,12 +56,15 @@ function svc_qr_open($cid) {
 /* a timeline line written by the customer (not by whoever happens to be signed in on this phone) */
 function svc_qr_log($tid, $kind, $text) { q('INSERT INTO ticket_log(ticket_id,kind,text,user_id,user) VALUES(?,?,?,?,?)', [(int)$tid, $kind, mb_substr((string)$text, 0, 1000), null, 'Customer (QR sticker)']); }
 
+/* the headers of the public pages (this one and the rating page, api/service_quality.php): no scripts, no frames, not indexed */
+function svc_pub_headers() {
+  header('Content-Type: text/html; charset=utf-8'); header('X-Frame-Options: DENY'); header('Referrer-Policy: no-referrer'); header('Cache-Control: no-store'); header('X-Robots-Tag: noindex, nofollow');
+  header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+}
 /* ---------- the public page: GET shows it, POST sends the complaint (routed from api.php before the sign-in check) ---------- */
 function handle_qr_public() {
   session_write_close(); $_SESSION = []; /* staff signed in on this phone stay signed in, and nothing here acts as them */
-  svc_qr_ready();
-  header('Content-Type: text/html; charset=utf-8'); header('X-Frame-Options: DENY'); header('Referrer-Policy: no-referrer'); header('Cache-Control: no-store'); header('X-Robots-Tag: noindex, nofollow');
-  header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+  svc_qr_ready(); svc_pub_headers();
   $co = svc_company_out(); $ip = 'qr:' . client_ip();
   $k = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($_GET['k'] ?? '')));
   if (!svc_qr_hit($ip, ...SVC_QR_LIMITS['page'])) svc_qr_msg(429, $co, 'Please try a little later', 'Too many tries from this connection. Try again in an hour, or call us.');
@@ -107,6 +110,7 @@ function svc_qr_ticket(array $c, $p, $msg, array $lines) {
     q('INSERT INTO tickets(' . implode(',', array_keys($f)) . ') VALUES(' . implode(',', array_fill(0, count($f), '?')) . ')', array_values($f));
     $id = (int)db()->lastInsertId(); db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
   svc_qr_log($id, 'create', 'Ticket logged · ' . $prio . ' · ' . $cat . ' · from QR sticker · the customer picked “' . $label . '”');
+  svc_repeat_mark($id); /* a visit in the last 30 days: Repeat (api/service_quality.php) */
   audit('svc_create', 'tickets', $id, $f['no'] . ' · ' . $c['name'] . ' · from the QR sticker');
   svc_wa_queue('ticket_logged', $cid, ['ticket_no' => $f['no'], 'category' => $cat], 'ticket:' . $id, $id);
   foreach (svc_managers() as $u) notif_add($u, 'svc_qr', mb_substr('Complaint from a QR sticker: ' . $f['no'] . ' · ' . $c['name'] . ' · ' . $cat, 0, 200), ['service_id' => $id, 'customer_id' => $cid]);
@@ -120,7 +124,7 @@ function svc_qr_back($k) {
 
 /* ---------- the page ---------- */
 function svc_qr_e($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
-function svc_qr_html(array $co, $title, $inner, $code = 200) {
+function svc_qr_html(array $co, $title, $inner, $code = 200, $foot = null, $css = '') {
   http_response_code($code); $e = 'svc_qr_e'; $tel = preg_replace('/[^\d+]/', '', (string)$co['phone']);
   echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' . $e($title) . '</title><style>'
     . '*{box-sizing:border-box}body{margin:0;background:#f5f5f7;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:#1d1d1f;-webkit-text-size-adjust:100%}'
@@ -141,18 +145,22 @@ function svc_qr_html(array $co, $title, $inner, $code = 200) {
     . 'button{display:block;width:100%;margin:20px 0 0;font:inherit;font-size:17px;font-weight:600;border:0;border-radius:14px;background:#0071e3;color:#fff;padding:16px;cursor:pointer;box-shadow:0 8px 20px rgba(0,113,227,.28)}button:active{background:#0a5fc0}'
     . '.call{display:block;text-align:center;font-weight:600;color:#0071e3;text-decoration:none;padding:12px;border:1.5px solid #cfe3fb;border-radius:14px;background:#fff;margin-top:6px}'
     . '.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.ft{text-align:center;font-size:13px;color:#86868b;margin-top:18px}'
-    . '</style></head><body><main><div class="hd"><img src="/assets/logo.png" alt=""><div><b>' . $e($co['name'] ?: 'Solar service') . '</b><small>Solar plant service</small></div></div>'
+    . '.rv{display:flex;align-items:center;justify-content:space-between;gap:12px;text-decoration:none;color:inherit;border:1.5px solid #ffe3a6;background:#fffaf0}'
+    . '.rv b{display:block;font-size:17px}.rv small{display:block;color:#6e6e73;font-size:14px}.rv .rs{color:#f5a400;font-size:24px;letter-spacing:1px;white-space:nowrap}'
+    . $css . '</style></head><body><main><div class="hd"><img src="/assets/logo.png" alt=""><div><b>' . $e($co['name'] ?: 'Solar service') . '</b><small>Solar plant service</small></div></div>'
     . $inner . ($tel !== '' ? '<a class="call" href="tel:' . $e($tel) . '">Urgent? Call ' . $e($co['phone']) . '</a>' : '')
-    . '<p class="ft">This page is only for the solar plant this sticker is on.</p></main></body></html>';
+    . '<p class="ft">' . $e($foot ?? 'This page is only for the solar plant this sticker is on.') . '</p></main></body></html>';
   exit;
 }
-function svc_qr_msg($code, array $co, $title, $text) { svc_qr_html($co, $title, '<div class="c"><h1>' . svc_qr_e($title) . '</h1><p>' . svc_qr_e($text) . '</p></div>', $code); }
+function svc_qr_msg($code, array $co, $title, $text, $foot = null) { svc_qr_html($co, $title, '<div class="c"><h1>' . svc_qr_e($title) . '</h1><p>' . svc_qr_e($text) . '</p></div>', $code, $foot); }
 function svc_qr_form(array $co, array $c, $open, array $v, $err, $sent) {
   $e = 'svc_qr_e'; $pl = svc_plant((int)$c['id']); $kw = trim((string)$pl['capacity']); $cn = svc_qr_tail($c['consumer_no']); $pt = svc_qr_tail($c['phone']) ?: svc_qr_tail($c['alt_phone']);
   $h = '';
   if ($sent) $h .= '<div class="c ok" role="status"><b>Thank you. We have your message.</b>' . ($open ? 'Your complaint number is ' . $e($open['no']) . '. ' : '') . 'Our team will call you soon.</div>';
   $h .= '<div class="c"><h2>Your solar plant</h2><div class="pl">' . ($kw !== '' ? '<span><b>' . $e(preg_match('/kw/i', $kw) ? $kw : $kw . ' kW') . '</b></span>' : '')
     . ($c['district'] !== '' ? '<span>' . $e($c['district']) . '</span>' : '') . ($cn !== '' ? '<span>Consumer no. ending ' . $e($cn) . '</span>' : '') . '</div></div>';
+  /* a visit of the last 30 days that they have not rated: a way to rate it (api/service_quality.php) */
+  if (!$open && ($rv = svc_rate_pending((int)$c['id']))) $h .= '<a class="c rv" href="' . $e(svc_rate_href($rv['rate_key'])) . '"><span><b>How was our visit on ' . $e(date('j M', strtotime(svc_visit_day($rv) . ' 12:00'))) . '?</b><small>Tap to rate it</small></span><span class="rs" aria-hidden="true">★★★★★</span></a>';
   if ($open) {
     $st = SVC_QR_ST[$open['status']] ?? SVC_QR_ST['Open'];
     $st = str_replace('{date}', $open['visit_date'] !== '' ? ' on ' . date('l, j M', strtotime($open['visit_date'] . ' 12:00')) : ' soon', $st);
