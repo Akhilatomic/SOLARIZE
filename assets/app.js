@@ -607,7 +607,7 @@ const dshort = s => { if (!s) return ''; const d = new Date(s.slice(0, 10) + 'T0
 function apptBadge(l) {
   if (!l.appt) return '<span class="mut apnone">Not scheduled</span>';
   const od = l.appt < today() && isActiveLead(l), days = Math.round((new Date(today()) - new Date(l.appt)) / 864e5);
-  return `<span class="pill ${od ? 'r' : 'g'}" title="${esc(dmy(l.appt) + (l.appt_time ? ', ' + cbT12(l.appt_time) : '') + (od ? ' — overdue by ' + days + ' day' + (days > 1 ? 's' : '') : '') + (l.appt_note ? '\n' + l.appt_note : ''))}">${od ? '<i class="i i-alert"></i> ' : '● '}${dshort(l.appt)}${l.appt_time && !od ? ' · ' + cbT12(l.appt_time) : ''}${od ? ' · ' + days + 'd' : ''}</span>`;
+  return `<span class="pill ${od ? 'r' : 'g'}" title="${esc(dmy(l.appt) + (l.appt_time ? ', ' + cbT12(l.appt_time) : '') + (od ? ' — overdue by ' + days + ' day' + (days > 1 ? 's' : '') : '') + (l.appt_note ? '\n' + l.appt_note : ''))}">${od ? '<i class="i i-alert"></i> ' : '● '}${dshort(l.appt)}${od ? ' · ' + days + 'd' : ''}</span>${l.appt_time || l.appt_note ? `<small class="apsub clamp">${esc([l.appt_time ? cbT12(l.appt_time) : '', l.appt_note || ''].filter(Boolean).join(' · '))}</small>` : ''}`; /* time and note under the date, like Call back; two lines at most, all of it in the tip (owner 2026-12-13) */
 }
 function apptBadgeOld(l) {
   if (!l.appt) return '<span class="pill" style="color:var(--mut)">● Not Scheduled</span>';
