@@ -285,10 +285,10 @@ document.addEventListener('click', e => {
    ask(text) → true / false, askText(text, start) → the typed text, or null on Cancel. The first paragraph of the text is the
    question, the rest the details. A delete / remove / disconnect question gets a red button named after it ("Delete").
    Enter = OK, Esc or a click outside = Cancel. Page-leaving guards still use the browser's await ask(): they must answer at once. */
-function askBox(text, input) {
+function askBox(text, input, ok, safe) { /* ok: the OK button's words (default OK, or the danger verb); safe: Cancel has the focus and Enter presses the focused button */
   return new Promise(res => {
     const parts = String(text || '').split(/\n\s*\n/), head = parts.shift(), verb = (head.match(/^\s*(Delete|Remove|Empty|Disconnect|Discard|Cancel|Unclaim|Stop|Revert|Reset)\b/i) || [])[1];
-    const danger = !!verb && !input, okTxt = input ? 'OK' : danger ? verb.charAt(0).toUpperCase() + verb.slice(1).toLowerCase() : 'OK';
+    const danger = !!verb && !input, okTxt = ok || (input ? 'OK' : danger ? verb.charAt(0).toUpperCase() + verb.slice(1).toLowerCase() : 'OK');
     const m = modal(`<div class="askw"><h3>${esc(head)}</h3>${parts.length ? `<p class="mut">${esc(parts.join('\n\n'))}</p>` : ''}${input ? `<input id="askv" ${SPELL} value="${esc(input.v ?? '')}">` : ''}
       <div class="bar askb"><span class="sp"></span><button class="btn sec" id="askn" type="button">${danger && /^cancel$/i.test(verb) ? 'Keep' : 'Cancel'}</button><button class="btn${danger ? ' bad' : ''}" id="asky" type="button">${esc(okTxt)}</button></div></div>`);
     m.classList.add('askm'); let done = false;
@@ -296,8 +296,8 @@ function askBox(text, input) {
     const ob = new MutationObserver(() => { if (!document.body.contains(m)) end(input ? null : false); }); ob.observe(document.body, { childList: true }); /* a click outside closes it = Cancel */
     const val = () => input ? $('#askv', m).value : true;
     $('#asky', m).onclick = () => end(val()); $('#askn', m).onclick = () => end(input ? null : false);
-    m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); end(input ? null : false); } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); end(val()); } });
-    setTimeout(() => { const f = input ? $('#askv', m) : $('#asky', m); if (f) { f.focus(); if (input) f.select(); } });
+    m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); end(input ? null : false); } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); end(safe && document.activeElement !== $('#asky', m) ? false : val()); } });
+    setTimeout(() => { const f = input ? $('#askv', m) : $(safe ? '#askn' : '#asky', m); if (f) { f.focus(); if (input) f.select(); } });
   });
 }
 const ask = text => askBox(text);
@@ -1014,7 +1014,8 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   if ($('#lcbk', m)) $('#lcbk', m).onclick = () => callbackBox(l, () => { const b = $('#lcbk', m); if (b) { b.innerHTML = cbBtnTxt(l); b.classList.toggle('cbdue', !!l.callback_at && l.callback_at <= cbNow()); } });
   if ($('#wa', m)) $('#wa', m).onclick = () => waOpen({ name: l.name, phone: l.phone, lead_id: id });
   if ($('#lds', m)) $('#lds', m).onclick = () => { m.remove(); discOpen({ lead_id: id }); };
-  if ($('#cv', m)) $('#cv', m).onclick = () => convertBox({ id, name: l.name, phone: l.phone }, r => { m.remove(); location.hash = '#/customers/' + r.customer_id; });
+  const fv = k => { const e = $(`[data-k="${k}"]`, m); return e ? e.value : l[k]; }; /* the transformer check as the form shows it */
+  if ($('#cv', m)) $('#cv', m).onclick = () => convertBox({ id, name: l.name, phone: l.phone, tf_status: fv('tf_status'), tf_kw: fv('tf_kw'), kw: fv('kw') }, r => { m.remove(); location.hash = '#/customers/' + r.customer_id; });
   if ($('#qt', m)) $('#qt', m).onclick = () => { m.remove(); sessionStorage.lead2quote = JSON.stringify({ lead_id: id, customer_id: l.customer_id || '', name: l.name }); location.hash = '#/quotes/new'; };
   if ($('#dl', m)) $('#dl', m).onclick = async () => { /* its own quotations go to the Recycle bin with it (api/trash.php trash_spec_lead) */
     const oq = l.own_quotes || {}, n = +oq.n || 0;
@@ -1068,7 +1069,20 @@ async function leadToFeas(l) {
   return true;
 }
 /* Convert a lead to a customer: asks for the approved quotation and the total plant cost, then done({customer_id}) */
-function convertBox(l, done) {
+/* Convert to customer asks first when the transformer capacity is not confirmed (owner 2026-12-13). l = a lead with tf_status / tf_kw / kw
+   (the lead window passes what its form shows, the lists their rows); without them the saved lead is read. true = go ahead. */
+async function ltfConvertOk(l) {
+  if (!l) return true;
+  if (!('tf_status' in l)) { try { l = { ...l, ...(await api('leads', 'get', undefined, '&id=' + l.id)) }; } catch (e) { return true; } }
+  const [tone] = ltfState(l.tf_status || '', l.tf_kw, l.kw); if (tone === 'ok') return true;
+  const L = +l.tf_kw, W = +l.kw, nm = l.name ? l.name + '’s' : 'This lead’s';
+  const txt = tone === 'todo' ? `Transformer capacity not checked\n\n${nm} transformer has not been checked yet. Confirm there is capacity before converting.`
+    : tone === 'warn' ? `Only ${L} kW left on the transformer\n\nThat is less than the ${W} kW asked for. Convert ${l.name || 'this lead'} anyway?`
+    : `No transformer capacity\n\n${nm} transformer is marked “No capacity”. Convert anyway?`;
+  return !!(await askBox(txt, null, 'Convert anyway', true)); /* Cancel first: Enter does not convert by habit */
+}
+async function convertBox(l, done) {
+  if (!(await ltfConvertOk(l))) return;
   const m = modal(`<h2 class="u-mt0">Convert to customer</h2><p class="mut u-mtn6">${esc(l.name || 'This lead')}${l.phone ? ' · ' + esc(l.phone) : ''}</p>${onbHtml()}
    <div class="bar u-mt14"><button class="btn" id="cvgo">Convert to customer</button><button class="btn sec" id="cvx">Cancel</button></div>`);
   onbBind(m); $('#cvx', m).onclick = () => m.remove();
@@ -1102,7 +1116,9 @@ async function convertLeadModal() {
   $('#clq', m).oninput = e => { const t = e.target.value.toLowerCase(); [...$('#cls', m).options].forEach(o => o.hidden = !o.text.toLowerCase().includes(t)); };
   $('#clcx', m).onclick = () => m.remove(); onbBind(m);
   $('#clsv', m).onclick = async e => { const id = +$('#cls', m).value; if (!id) return toast('Choose a lead', true);
-    const fd = onbForm(m, { id }); if (!fd) return; const b = e.currentTarget; b.disabled = true;
+    const fd = onbForm(m, { id }); if (!fd) return; const b = e.currentTarget;
+    if (!(await ltfConvertOk(ls.find(x => +x.id === id) || { id }))) return; /* transformer capacity not confirmed: asks first */
+    b.disabled = true;
     let r; try { r = await api('leads', 'convert', fd); } catch (x) { b.disabled = false; return; } m.remove(); toast('Converted to customer');
     if (canR('quotes') && typeof qmKeepLeadQuotes === 'function') qmKeepLeadQuotes(r.customer_id); /* the lead's quotations → the customer's Documents (200 days) */
     if ($('#clp', m).checked) startModal({ customer_id: r.customer_id }); else location.hash = '#/customers/' + r.customer_id; };
