@@ -2477,5 +2477,5 @@ table.stack.sdk-tbl tr.row{position:relative}
 .lmod .ltf-warn{background:var(--orange-tint);color:var(--orange-text)}
 .lmod .ltf-bad{background:var(--red-tint);color:var(--red-text)}
 .lmod .ltf-by{opacity:.8;white-space:nowrap}.lmod .ltf-by::before{content:'· '}
-/* Leads list: the appointment note under the date (owner 2026-12-13) */
-#ltb .apsub{margin-top:3px;font-size:11px;color:var(--mut)}
+/* Leads list: the appointment note as one grey line under the remark (owner 2026-12-13) */
+.rmh-c .rmtx{flex:1;min-width:0}#ltb .rmap{margin-top:2px;font-size:12px;color:var(--mut)}

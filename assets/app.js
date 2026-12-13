@@ -607,7 +607,7 @@ const dshort = s => { if (!s) return ''; const d = new Date(s.slice(0, 10) + 'T0
 function apptBadge(l) {
   if (!l.appt) return '<span class="mut apnone">Not scheduled</span>';
   const od = l.appt < today() && isActiveLead(l), days = Math.round((new Date(today()) - new Date(l.appt)) / 864e5);
-  return `<span class="pill ${od ? 'r' : 'g'}" title="${esc(dmy(l.appt) + (l.appt_time ? ', ' + cbT12(l.appt_time) : '') + (od ? ' — overdue by ' + days + ' day' + (days > 1 ? 's' : '') : '') + (l.appt_note ? '\n' + l.appt_note : ''))}">${od ? '<i class="i i-alert"></i> ' : '● '}${dshort(l.appt)}${od ? ' · ' + days + 'd' : ''}</span>${l.appt_time || l.appt_note ? `<small class="apsub clamp">${esc([l.appt_time ? cbT12(l.appt_time) : '', l.appt_note || ''].filter(Boolean).join(' · '))}</small>` : ''}`; /* time and note under the date, like Call back; two lines at most, all of it in the tip (owner 2026-12-13) */
+  return `<span class="pill ${od ? 'r' : 'g'}" title="${esc(dmy(l.appt) + (l.appt_time ? ', ' + cbT12(l.appt_time) : '') + (od ? ' — overdue by ' + days + ' day' + (days > 1 ? 's' : '') : '') + (l.appt_note ? '\n' + l.appt_note : ''))}">${od ? '<i class="i i-alert"></i> ' : '● '}${dshort(l.appt)}${l.appt_time && !od ? ' · ' + cbT12(l.appt_time) : ''}${od ? ' · ' + days + 'd' : ''}</span>`;
 }
 function apptBadgeOld(l) {
   if (!l.appt) return '<span class="pill" style="color:var(--mut)">● Not Scheduled</span>';
@@ -842,7 +842,10 @@ async function pgLeads() {
       /* the history button carries the number of entries in the history; it stays when the remark was removed but a history exists */
       remark: l => { const n = +l.rm_n || 0, add = l.can_edit ? '<span class="mut rmadd"><i>Add remark</i></span>' : '';
         const hb = `<button type="button" class="rmh-b${n ? ' n' : ''}" data-rmh aria-label="Remark history${n ? ', ' + n + (n === 1 ? ' entry' : ' entries') : ''}" title="Remark history: ${n ? n + (n === 1 ? ' entry' : ' entries') + ' - ' : ''}every remark, who wrote it and when"><i class="i i-clock"></i>${n ? `<b>${n > 99 ? '99+' : n}</b>` : ''}</button>`;
-        return ed(l, 'remark', l.remark ? `<span class="rmh-c"><span class="clamp">${esc(l.remark)}</span>${hb}</span>` : (n ? `<span class="rmh-c"><span class="clamp">${add}</span>${hb}</span>` : add), l.remark); },
+        /* the appointment note: one grey line under the remark (owner 2026-12-13 "show it in remark, keep everything minimal") */
+        const an = l.appt && l.appt_note ? `<small class="rmap clip"><i class="i i-calendar"></i> ${esc(l.appt_note)}</small>` : '';
+        const txt = l.remark ? `<span class="clamp">${esc(l.remark)}</span>${an}` : an || add;
+        return ed(l, 'remark', l.remark || n ? `<span class="rmh-c"><span class="rmtx">${txt}</span>${hb}</span>` : txt, [l.remark, an ? 'Appointment note: ' + l.appt_note : ''].filter(Boolean).join('\n')); },
       appt: l => ed(l, 'appt', apptBadge(l)),
       cb: l => `<td data-cb="1" class="cbc${w && l.can_edit ? ' qe' : ''}">${cbBadge(l)}</td>` };
     const acts = l => !l.can_edit ? `<button class="ib" title="View" data-a="vw"><i class="i i-eye"></i></button>`
