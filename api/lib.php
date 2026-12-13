@@ -1,13 +1,13 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 102; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 103; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
 // entity => [module, columns]
 $E = [
-  'leads' => ['leads', ['name','phone','email','address','city','location','remark','appt','added_by','source','campaign_id','status','assigned_to','followup','kw','budget','customer_id','notes','meta_id','meta_form','meta_ad','meta_campaign','notify','claimed_at','site','plant','lead_type']],
+  'leads' => ['leads', ['name','phone','email','address','city','location','remark','appt','added_by','source','campaign_id','status','assigned_to','followup','kw','budget','customer_id','notes','meta_id','meta_form','meta_ad','meta_campaign','notify','claimed_at','site','plant','lead_type','consumer_no','tf_status','tf_kw']],
   'customers' => ['customers', ['name','phone','email','address','district','consumer_no','kseb_section','sanctioned_load','roof_type','gst_no','notes','added_by','alt_phone','pincode','phase','tariff','meter_no','bank_holder','bank_name','bank_branch','bank_account','bank_ifsc','lat','lng','landmark','kseb_circle','kseb_division','kseb_subdivision','local_body','village_survey','jansamarth_id','lead_type','premises','transformer','pole_no','aadhaar_no','pan_no','loan_bank','loan_branch','loan_amount','loan_sanctioned_on','loan_bank_email','loan_mgr_name','loan_mgr_phone']],
   'projects' => ['projects', ['customer_id','title','kw','panel','inverter','stage','engineer','start','end','cost','application_no','subsidy_status','subsidy_amount','notes','loan','amc_start','amc_end','amc_interval']],
   'quotes' => ['quotes', ['customer_id','lead_id','number','date','items','gst_rate','subsidy','terms','status','total']],
@@ -619,6 +619,10 @@ function migrate($db) {
   if (function_exists('svc_qr_upgrade')) svc_qr_upgrade($db);
   /* v102: visit quality (api/service_quality.php): services.rate_key / rating_by / rated_at (the customer's rating link), tickets.repeat_job */
   if (function_exists('svc_quality_upgrade')) svc_quality_upgrade($db);
+  /* v103: leads.consumer_no / tf_status / tf_kw (KSEB consumer number + transformer feasibility, api/plant.php lead_tf_save) come from the
+     column list above; tf_on (local 'Y-m-d H:i') / tf_by = when and by whom the transformer check was last changed, set only by the server */
+  $lc = array_column($db->query('PRAGMA table_info(leads)')->fetchAll(), 'name');
+  foreach (['tf_on', 'tf_by'] as $c) if (!in_array($c, $lc)) { try { $db->exec("ALTER TABLE leads ADD COLUMN $c TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 

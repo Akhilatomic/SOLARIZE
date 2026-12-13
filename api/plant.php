@@ -27,6 +27,21 @@ function lead_json_clean($raw, array $keys) {
   $o = []; foreach ($keys as $k) { $x = trim((string)($v[$k] ?? '')); if ($x !== '') $o[$k] = mb_substr($x, 0, $k === 'site_remarks' || $k === 'plant_remarks' ? 1000 : 120); }
   return $o ? json_encode($o, JSON_UNESCAPED_UNICODE) : '';
 }
+/* KSEB consumer number + transformer feasibility on a lead (owner 2026-12-13: "we need to confirm transformer capacity is available
+   before proceeding"). tf_status '' = not checked yet, 'yes' = capacity available, 'no' = not available; tf_kw = the remaining capacity
+   in kW as typed ('' = not entered, so 0 kW stays different from blank). A save without one of these keys (a page opened before this
+   change) keeps the saved value. Returns [$v, $mark]: $mark = [tf_on, tf_by] to stamp when the check changed, null when it did not. */
+const LEAD_TF = ['', 'yes', 'no'];
+function lead_tf_save(array $v, array $in, $old) {
+  foreach (['consumer_no', 'tf_status', 'tf_kw'] as $k) if (!array_key_exists($k, $in) && $old) $v[$k] = (string)($old[$k] ?? '');
+  $v['consumer_no'] = mb_substr(preg_replace('/[\s\-\/.]+/', '', (string)($v['consumer_no'] ?? '')), 0, 30);
+  $v['tf_status'] = in_array((string)($v['tf_status'] ?? ''), LEAD_TF, true) ? (string)$v['tf_status'] : '';
+  $kw = str_replace([',', ' '], '', (string)($v['tf_kw'] ?? ''));
+  $v['tf_kw'] = is_numeric($kw) && (float)$kw >= 0 ? rtrim(rtrim(number_format(min((float)$kw, 99999), 2, '.', ''), '0'), '.') : '';
+  $was = [(string)($old['tf_status'] ?? ''), (string)($old['tf_kw'] ?? '')];
+  if ([$v['tf_status'], $v['tf_kw']] === $was) return [$v, null];
+  return [$v, $v['tf_status'] === '' && $v['tf_kw'] === '' ? ['', ''] : [date('Y-m-d H:i'), (string)($_SESSION['name'] ?? '')]];
+}
 // on conversion: site condition + proposed plant become the customer's plant details & KSEB fields
 function lead_to_customer_plant($lead, $cid) {
   $s = json_decode((string)($lead['site'] ?? ''), true) ?: []; $pl = json_decode((string)($lead['plant'] ?? ''), true) ?: [];

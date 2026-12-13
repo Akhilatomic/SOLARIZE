@@ -130,7 +130,7 @@ chk($bud && $bud[1] === null && $bud[2] === null && $abud && $abud[2] === '15000
 chk(($S['rows'][0]['ip'] ?? 'x') === '' && ($A['rows'][0]['ip'] ?? '') !== '', 'addresses only for the admin');
 $lg = $find($S, fn($x) => $x['action'] === 'login'); $alg = $find($A, fn($x) => $x['action'] === 'login');
 chk($lg && !array_filter($lg, fn($x) => str_contains((string)$x['detail'], 'from ')) && array_filter($alg, fn($x) => str_contains((string)$x['detail'], 'from ')), 'sign-in lines show the address to the admin only');
-$pl = []; foreach ($find($A, fn($x) => $x['action'] === 'update' && $x['entity'] === 'leads') as $x) foreach ($x['chg'] as $c) if ($c[0] === 'plant.capacity') $pl = $c;
+$pl = []; foreach ($find($A, fn($x) => $x['action'] === 'update' && $x['entity'] === 'leads' && (int)$x['entity_id'] === $lid) as $x) /* this test's lead only: other tests the same day change kW too */ foreach ($x['chg'] as $c) if ($c[0] === 'plant.capacity') $pl = $c;
 chk($pl && $pl[2] === '4', 'a JSON field lists the key that changed (plant.capacity → 4), not the raw JSON');
 
 /* sign-out is recorded */

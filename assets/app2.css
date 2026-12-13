@@ -2469,3 +2469,11 @@ table.stack.sdk-tbl tr.row{position:relative}
 /* the bell on a phone: the panel across the screen under the top bar (pinned to the bell it ran off the left edge) */
 @media(max-width:600px){#bellp{position:fixed;left:8px;right:8px;top:58px;width:auto;max-width:none}}
 .sdk-evn{margin-top:6px}
+/* Lead Details: KSEB consumer no. + transformer feasibility line under the fields (ltfBind in app.js) */
+.lmod .ltf{display:flex;align-items:flex-start;gap:9px;border-radius:12px;padding:9px 12px;margin:2px 0 6px;font-size:13px;line-height:1.45;background:var(--fill);color:var(--text-2)}
+.lmod .ltf:empty{display:none}.lmod .ltf>.i{flex:none;margin-top:1px}.lmod .ltf b{font-weight:600}
+.lmod .ltf-todo{background:var(--orange-tint);color:var(--orange-text)}
+.lmod .ltf-ok{background:var(--green-tint);color:var(--green-text)}
+.lmod .ltf-warn{background:var(--orange-tint);color:var(--orange-text)}
+.lmod .ltf-bad{background:var(--red-tint);color:var(--red-text)}
+.lmod .ltf-by{opacity:.8;white-space:nowrap}.lmod .ltf-by::before{content:'· '}

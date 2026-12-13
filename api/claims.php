@@ -23,6 +23,7 @@ function lead_mask($l) {
   $d = preg_replace('/\D/', '', (string)($l['phone'] ?? ''));
   if ($d !== '') $l['phone'] = substr($d, 0, 3) . str_repeat('•', max(0, strlen($d) - 5)) . substr($d, -2);
   if (!empty($l['email'])) $l['email'] = substr($l['email'], 0, 1) . '•••@' . (explode('@', $l['email'])[1] ?? '');
+  $cn = (string)($l['consumer_no'] ?? ''); if (strlen($cn) > 4) $l['consumer_no'] = str_repeat('•', strlen($cn) - 4) . substr($cn, -4); /* KSEB consumer no.: last 4 only */
   $l['masked'] = 1;
   return $l;
 }

@@ -320,7 +320,7 @@ function fld(f, v = {}) {
   let inp;
   if (f.opts) inp = `<select data-k="${f.k}">${f.opts.map(o => { const [ov, ol] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(ov)}" ${String(val) === String(ov) ? 'selected' : ''}>${esc(ol)}</option>`; }).join('')}</select>`;
   else if (f.t === 'textarea') inp = `<textarea data-k="${f.k}" rows="${f.rows || 3}"${sp}>${esc(val)}</textarea>`;
-  else inp = `<input data-k="${f.k}" type="${f.t || 'text'}" ${f.t === 'number' ? 'step="any"' : ''}${sp}${f.ph ? ` placeholder="${esc(f.ph)}"` : ''} value="${esc(val)}">`;
+  else inp = `<input data-k="${f.k}" type="${f.t || 'text'}" ${f.t === 'number' ? 'step="any"' : ''}${sp}${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}${f.im ? ` inputmode="${f.im}"` : ''} value="${esc(val)}">`;
   return `<div class="${cls}"><label>${f.l}</label>${inp}</div>`;
 }
 const collect = r => { const o = {}; $$('[data-k]', r).forEach(e => o[e.dataset.k] = e.value); return o; };
@@ -782,7 +782,7 @@ async function pgLeads() {
     if (LF.appt.startsWith('cb_')) { const cb = LF.appt; LF.appt = ''; const r = filtered(); LF.appt = cb; // call-back filters: everything else as usual, then by reminder
       return r.filter(l => l.callback_at && (cb === 'cb_set' || (cb === 'cb_due' ? l.callback_at <= now : l.callback_at.slice(0, 10) === td))); }
     let r = leads.filter(l => (!LF.status || l.status === LF.status) && (LF.active === 'all' || (LF.active === 'active' ? isActiveLead(l) : l.status === (LF.active === 'won' ? 'Won' : 'Lost')))
-      && (!LF.city || l.city === LF.city) && (!t || [l.name, l.phone, l.city, l.location, l.remark, l.address].join(' ').toLowerCase().includes(t))
+      && (!LF.city || l.city === LF.city) && (!t || [l.name, l.phone, l.city, l.location, l.remark, l.address, l.consumer_no].join(' ').toLowerCase().includes(t))
       && (!LF.own || (LF.own === 'me' ? l.assigned_to == ME.id : LF.own === 'none' ? !l.assigned_to : l.assigned_to == LF.own))
       && (!LF.appt || (LF.appt === 'none' ? !l.appt : LF.appt === 'overdue' ? l.appt && l.appt < td && isActiveLead(l) : LF.appt === 'today' ? l.appt === td : l.appt > td)));
     const key = l => l[LF.sort] ?? '';
@@ -943,17 +943,47 @@ function leadQuotesGo(n, signed) {
   const sg = signed ? ' (' + (n === 1 ? '' : signed + ' ') + 'signed by the customer)' : '';
   return (n === 1 ? 'Its quotation' + sg + ' goes' : 'Its ' + n + ' quotations' + sg + ' go') + ' to the Recycle bin with it.';
 }
+/* KSEB consumer no. + transformer feasibility on the lead's Details tab (owner 2026-12-13: "we need to confirm transformer capacity is
+   available before proceeding"). tf_status '' = not checked yet, 'yes' = capacity available, 'no' = no capacity; tf_kw = the remaining
+   capacity in kW as typed (blank is not 0). The server stamps tf_on / tf_by when the check changes (api/plant.php lead_tf_save). */
+const LTF_OPTS = [['', 'Not checked yet'], ['yes', 'Capacity available'], ['no', 'No capacity']];
+const LTF_F = [{ k: 'consumer_no', l: 'KSEB consumer no.', ph: '13 digits, from the KSEB bill', im: 'numeric' }, { k: 'tf_status', l: 'Transformer feasibility', opts: LTF_OPTS },
+  { k: 'tf_kw', l: 'Remaining capacity (kW)', t: 'number', ph: 'From the KSEB check', im: 'decimal' }];
+/* [tone, icon, text] for the line under the fields; tone ok / warn / bad / todo */
+function ltfState(st, left, want) {
+  const L = String(left == null ? '' : left).trim() === '' ? null : +left, W = +want > 0 ? +want : 0;
+  if (st === 'no') return ['bad', 'i-x', '<b>No transformer capacity.</b> Don’t go ahead until KSEB confirms there is room.'];
+  if (st === 'yes') {
+    if (L === 0) return ['bad', 'i-x', '<b>0 kW left on the transformer.</b> Don’t go ahead until KSEB confirms there is room.'];
+    if (L != null && W && L < W) return ['warn', 'i-alert', `<b>Only ${L} kW left on the transformer</b> — less than the ${W} kW asked for.`];
+    if (L != null) return ['ok', 'i-check', `<b>Transformer capacity available:</b> ${L} kW left${W ? `, enough for ${W} kW` : ''}.`];
+    return ['ok', 'i-check', '<b>Transformer capacity available.</b> Add the remaining kW from the KSEB check.'];
+  }
+  return ['todo', 'i-bolt', '<b>Transformer not checked yet.</b> Confirm there is capacity before going ahead.'];
+}
+function ltfBind(m, l) {
+  const box = $('#ltfh', m), st = $('[data-k="tf_status"]', m), kw = $('[data-k="tf_kw"]', m), want = $('[data-k="kw"]', m);
+  if (!box || !st || !kw) return;
+  const draw = () => { const [tone, ic, txt] = ltfState(st.value, kw.value, want ? want.value : l.kw);
+    const same = st.value === (l.tf_status || '') && String(kw.value).trim() === String(l.tf_kw || '').trim(); /* "checked by" only for the saved values */
+    box.className = 'full ltf ltf-' + tone;
+    box.innerHTML = `<i class="i ${ic}"></i><span>${txt}${same && l.tf_on ? ` <span class="ltf-by">Checked ${dmy(l.tf_on)}${l.tf_on.length > 10 ? ', ' + hm(l.tf_on.slice(11, 16)) : ''}${l.tf_by ? ' by ' + esc(l.tf_by) : ''}</span>` : ''}</span>`; };
+  /* typing the remaining kW while it still says "Not checked yet" means it was checked */
+  kw.addEventListener('input', () => { if (!st.value && String(kw.value).trim() !== '' && !st.disabled) st.value = +kw.value > 0 ? 'yes' : 'no'; draw(); });
+  st.addEventListener('change', draw); if (want) want.addEventListener('input', draw);
+  draw();
+}
 async function leadModal(id, again) { /* again: the popup redrawn after a claim / note (not a new open for the Audit log) */
   const l = id ? await api('leads', 'get', undefined, '&id=' + id + (again ? '' : '&open=1')) : { status: 'New', source: S.lead_sources[0] };
   if (id && typeof refreshFeed === 'function' && (FEED.leads || []).some(x => x.id == id)) refreshFeed(); // viewed → drops off the dashboard list
   if (id && !l.location) l.location = l.address;
   const F = [{ k: 'name', l: 'Name' }, { k: 'phone', l: 'Phone', t: 'tel' }, { k: 'email', l: 'Email' }, { k: 'source', l: 'Source', opts: S.lead_sources }, ...(BA() ? [] : [{ k: 'lead_type', l: 'Lead type', opts: l.meta_id ? [['meta', 'Meta (from the Meta form)']] : LT_OPTS }]), { k: 'city', l: 'City' }, { k: 'location', l: 'Location / address' },
-    { k: 'status', l: 'Status', opts: S.lead_statuses }, { k: 'appt', l: 'Appointment date', t: 'date' }, { k: 'kw', l: 'Interested kW', t: 'number' }, ...(FIN() ? [{ k: 'budget', l: 'Budget (₹)', t: 'number' }] : []), { k: 'remark', l: 'Remark', full: 1, t: 'textarea', rows: 2, spell: 1 }];
+    { k: 'status', l: 'Status', opts: S.lead_statuses }, { k: 'appt', l: 'Appointment date', t: 'date' }, { k: 'kw', l: 'Interested kW', t: 'number' }, ...(FIN() ? [{ k: 'budget', l: 'Budget (₹)', t: 'number' }] : []), ...LTF_F, { html: '<div class="full ltf" id="ltfh"></div>' }, { k: 'remark', l: 'Remark', full: 1, t: 'textarea', rows: 2, spell: 1 }];
   if ((CACHE.camps || []).length) F.splice(4, 0, { k: 'campaign_id', l: 'Meta campaign', opts: opt(CACHE.camps.map(c => [c.id, c.name]), '— none —') });
   const w = canW('leads') && (!id || !!l.can_edit), ntop = !!id && !!String(l.notes || '').trim(); /* saved notes: shown in full at the top */
   const lock = id ? `<div class="lockbar">${ownerCell(l)}${l.assigned_to ? `<span class="mut">${l.assigned_to == ME.id ? 'This lead is locked to you.' : 'Locked — only the owner can work on it.'}${l.move_block ? ` <span class="lkwhy"><i class="i i-lock"></i>${esc(l.move_block)}.</span>` : ''}${l.claimed_at ? ' Claimed ' + agoStr(l.claimed_at) + '.' : ''}${claimLeft(l) ? ` Unlocks for everyone on ${claimLeft(l).when} unless it becomes a customer.` : ''}</span>${claimChip(l)}` : `<span class="mut">Not claimed yet. Claim it to see the full number and start working on it. ${ME.can_claim ? claimRule() : ''}</span>`}<span class="sp"></span>${l.assigned_to && (isAdm() || l.assigned_to == ME.id) && leadMovable(l) ? '<button class="btn sm sec" id="mul"><i class="i i-lock"></i> Unclaim</button>' : ''}${canReassignLead(l) ? `<button class="btn sm sec" id="mas"><i class="i i-users"></i> ${l.assigned_to ? 'Reassign' : 'Assign'}</button>` : ''}</div>${l.dup ? `<div class="dupbar"><i class="i i-copy"></i><span><b>Duplicate</b> · ${esc(dupTxt(l.dup))}</span></div>` : ''}` : '';
   const m = modal(`<div class="lmh"><div class="lmt"><div><small class="mut">${id ? 'Lead' : 'New lead'}${id && l.source ? ' · ' + esc(l.source) : ''}</small><h2>${id ? esc(l.name || 'Lead') : 'Add a new lead'}</h2></div>${id && w && !l.customer_id && l.status !== 'Lost' ? '<button class="btn sec sm lmlost" id="llost" title="Take it off the Active leads list (it stays under Lost leads)"><i class="i i-x"></i> Mark lost</button>' : ''}${id && w && l.status === 'Lost' ? '<span class="pill r lmlostp">Lost</span><button class="btn sec sm lmlost" id="lreop" title="Back to the Active leads list"><i class="i i-refresh"></i> Reopen</button>' : ''}<button class="lvx" id="cx2" title="Close (Esc)"><i class="i i-x"></i></button></div>${lock}${leadTabs(l)}</div>
-   <div class="lmb"><div class="ltp ltp-d">${ntop ? leadNotesBox(l, w) : ''}<div class="two">${F.map(f => fld(f, l)).join('')}</div><label>Referred by</label><div id="lrefby"></div>${ntop ? '' : `<label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea>`}</div>${leadSitePane(l)}${leadPlantPane(l)}
+   <div class="lmb"><div class="ltp ltp-d">${ntop ? leadNotesBox(l, w) : ''}<div class="two">${F.map(f => f.html || fld(f, l)).join('')}</div><label>Referred by</label><div id="lrefby"></div>${ntop ? '' : `<label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea>`}</div>${leadSitePane(l)}${leadPlantPane(l)}
    ${id ? `<div class="ltp-d"><p class="mut u-fs12">Added by ${esc(l.added_by || '—')} on ${dmy(l.created)}</p>` + (canR('tasks') ? '<div class="card u-mt10" id="ltsk"></div>' : '') + noteBox('leads', id, l.notes_log) + `<div class="card u-mt10"><h3>Messages sent</h3>${(l.messages || []).map(x => `<div class="act">${esc(x.text)}<br><small>${esc(x.user)} · ${x.created}</small></div>`).join('') || '<p class="mut">None</p>'}</div></div>` : ''}</div>
    <div class="lmf">${w ? '<button class="btn" id="sv">Save</button>' : ''}<button class="btn sec" id="cx">Close</button>${id && w ? `<button class="btn sec${l.callback_at && l.callback_at <= cbNow() ? ' cbdue' : ''}" id="lcbk">${cbBtnTxt(l)}</button>` : ''}
    ${id && l.can_edit !== 0 ? '<button class="btn sec" id="lds"><i class="i i-chat"></i> Discussion</button>' : ''}${id && l.phone && w ? (BA() ? '' : '<button class="btn ok" id="wa">WhatsApp</button>') + '<a class="btn call" href="tel:' + esc(l.phone) + '"><i class="i i-phone"></i> Call</a>' : ''}
@@ -965,7 +995,7 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   $('#cx', m).onclick = () => m.remove();
   if (id && !w) $$('[data-k]', m).forEach(e => e.disabled = true);
   if (!id || w) phoneSameWatch(m, { mod: 'leads', lead: id || 0 });
-  bindLeadTabs(m, l, w);
+  bindLeadTabs(m, l, w); ltfBind(m, l);
   const nta = $('textarea[data-k="notes"]', m); if (nta) { nta.addEventListener('input', () => taGrow(nta)); taGrow(nta); }
   if ($('#lnved', m)) $('#lnved', m).onclick = e => { const b = e.currentTarget, v = $('#lnvb', m), ed = nta.hidden;
     nta.hidden = !ed; v.hidden = ed; b.textContent = ed ? 'Done' : 'Edit';

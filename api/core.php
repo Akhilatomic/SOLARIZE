@@ -107,6 +107,8 @@ function handle_crud($t, $a) {
       if ($t === 'leads' && $v['status'] === '') $v['status'] = 'New';
       if ($t === 'leads') { $v['site'] = lead_json_clean($in['site'] ?? '', LEAD_SITE_KEYS); $v['plant'] = lead_json_clean($in['plant'] ?? '', LEAD_PLANT_KEYS);
         [$v['kw'], $v['plant']] = cap_lead_sync($v['kw'], $v['plant'], !empty($in['id']) ? row('SELECT kw FROM leads WHERE id=?', [(int)$in['id']]) : null); } /* Interested kW and Proposed capacity are one figure */
+      $tfMark = null; /* KSEB consumer no. + transformer feasibility (api/plant.php): a page opened before the change keeps them; [tf_on, tf_by] when the check changed */
+      if ($t === 'leads') [$v, $tfMark] = lead_tf_save($v, $in, !empty($in['id']) ? row('SELECT consumer_no, tf_status, tf_kw FROM leads WHERE id=?', [(int)$in['id']]) : null);
       $refWhy = ''; /* referrer_id is not a saved column (api/referral.php): only a NEW lead / customer takes it, below */
       if (!empty($in['id'])) {
         $id = (int)$in['id'];
@@ -152,6 +154,7 @@ function handle_crud($t, $a) {
         $an = mb_substr(trim((string)$v['application_no']), 0, 120); [$pd] = plant_get((int)$v['customer_id']);
         if ($an !== (string)($pd['application_no'] ?? '')) plant_patch((int)$v['customer_id'], ['application_no' => $an]);
       }
+      if ($t === 'leads' && $tfMark !== null) q('UPDATE leads SET tf_on=?, tf_by=? WHERE id=?', [$tfMark[0], $tfMark[1], $id]);
       if ($t === 'projects') cap_from_project($id); /* the system size is the customer's plant capacity, shown everywhere */
       if ($t === 'projects' && (int)($v['customer_id'] ?? 0)) ref_recalc((int)$v['customer_id']); /* a waiting referral reward follows the kW */
       out(['id' => $id] + ($refWhy !== '' ? ['referrer_error' => $refWhy] : []) + ($t === 'leads' ? claim_state($id) : [])); /* leads: the claim clock may have moved with the appointment */
@@ -244,6 +247,9 @@ function handle_crud($t, $a) {
 function lead_convert(array $l, $onb, $owner = 0, $why = '') {
   q('INSERT INTO customers(name,phone,email,address,district,notes,added_by,owner_id) VALUES(?,?,?,?,?,?,?,?)', [$l['name'], $l['phone'], $l['email'], trim(($l['city'] ? $l['city'] . ', ' : '') . ($l['location'] ?: $l['address'])), $l['city'] ?? '', $l['notes'], $_SESSION['name'] ?? '', (int)$l['assigned_to'] ?: ((int)$owner ?: uid())]); // the lead's owner keeps the customer
   $cid = (int)db()->lastInsertId(); q('UPDATE customers SET lead_type=? WHERE id=?', [lead_type_of($l), $cid]); // the incentive follows the lead type
+  if (($cn = trim((string)($l['consumer_no'] ?? ''))) !== '') { /* the lead's KSEB consumer no. → the customer, with its section / sub division / division / circle */
+    $kv = kseb_autofill(['consumer_no' => $cn] + array_fill_keys(array_keys(KSEB_OFFICE_FIELDS), ''));
+    q('UPDATE customers SET consumer_no=?, kseb_section=?, kseb_subdivision=?, kseb_division=?, kseb_circle=? WHERE id=?', [$kv['consumer_no'], $kv['kseb_section'], $kv['kseb_subdivision'], $kv['kseb_division'], $kv['kseb_circle'], $cid]); }
   q("UPDATE leads SET customer_id=?, status='Won', updated=CURRENT_TIMESTAMP WHERE id=?", [$cid, $l['id']]);
   q('UPDATE tasks SET customer_id=? WHERE lead_id=? AND customer_id IS NULL', [$cid, $l['id']]); /* the lead's tasks show on the new customer too */
   lead_to_customer_plant($l, $cid); cap_reconcile($cid); /* the capacity asked for on the lead is the customer's plant capacity until changed */
