@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 100; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 101; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -615,6 +615,8 @@ function migrate($db) {
   $db->exec("CREATE TABLE IF NOT EXISTS mail_sent(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, acct_id INTEGER, msgid TEXT, token TEXT, rcpts TEXT DEFAULT '', subject TEXT DEFAULT '', sent_at INTEGER DEFAULT 0, receipt TEXT DEFAULT '', track INTEGER DEFAULT 0, state TEXT DEFAULT 'sent', bounce TEXT DEFAULT '', delivered_at INTEGER DEFAULT 0, opened_at INTEGER DEFAULT 0, opens INTEGER DEFAULT 0, confirmed_at INTEGER DEFAULT 0, customer_id INTEGER, lead_id INTEGER)");
   foreach (['UNIQUE INDEX IF NOT EXISTS ms_token ON mail_sent(token)', 'INDEX IF NOT EXISTS ms_msgid ON mail_sent(user_id, msgid)', 'INDEX IF NOT EXISTS ms_pend ON mail_sent(acct_id, state, sent_at)'] as $ix) $db->exec("CREATE $ix");
   foreach (['bounce_at', 'bounce_uid'] as $col) if (!in_array($col, array_column($db->query('PRAGMA table_info(mail_accounts)')->fetchAll(), 'name'))) { try { $db->exec("ALTER TABLE mail_accounts ADD COLUMN $col INTEGER DEFAULT 0"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  /* v101: QR stickers (api/service_qr.php): customers.qr_key / qr_at, the pub_hits counters of the public page */
+  if (function_exists('svc_qr_upgrade')) svc_qr_upgrade($db);
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 

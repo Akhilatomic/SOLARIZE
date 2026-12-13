@@ -10,7 +10,7 @@
 const SVC_STATUSES = ['Open', 'Assigned', 'Visit scheduled', 'In progress', 'Waiting for parts', 'Resolved', 'Closed', 'Cancelled'];
 const SVC_DONE = ['Resolved', 'Closed', 'Cancelled']; /* not active: never overdue, left out of "Open (all active)" */
 const SVC_PRIORITIES = ['Urgent', 'High', 'Normal', 'Low'];
-const SVC_SOURCES = ['Call', 'WhatsApp', 'Walk-in', 'Visit', 'AMC'];
+const SVC_SOURCES = ['Call', 'WhatsApp', 'Walk-in', 'Visit', 'AMC', 'QR sticker']; /* QR sticker: the customer's own complaint page (api/service_qr.php) */
 /* Status moves. KEEP IDENTICAL to SVC.MOVES in assets/app55.js (tests/svc.test.js checks the JS side, tests/service_api_test.php this one).
    Cancelled from any state that is not Closed; Reopen = back to Open from Resolved, Closed or Cancelled. */
 const SVC_MOVES = [
@@ -190,7 +190,7 @@ function svc_dcr_ready() { static $ok = false; if ($ok) return; $ok = true;
 function svc_dcr_rows($cid = 0) {
   $j = fn($k) => "(CASE WHEN json_valid(x.data) THEN json_extract(x.data,'$." . $k . "') END)";
   $st = implode(',', array_map(fn($s) => db()->quote($s), svc_dcr_stages() ?: ['Project completed']));
-  $rs = rows("SELECT c.id, c.name, c.phone, c.district, c.consumer_no, {$j('dcr_date')} dcr_date, {$j('dcr_no')} dcr_no, {$j('installed_on')} installed_on,
+  $rs = rows("SELECT c.id, c.name, c.phone, c.district, c.consumer_no, c.qr_at, {$j('dcr_date')} dcr_date, {$j('dcr_no')} dcr_no, {$j('installed_on')} installed_on,
       {$j('commissioned_on')} commissioned_on, {$j('capacity')} capacity,
       (SELECT p.kw FROM projects p WHERE p.customer_id=c.id ORDER BY p.id DESC LIMIT 1) kw,
       (SELECT p.stage FROM projects p WHERE p.customer_id=c.id ORDER BY p.id DESC LIMIT 1) stage,
@@ -204,7 +204,7 @@ function svc_dcr_rows($cid = 0) {
     return ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'phone' => (string)$r['phone'], 'district' => (string)$r['district'], 'consumer_no' => (string)$r['consumer_no'],
       'kw' => $kw > 0 ? round($kw, 3) : null, 'dcr_date' => svc_ymd($r['dcr_date'] ?? ''), 'dcr_no' => svc_txt($r['dcr_no'] ?? '', 60),
       'done_on' => svc_ymd($r['installed_on'] ?? '') ?: svc_ymd($r['commissioned_on'] ?? ''), 'stage' => (string)$r['stage'],
-      'last_service' => svc_ymd($r['last_service'] ?? ''), 'open_tickets' => (int)$r['open_tickets'], 'plans' => []];
+      'last_service' => svc_ymd($r['last_service'] ?? ''), 'open_tickets' => (int)$r['open_tickets'], 'qr_at' => (string)($r['qr_at'] ?? ''), 'plans' => []];
   }, $rs);
   /* each customer's running plans (AMC / periodic maintenance) with the next visit: one query for all; price only with finance */
   svc_amc_ready(); $fin = can('finance'); $by = [];
@@ -219,8 +219,9 @@ function handle_service($a) {
   $in = body(); $uid = uid();
   /* writes only by POST (some action names, e.g. 'status', are on the router's GET list for other modules) */
   if (!in_array($a, ['boot', 'list', 'get', 'job_sheet', 'area_places', 'area_who', 'cust_find', 'dcr_list', 'visit_list', 'customer_summary', 'job_get', 'jobs_list', 'img', ...SVC_AMC_GET, ...SVC_MORE_GET, ...SVC_WA_GET], true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
-  svc_amc_ready(); svc_more_ready();
+  svc_amc_ready(); svc_more_ready(); svc_qr_ready();
   if (in_array($a, SVC_JOB_ACTIONS, true)) svc_job_handle($a, $in);
+  if (in_array($a, SVC_QR_ACTIONS, true)) svc_qr_handle($a, $in);
   if (in_array($a, SVC_AMC_ACTIONS, true)) svc_amc_handle($a, $in);
   if (in_array($a, SVC_MORE_ACTIONS, true)) svc_more_handle($a, $in);
   if (in_array($a, SVC_WA_ACTIONS, true)) svc_wa_handle($a, $in);

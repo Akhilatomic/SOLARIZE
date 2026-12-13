@@ -5,7 +5,7 @@ const SVC = (() => {
   const DONE = ['Resolved', 'Closed', 'Cancelled']; /* not active: never overdue, left out of "Open (all active)" */
   const ACTIVE = STATUSES.filter(s => !DONE.includes(s));
   const PRIORITIES = ['Urgent', 'High', 'Normal', 'Low'];
-  const SOURCES = ['Call', 'WhatsApp', 'Walk-in', 'Visit', 'AMC'];
+  const SOURCES = ['Call', 'WhatsApp', 'Walk-in', 'Visit', 'AMC', 'QR sticker']; /* KEEP IDENTICAL to SVC_SOURCES in api/service.php */
   const DUE_HOURS = { Urgent: 24, High: 48, Normal: 72, Low: 168 };
   /* Status moves. KEEP IDENTICAL to SVC_MOVES in api/service.php.
      Cancelled from any state that is not Closed; Reopen = back to Open from Resolved, Closed or Cancelled. */
@@ -398,6 +398,84 @@ const SVC = (() => {
   /* the New ticket picker before anything is typed: the n most recent DCR dates */
   const dcrLatest = (rows, n) => (rows || []).filter(r => r && ymd(r.dcr_date)).sort((a, b) => ymd(b.dcr_date).localeCompare(ymd(a.dcr_date)) || String(a.name || '').localeCompare(String(b.name || ''))).slice(0, n > 0 ? n : 8);
 
-  return { visitLayout, visitPlan, vlSort, vlStop, vlRoute, vlDate, vlRange, vlMap, vlTel, WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+  /* ---------- QR stickers (owner 2026-12-13, "build 5"): the customer scans the sticker on the inverter to report a problem ----------
+     qr(text, level): a byte-mode QR code (ISO/IEC 18004), versions 1–10, error correction L / M / Q / H (Q: a quarter of the code may be
+     dirty or faded), the mask with the lowest penalty. → { size, version, mask, rows } (rows[y][x] true = dark). Checked with a real
+     reader (MuPDF's zxing-cpp) on the sticker PDF; tests/svc.test.js keeps those codes fixed. */
+  const QR_ECC = { /* format bits, then per version 1–10: error-correction codewords per block, blocks */
+    L: [1, [7, 10, 15, 20, 26, 18, 20, 24, 30, 18], [1, 1, 1, 1, 1, 2, 2, 2, 2, 4]],
+    M: [0, [10, 16, 26, 18, 24, 16, 18, 22, 22, 26], [1, 1, 1, 2, 2, 4, 4, 4, 5, 5]],
+    Q: [3, [13, 22, 18, 26, 18, 24, 18, 22, 20, 24], [1, 1, 2, 2, 4, 4, 6, 6, 8, 8]],
+    H: [2, [17, 28, 22, 16, 22, 28, 26, 26, 24, 28], [1, 1, 2, 4, 4, 4, 5, 6, 8, 8]] };
+  const qrMul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11d); z ^= ((y >>> i) & 1) * x; } return z; };
+  const qrDivisor = deg => { const r = new Array(deg).fill(0); r[deg - 1] = 1; let root = 1;
+    for (let i = 0; i < deg; i++) { for (let j = 0; j < deg; j++) { r[j] = qrMul(r[j], root); if (j + 1 < deg) r[j] ^= r[j + 1]; } root = qrMul(root, 2); } return r; };
+  const qrRem = (data, div) => { const r = div.map(() => 0); data.forEach(b => { const f = b ^ r.shift(); r.push(0); div.forEach((c, i) => { r[i] ^= qrMul(c, f); }); }); return r; };
+  const qrRaw = v => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; } return r; };
+  const qrAlign = v => { if (v === 1) return []; const n = Math.floor(v / 7) + 2, size = v * 4 + 17, step = Math.ceil((v * 4 + 4) / (n * 2 - 2)) * 2, r = [6];
+    for (let p = size - 7; r.length < n; p -= step) r.splice(1, 0, p); return r; };
+  const QR_MASKS = [(x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, x => x % 3 === 0, (x, y) => (x + y) % 3 === 0, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0,
+    (x, y) => x * y % 2 + x * y % 3 === 0, (x, y) => (x * y % 2 + x * y % 3) % 2 === 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 === 0];
+  function qr(text, level) {
+    const lv = QR_ECC[level] ? level : 'M', [fmt, eccs, blocks] = QR_ECC[lv], bytes = Array.from(new TextEncoder().encode(String(text)));
+    let v = 1, cap = 0;
+    for (; v <= 10; v++) { cap = Math.floor(qrRaw(v) / 8) - eccs[v - 1] * blocks[v - 1]; if (4 + (v < 10 ? 8 : 16) + bytes.length * 8 <= cap * 8) break; }
+    if (v > 10) throw new Error('Too long for a QR code');
+    /* the data: mode 0100 (bytes), the count, the bytes, up to 4 zero bits, zeros to a whole byte, then EC 11 EC 11 … */
+    const bits = [], put = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    put(4, 4); put(bytes.length, v < 10 ? 8 : 16); bytes.forEach(b => put(b, 8));
+    put(0, Math.min(4, cap * 8 - bits.length)); put(0, (8 - bits.length % 8) % 8);
+    const data = []; for (let i = 0; i < bits.length; i += 8) data.push(bits.slice(i, i + 8).reduce((a, b) => a * 2 + b, 0));
+    for (let p = 0xec; data.length < cap; p ^= 0xec ^ 0x11) data.push(p);
+    /* the blocks, each with its Reed–Solomon codewords, then interleaved */
+    const nb = blocks[v - 1], el = eccs[v - 1], raw = Math.floor(qrRaw(v) / 8), short = nb - raw % nb, sl = Math.floor(raw / nb), div = qrDivisor(el), bl = [];
+    for (let i = 0, k = 0; i < nb; i++) { const d = data.slice(k, k + sl - el + (i < short ? 0 : 1)); k += d.length; const e = qrRem(d, div); if (i < short) d.push(0); bl.push(d.concat(e)); }
+    const cw = []; for (let i = 0; i < bl[0].length; i++) bl.forEach((b, j) => { if (i !== sl - el || j >= short) cw.push(b[i]); });
+    /* the fixed patterns: timing lines, the three finder squares, the alignment squares, format and version bits */
+    const size = v * 4 + 17, M = [], F = [];
+    for (let y = 0; y < size; y++) { M.push(new Array(size).fill(false)); F.push(new Array(size).fill(false)); }
+    const fn = (x, y, d) => { M[y][x] = d; F[y][x] = true; };
+    for (let i = 0; i < size; i++) { fn(6, i, i % 2 === 0); fn(i, 6, i % 2 === 0); }
+    [[3, 3], [size - 4, 3], [3, size - 4]].forEach(([cx, cy]) => { for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const x = cx + dx, y = cy + dy, d = Math.max(Math.abs(dx), Math.abs(dy));
+      if (x >= 0 && x < size && y >= 0 && y < size) fn(x, y, d !== 2 && d !== 4); } });
+    const al = qrAlign(v), na = al.length;
+    for (let i = 0; i < na; i++) for (let j = 0; j < na; j++) { if ((i === 0 && j === 0) || (i === 0 && j === na - 1) || (i === na - 1 && j === 0)) continue;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) fn(al[i] + dx, al[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1); }
+    const format = mask => { const d = fmt << 3 | mask; let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+      const b = (d << 10 | r) ^ 0x5412, g = i => ((b >>> i) & 1) === 1;
+      for (let i = 0; i <= 5; i++) fn(8, i, g(i)); fn(8, 7, g(6)); fn(8, 8, g(7)); fn(7, 8, g(8)); for (let i = 9; i < 15; i++) fn(14 - i, 8, g(i));
+      for (let i = 0; i < 8; i++) fn(size - 1 - i, 8, g(i)); for (let i = 8; i < 15; i++) fn(8, size - 15 + i, g(i)); fn(8, size - 8, true); };
+    format(0);
+    if (v >= 7) { let r = v; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1f25); const b = v << 12 | r;
+      for (let i = 0; i < 18; i++) { const d = ((b >>> i) & 1) === 1, a = size - 11 + i % 3, c = Math.floor(i / 3); fn(a, c, d); fn(c, a, d); } }
+    /* the codewords, two columns at a time from the bottom right, up and down in turn (column 6 is the timing line) */
+    let n = 0;
+    for (let right = size - 1; right >= 1; right -= 2) { if (right === 6) right = 5;
+      for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) { const x = right - j, y = ((right + 1) & 2) === 0 ? size - 1 - vert : vert;
+        if (!F[y][x] && n < cw.length * 8) { M[y][x] = ((cw[n >>> 3] >>> (7 - (n & 7))) & 1) === 1; n++; } } }
+    /* the mask: each of the 8 tried, the one with the lowest penalty kept (long runs, 2×2 blocks, finder look-alikes, dark / light balance) */
+    const apply = m => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!F[y][x] && QR_MASKS[m](x, y)) M[y][x] = !M[y][x]; };
+    const penalty = () => { let p = 0, dark = 0;
+      const line = get => { let run = 0, prev = null, s = '0000';
+        for (let k = 0; k < size; k++) { const c = get(k); s += c ? '1' : '0'; if (c === prev) { run++; if (run === 5) p += 3; else if (run > 5) p++; } else { prev = c; run = 1; } }
+        s += '0000'; for (let k = 0; k + 11 <= s.length; k++) { const w = s.slice(k, k + 11); if (w === '10111010000' || w === '00001011101') p += 40; } };
+      for (let y = 0; y < size; y++) line(x => M[y][x]);
+      for (let x = 0; x < size; x++) line(y => M[y][x]);
+      for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) { const c = M[y][x]; if (c === M[y][x + 1] && c === M[y + 1][x] && c === M[y + 1][x + 1]) p += 3; }
+      M.forEach(r => r.forEach(c => { if (c) dark++; }));
+      return p + Math.max(0, Math.ceil(Math.abs(dark * 20 - size * size * 10) / (size * size)) - 1) * 10; };
+    let best = 0, low = Infinity;
+    for (let m = 0; m < 8; m++) { apply(m); format(m); const p = penalty(); if (p < low) { low = p; best = m; } apply(m); }
+    apply(best); format(best);
+    return { size, version: v, mask: best, level: lv, rows: M };
+  }
+  /* the A4 sticker sheet: 8 labels of 99.1 × 67.7 mm, 2 across and 4 down (13.1 mm at the top, 4.65 mm at the sides, 2.5 mm between the
+     columns). qrSheet(n, start) → [{ page, x, y }] in mm for n stickers from label `start` (1–8) of the first sheet, then whole sheets */
+  const QR_LABEL = { w: 99.1, h: 67.7, top: 13.1, left: 4.65, gap: 2.5, cols: 2, rows: 4 };
+  function qrSheet(n, start) { const L = QR_LABEL, per = L.cols * L.rows, out = []; let s = Math.min(per, Math.max(1, Math.floor(+start) || 1)) - 1;
+    for (let i = 0; i < n; i++, s++) { const k = s % per; out.push({ page: Math.floor(s / per), x: L.left + (k % L.cols) * (L.w + L.gap), y: L.top + Math.floor(k / L.cols) * L.h }); }
+    return out; }
+
+  return { qr, qrSheet, QR_LABEL, visitLayout, visitPlan, vlSort, vlStop, vlRoute, vlDate, vlRange, vlMap, vlTel, WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;

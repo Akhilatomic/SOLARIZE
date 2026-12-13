@@ -426,3 +426,47 @@ test('jobMissing: a photo of the signed paper sheet stands for the checklist and
   assert.deepStrictEqual(SVC.jobMissing({ has_sheet: 1, works: ['Other issue'] }), ['Work done']);
   assert.deepStrictEqual(SVC.jobMissing({ works: ['Cleaning'] }), ['Checklist', 'Customer signature']);
 });
+
+/* QR stickers (owner 2026-12-13, "build 5"): these codes were read back with a real reader (MuPDF's zxing-cpp) before being fixed here */
+const qrHash = q => require('node:crypto').createHash('sha1').update(q.rows.map(r => r.map(c => c ? 1 : 0).join('')).join('\n')).digest('hex');
+test('QR code: the sticker link and two others stay exactly as checked', () => {
+  const a = SVC.qr('https://solarize.jasper.solar/s/K7M2XQ9PLT', 'Q');
+  assert.deepStrictEqual([a.version, a.size, a.level], [4, 33, 'Q']);
+  assert.strictEqual(qrHash(a), 'de37e0a01a7448886aece715fcb45d1910201989');
+  assert.strictEqual(qrHash(SVC.qr('HELLO WORLD', 'Q')), 'c133d2ccce6df8cac1a9604a259118e343381dd1');
+  const v8 = SVC.qr('https://solarize.jasper.solar/s/ZZZZZZZZZZ?sent=1&x=' + 'y'.repeat(80), 'M'); /* version 7 and up carry version bits */
+  assert.deepStrictEqual([v8.version, qrHash(v8)], [8, '58b39267f57d053e8db76c0a7bfd22f6451e8ff4']);
+});
+test('QR code: structure', () => {
+  const q = SVC.qr('https://solarize.jasper.solar/s/23456789AB', 'Q'), n = q.size, R = q.rows;
+  /* the three finder squares: a dark ring, a light ring, a dark 3×3 centre */
+  for (const [cx, cy] of [[3, 3], [n - 4, 3], [3, n - 4]]) {
+    assert.ok(R[cy][cx] && R[cy - 3][cx - 3] && R[cy + 3][cx + 3] && !R[cy - 2][cx] && !R[cy][cx + 2] && R[cy - 1][cx - 1], 'finder at ' + cx + ',' + cy);
+  }
+  for (let i = 8; i < n - 8; i++) assert.strictEqual(R[6][i], i % 2 === 0, 'timing row ' + i); /* the timing lines alternate */
+  assert.ok(R[n - 8][8], 'the dark module');
+  /* the format bits read back: level Q (11) and the mask, with a valid BCH check (XOR 0x5412) */
+  let f = 0; for (let i = 0; i <= 5; i++) f |= (R[i][8] ? 1 : 0) << i; f |= (R[7][8] ? 1 : 0) << 6; f |= (R[8][8] ? 1 : 0) << 7; f |= (R[8][7] ? 1 : 0) << 8;
+  for (let i = 9; i < 15; i++) f |= (R[8][14 - i] ? 1 : 0) << i;
+  const d = (f ^ 0x5412) >>> 10; assert.strictEqual(d >>> 3, 3); assert.strictEqual(d & 7, q.mask);
+  let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537); assert.strictEqual((d << 10 | r) ^ 0x5412, f);
+  /* the size grows with the text and the error correction */
+  assert.strictEqual(SVC.qr('a', 'L').size, 21);
+  assert.strictEqual(SVC.qr('https://solarize.jasper.solar/s/23456789AB', 'M').version, 3);
+  assert.strictEqual(SVC.qr('k'.repeat(240), 'L').version, 10);
+  assert.throws(() => SVC.qr('k'.repeat(300), 'L'), /Too long/);
+  assert.strictEqual(SVC.qr('x', 'nonsense').level, 'M');
+});
+test('QR stickers on the A4 sheet of 8', () => {
+  const L = SVC.QR_LABEL;
+  assert.ok(Math.abs(2 * L.left + 2 * L.w + L.gap - 210) < 0.05 && Math.abs(2 * L.top + 4 * L.h - 297) < 0.05, 'the labels fill A4 exactly');
+  const p = SVC.qrSheet(3, 1).map(x => [x.page, +x.x.toFixed(2), +x.y.toFixed(2)]);
+  assert.deepStrictEqual(p, [[0, 4.65, 13.1], [0, 106.25, 13.1], [0, 4.65, 80.8]]);
+  const q = SVC.qrSheet(4, 7).map(x => [x.page, +x.x.toFixed(2), +x.y.toFixed(2)]); /* label 7 = bottom left; then a new sheet */
+  assert.deepStrictEqual(q, [[0, 4.65, 216.2], [0, 106.25, 216.2], [1, 4.65, 13.1], [1, 106.25, 13.1]]);
+  assert.deepStrictEqual(SVC.qrSheet(1, 99)[0].y.toFixed(1), '216.2'); /* past the last label: the last one */
+  assert.deepStrictEqual(SVC.qrSheet(1, 'x')[0].x, 4.65);
+  assert.ok(SVC.SOURCES.includes('QR sticker'));
+  const php = fs.readFileSync(path.join(__dirname, '../api/service.php'), 'utf8').match(/const SVC_SOURCES = \[([^\]]*)\]/)[1];
+  assert.deepStrictEqual(SVC.SOURCES, php.split(',').map(s => s.trim().replace(/^'|'$/g, '')), 'SOURCES the same as SVC_SOURCES in api/service.php');
+});

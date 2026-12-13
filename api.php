@@ -24,6 +24,7 @@ require __DIR__ . '/api/service.php';
 require __DIR__ . '/api/service_amc.php';
 require __DIR__ . '/api/service_more.php';
 require __DIR__ . '/api/service_wa.php';
+require __DIR__ . '/api/service_qr.php';
 require __DIR__ . '/api/disc.php';
 require __DIR__ . '/api/trash.php';
 require __DIR__ . '/api/profile.php';
@@ -55,6 +56,7 @@ try {
   if ($m === 'share') handle_share();                    // public datasheet link (token-protected)
   if ($m === 'mt') handle_mail_track($a);               // email delivery confirmation: open picture / "I received it" (token-protected)
   if ($m === 'wa' && $a === 'hook') handle_wa_hook();   // WhatsApp webhook (public, signature-checked)
+  if ($m === 'qr') handle_qr_public();                   // the customer's QR sticker page: report a problem (public, code-protected, api/service_qr.php)
   header('Cross-Origin-Resource-Policy: same-origin');   // signed-in answers can never be loaded into another website's page
   sec_csrf();                                        // every other POST must come from this app
   if (!empty($_SESSION['uid'])) sec_session_check($m === 'auth'); // still active, same password, not idle

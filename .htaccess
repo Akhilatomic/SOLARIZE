@@ -27,6 +27,8 @@ ServerSignature Off
 RewriteEngine On
 RewriteCond %{HTTPS} off
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+# the QR sticker on a customer's inverter: /s/<code> is their complaint page (api/service_qr.php)
+RewriteRule ^s/([A-Za-z0-9]{10})/?$ api.php?m=qr&k=$1 [L,QSA]
 RedirectMatch 404 /\.git
 <FilesMatch "^\.(gitignore|git.*)$">
   Require all denied
