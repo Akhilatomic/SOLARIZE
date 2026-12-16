@@ -63,7 +63,7 @@ function handle_web_lead() {
     if ($l !== '' && $v !== '') $notes[] = "$l: $v";
   }
   $ref = is_array($in['referrer'] ?? null) ? $in['referrer'] : [];
-  $rn = web_str($ref['name'] ?? '', 120); $rp = web_str($ref['phone'] ?? '', 30);
+  $rn = web_str($ref['name'] ?? '', 120); $rp = web_str($ref['phone'] ?? '', 30); $rp10 = norm_phone($rp); if (strlen($rp10) === 10) $rp = $rp10; /* +91 98470 12345 → 9847012345, like the lead's own phone */
   if ($kind === 'referral' && ($rn !== '' || $rp !== '')) $notes[] = 'Referred by: ' . trim("$rn $rp");
   foreach (['page' => 'Page', 'ad' => 'Ad click', 'received' => 'Sent from the website'] as $k => $l) { $v = web_str($in[$k] ?? '', 500); if ($v !== '') $notes[] = "$l: $v"; }
   if ($phone !== '') { $dup = row("SELECT id,name FROM leads WHERE phone<>'' AND substr(replace(replace(phone,' ',''),'+',''),-10)=? LIMIT 1", [substr($phone, -10)]); if ($dup) array_unshift($notes, "Possible duplicate of lead #{$dup['id']} ({$dup['name']})"); }

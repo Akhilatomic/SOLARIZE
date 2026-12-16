@@ -107,6 +107,9 @@ chk(strpos(json_encode(call($admin, 'leads', 'list')), 'Friend Fathima') !== fal
 $g = ['id' => 'w-20261216-1019-ee55', 'name' => 'Friend Two', 'phone' => '9995011133', 'referrer' => ['name' => 'Suresh R', 'phone' => '+91 94460 33344']] + $f;
 web_post($g, $key);
 chk((int)$lead($g['id'])['referrer_id'] === $rf && (int)$one("SELECT COUNT(*) FROM referrers WHERE phone_key='9446033344'") === 1, 'the same referrer again is the same person, not a second one');
+$h2 = ['id' => 'w-20261216-1021-gg77', 'name' => 'Friend Three', 'phone' => '9995011144', 'referrer' => ['name' => 'Plus Ninetyone', 'phone' => '+91 94460 55566']] + $f;
+web_post($h2, $key); $L4 = $lead($h2['id']);
+chk($one("SELECT phone FROM referrers WHERE phone_key='9446055566'") === '9446055566' && strpos($L4['notes'], 'Referred by: Plus Ninetyone 9446055566') !== false, 'a referrer phone typed as +91 98… is kept as 10 digits, like the lead\'s own');
 
 /* a new key stops the old one */
 call($admin, 'web', 'newkey', []); $key2 = (string)(call($admin, 'web', 'config')['key'] ?? '');

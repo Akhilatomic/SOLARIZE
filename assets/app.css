@@ -748,6 +748,12 @@ html{-webkit-text-size-adjust:100%}body{padding:env(safe-area-inset-top) env(saf
 }
 @media(max-width:380px){.lmod .two{grid-template-columns:1fr}}
 .modal.lmod>div{max-width:min(1160px,100%)!important}
+/* Refer & Earn: a referred lead's window is tinted green with a green outline, so it is told apart at a glance (leadModal, app.js) */
+.modal.lmod.lref>div{background:#f3faf5;box-shadow:0 0 0 2px var(--green),0 30px 80px rgba(0,0,0,.28),0 10px 24px rgba(0,0,0,.10)}
+.lref .lmh{background:var(--green-tint);border-bottom-color:#cfead8}.lref .lmf{background:#e9f6ee;border-top-color:#cfead8}
+.lref .lockbar,.lref .lnv{background:rgba(255,255,255,.78)}.lref .lnv{border-color:#cfead8}
+.lrefp{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:1px 8px 1px 6px;border-radius:999px;background:var(--green-text);color:#fff;font-size:11px;font-weight:600;line-height:18px;vertical-align:1px}
+.lrefp[hidden]{display:none}.lrefp .i{width:12px;height:12px}
 @media(max-width:600px){
   .lmh .lockbar{padding:6px 8px;gap:6px;flex-wrap:nowrap}.lmh .lockbar>span.mut{display:none}.lmh .lockbar .btn{min-height:32px;padding:5px 10px}
   .lmh .ltabs{flex-wrap:nowrap}.lmh .ltabs button{padding:6px 8px;font-size:13px;white-space:nowrap;flex:1 1 auto;justify-content:center}.lmh .ltabs .i{display:none}
