@@ -104,6 +104,23 @@ chk(strpos($L3['notes'], 'Referred by: Suresh Referrer 9446033344') !== false, '
 $list = json_encode(call($sal, 'leads', 'list'));
 chk(strpos($list, 'Friend Fathima') === false && strpos($list, 'Ravi Kumar') !== false, 'staff who can claim leads still do not see the Refer & Earn lead');
 chk(strpos(json_encode(call($admin, 'leads', 'list')), 'Friend Fathima') !== false, 'the admin does');
+/* the admins' alert: the lead skips the dashboard's unclaimed card, so each admin gets a bell line (desktop and phone alert too) that opens it */
+$an = $db->query("SELECT * FROM notifs WHERE kind='assign' AND lead_id={$L3['id']}")->fetchAll();
+chk(count($an) === 1 && (int)$an[0]['user_id'] === $aid && $an[0]['kind'] === 'assign' && $an[0]['from_id'] === null, 'the admin gets one "lead for you" alert for it, from the CRM');
+chk(strpos($an[0]['text'] ?? '', 'Refer & Earn lead: Friend Fathima · Kattakada') === 0 && strpos($an[0]['text'], 'referred by Suresh Referrer 9446033344') !== false, 'the alert says it is a Refer & Earn lead, where, and who referred');
+$bell = call($admin, 'disc', 'notifs')['rows'] ?? [];
+chk((bool)array_filter($bell, fn($n) => (int)$n['lead_id'] === (int)$L3['id'] && $n['kind'] === 'assign' && $n['customer_name'] === 'Friend Fathima'), 'it is in the admin\'s bell, named by the lead');
+chk(!array_filter(call($sal, 'disc', 'notifs')['rows'] ?? [], fn($n) => (int)$n['lead_id'] === (int)$L3['id'] && $n['kind'] === 'assign'), 'the salesperson gets no alert for it');
+chk(!(int)$one('SELECT COUNT(*) FROM notifs WHERE kind=\'assign\' AND lead_id IN (?,?)', [$L['id'], $L2['id']]), 'ordinary website leads send no such alert (they are on the dashboard card)');
+web_post($f, $key); chk((int)$one('SELECT COUNT(*) FROM notifs WHERE kind=\'assign\' AND lead_id=?', [$L3['id']]) === 1, 'a resend of the same Refer & Earn lead does not alert again');
+$a2 = (int)(call($admin, 'admin', 'user_save', ['name' => 'Second Admin', 'username' => 'webadm2', 'role' => 'admin', 'active' => 1, 'password' => $pw])['id'] ?? 0);
+$o2 = (int)(call($admin, 'admin', 'user_save', ['name' => 'Gone Admin', 'username' => 'webadm3', 'role' => 'admin', 'active' => 0, 'password' => $pw])['id'] ?? 0);
+$db->exec("UPDATE users SET active=0 WHERE id=$o2"); /* a new user is saved active; switched off as an edit would */
+$k2 = ['id' => 'w-20261216-1022-hh88', 'name' => 'Friend Four', 'phone' => '9995011155', 'place' => '', 'referrer' => []] + $f;
+web_post($k2, $key); $L5 = $lead($k2['id']);
+$to = array_map('intval', array_column($db->query("SELECT user_id FROM notifs WHERE kind='assign' AND lead_id={$L5['id']} ORDER BY user_id")->fetchAll(), 'user_id'));
+chk($a2 && $o2 && $to === [$aid, $a2], 'with two admins both are alerted; an inactive admin is not');
+chk($one("SELECT text FROM notifs WHERE kind='assign' AND lead_id=? LIMIT 1", [$L5['id']]) === 'Refer & Earn lead: Friend Four', 'no place and no referrer: just the name');
 $g = ['id' => 'w-20261216-1019-ee55', 'name' => 'Friend Two', 'phone' => '9995011133', 'referrer' => ['name' => 'Suresh R', 'phone' => '+91 94460 33344']] + $f;
 web_post($g, $key);
 chk((int)$lead($g['id'])['referrer_id'] === $rf && (int)$one("SELECT COUNT(*) FROM referrers WHERE phone_key='9446033344'") === 1, 'the same referrer again is the same person, not a second one');

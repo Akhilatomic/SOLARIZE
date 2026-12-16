@@ -8,7 +8,8 @@
    The lead comes in as New, source "Website", with a bell (notify) and the duplicate-number alert, like a Meta or WhatsApp lead.
    leads.web_id is the website's id for it: lead.php retries until it gets an answer, and a retry of one already here is not a
    second lead. Refer & Earn leads (kind referral) are admin only (owner 2026-12-16): they are given to an admin at once, so they
-   never sit in the unclaimed pool that other staff see, and the person who referred them is set as the lead's referrer.
+   never sit in the unclaimed pool that other staff see, and the person who referred them is set as the lead's referrer. Every
+   active admin gets an alert for one (bell, desktop, phone), since the dashboard's card lists only unclaimed leads.
    The key: Ads page › Website leads (admin only), stored encrypted like the Meta token, sent to the website once by the admin. */
 
 const WEB_MAX_BODY = 32768, WEB_CLOCK_SKEW = 900;
@@ -79,7 +80,11 @@ function handle_web_lead() {
   }
   $lid = (int)db()->lastInsertId();
   q('INSERT INTO audit_log(user,action,entity,entity_id,detail) VALUES(?,?,?,?,?)', ['Website', 'create', 'leads', $lid, ($form !== '' ? $form : 'Website form') . ": $name"]);
-  if ($kind === 'referral') { $rid = web_referrer($rn, $rp); if ($rid) { $err = ref_set('leads', $lid, $rid, $rp); if ($err !== '') q("UPDATE leads SET notes=notes || ? WHERE id=?", ["\nReferrer not linked: $err", $lid]); } }
+  if ($kind === 'referral') { $rid = web_referrer($rn, $rp); if ($rid) { $err = ref_set('leads', $lid, $rid, $rp); if ($err !== '') q("UPDATE leads SET notes=notes || ? WHERE id=?", ["\nReferrer not linked: $err", $lid]); }
+    /* the admins' alert (owner 2026-12-16 "show alert for admin to notice the leads"): an admin's lead skips the dashboard's
+       unclaimed card, so every active admin gets a "lead for you" alert - a bell line, a desktop pop-up and a phone alert that open it */
+    $txt = mb_substr('Refer & Earn lead: ' . $name . ($place !== '' ? " · $place" : '') . ($rn !== '' || $rp !== '' ? ' — referred by ' . trim("$rn $rp") : ''), 0, 200);
+    foreach ($adm as $u) notif_add($u, 'assign', $txt, ['lead_id' => $lid]); }
   if (function_exists('lead_dup_alert')) lead_dup_alert($lid, 'the website');
   $st = web_state(); $st['last_at'] = time(); $st['last_id'] = $lid; $st['total'] = (int)$st['total'] + 1; $st['last_error'] = ''; kv_set('web_state', $st);
   out(['ok' => true, 'lead_id' => $lid]);
