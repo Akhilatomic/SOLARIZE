@@ -50,6 +50,7 @@ require __DIR__ . '/api/onboard.php';
 require __DIR__ . '/api/backup.php';
 require __DIR__ . '/api/app.php';
 require __DIR__ . '/api/auditlog.php';
+require __DIR__ . '/api/web.php';
 
 try {
   $m = $_GET['m'] ?? ''; $a = $_GET['a'] ?? '';
@@ -60,6 +61,7 @@ try {
   if ($m === 'wa' && $a === 'hook') handle_wa_hook();   // WhatsApp webhook (public, signature-checked)
   if ($m === 'qr') handle_qr_public();                   // the customer's QR sticker page: report a problem (public, code-protected, api/service_qr.php)
   if ($m === 'rate') handle_rate_public();               // the customer rates a finished visit (public, code-protected, api/service_quality.php)
+  if ($m === 'web' && $a === 'lead') handle_web_lead();  // a lead from the jasper.solar forms (public, signed with the website key, api/web.php)
   header('Cross-Origin-Resource-Policy: same-origin');   // signed-in answers can never be loaded into another website's page
   sec_csrf();                                        // every other POST must come from this app
   if (!empty($_SESSION['uid'])) sec_session_check($m === 'auth'); // still active, same password, not idle
@@ -114,6 +116,7 @@ try {
     case 'acc': handle_acc($a);
     case 'import': handle_import($a);
     case 'alog': handle_alog($a);
+    case 'web': handle_web($a);
   }
   fail('Unknown module', 404);
 } catch (Throwable $e) {

@@ -180,6 +180,25 @@ function metaErrHtml(d) {
   const meta = [d.step && 'While: ' + d.step.toLowerCase(), d.code && 'Meta error ' + d.code + (d.subcode ? ' / ' + d.subcode : ''), d.trace && 'trace ' + d.trace].filter(Boolean).join(' · ');
   return `<div class="merr">${meta ? `<small>${esc(meta)}</small>` : ''}${d.user_msg ? `<p>${esc(d.user_msg)}</p>` : ''}${d.hint ? `<p><b>What to do:</b> ${esc(d.hint)}</p>` : ''}</div>`;
 }
+/* Website leads (api/web.php, admin only): the jasper.solar forms send their leads here, signed with this key. The key goes once
+   into the website's private lead-config.php on Hostinger; a new key stops website leads until that file has it too. */
+async function renderWebCard() {
+  const box = $('#websync'); if (!box) return;
+  if (ME.role !== 'admin') { box.innerHTML = ''; return; }
+  let c; try { c = await api('web', 'config'); } catch (e) { return; }
+  if (!$('#websync')) return;
+  const when = ts => new Date(ts * 1000).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  box.innerHTML = `<div class="card"><h3 class="u-m0">Website leads</h3><div class="mut u-fs13">${c.last_at ? `Last lead from jasper.solar <b>${esc(when(c.last_at))}</b> · ${c.total} in all` : 'No lead from jasper.solar yet'}${c.last_error ? ` · <span class="over">Last refused ${esc(when(c.last_error_at))}: ${esc(c.last_error)}</span>` : ''}</div>
+    <details id="wcfg" style="margin-top:12px" ${c.key ? '' : 'open'}><summary style="cursor:pointer;font-weight:600">Website key</summary>
+     <p class="mut u-fs13-m8_0">The forms on jasper.solar send each lead here, signed with this key. Paste it once into the website's private settings file on Hostinger, <code>lead-config.php</code>, in the folder that holds <code>public_html</code>. Making a new key stops website leads until that file has the new one. Refer &amp; Earn leads go to an admin, so only admins see them.</p>
+     ${c.key ? `<input readonly id="w-key" style="font-family:monospace;font-size:12px" value="${esc(c.key)}">` : ''}
+     <div class="bar u-mt10">${c.key ? '<button class="btn sec" id="w-copy">Copy key</button>' : ''}<button class="btn${c.key ? ' bad' : ''}" id="w-new">${c.key ? 'Make a new key' : 'Create the key'}</button></div></details></div>`;
+  if ($('#w-copy')) $('#w-copy').onclick = async () => { try { await navigator.clipboard.writeText(c.key); toast('Key copied'); } catch (e) { $('#w-key').select(); } };
+  $('#w-new').onclick = async () => {
+    if (c.key && !await ask('Make a new website key? Website leads stop until the new key is in lead-config.php on Hostinger.')) return;
+    await api('web', 'newkey', {}); renderWebCard();
+  };
+}
 async function renderMetaCard(soft) {
   const box = $('#metasync'); if (!box) return;
   const st = FEED.state || {}, adm = ME.role === 'admin';
