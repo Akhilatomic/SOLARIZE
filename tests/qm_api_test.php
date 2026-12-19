@@ -76,7 +76,34 @@ foreach ([3, 4, 5, 6] as $k) { /* rev 6: Sungrow SGx.0RS-L single phase */
     && $ap[0]['title'] === 'Sungrow Inverter' && $ap[0]['brands'][0]['logos'] === ['assets/quote/logo-sungrow.png'] && is_file(__DIR__ . '/../assets/quote/logo-sungrow.png')
     && str_contains($ap[0]['details'], "SG$k.0RS-L") && str_contains($ap[0]['details'], $k === 3 ? '1 MPPT' : '2 MPPT'), "added product: Sungrow SG$k.0RS-L $k kW");
 }
-chk(array_column(array_slice($invs, -9), 'code') === ['inv-se-8-3ph', 'inv-se-10-3ph', 'inv-havells-3', 'inv-havells-5', 'inv-havells-6-3ph', 'inv-sungrow-3', 'inv-sungrow-4', 'inv-sungrow-5', 'inv-sungrow-6'], 'added inverters sit after the other inverters, in list order');
+$ap = $byCode($boot, 'inv-tsun-1'); /* rev 9: TSUN TSOL-MS1000 1 kW, set up like the seeded 2 kW TSUN */
+chk(count($ap) === 1 && $ap[0]['cat'] === 'inverter' && $ap[0]['kw'] == 1 && !$ap[0]['needs_opt'] && !$ap[0]['kw_line'] && !$ap[0]['is_default'] && !$ap[0]['hidden']
+  && $ap[0]['qty_note'] === '1 kW' && $ap[0]['title'] === 'TSUN Microinverter' && $ap[0]['brands'][0]['logos'] === ['assets/quote/logo-tsun.png'] && ($ap[0]['warranty'][0]['years'] ?? '') === '12'
+  && is_file(__DIR__ . '/../' . $ap[0]['picture']) && str_starts_with($ap[0]['details'], 'TSUN GEN3 microinverter TSOL-MS1000, 1 kW, 2-in-1: 2 inputs (one per panel), each with its own MPPT, for 300 to 600+ Wp panels.')
+  && str_contains($ap[0]['details'], '96.7% peak efficiency'), 'added product: TSUN TSOL-MS1000 1 kW');
+chk(array_column(array_slice($invs, -10), 'code') === ['inv-se-8-3ph', 'inv-se-10-3ph', 'inv-havells-3', 'inv-havells-5', 'inv-havells-6-3ph', 'inv-sungrow-3', 'inv-sungrow-4', 'inv-sungrow-5', 'inv-sungrow-6', 'inv-tsun-1'], 'added inverters sit after the other inverters, in list order');
+/* TSUN GEN3 datasheets (owner, 2026-12-19): the MS2000 is 96.7% peak, the MS3000 97.0%, one MPPT per panel */
+$t2 = $byCode($boot, 'inv-tsun-2')[0]['details'] ?? ''; $t3 = $byCode($boot, 'inv-tsun-3')[0]['details'] ?? ''; $td = $byCode($boot, 'inv-tsun-deye-2')[0]['details'] ?? '';
+chk(str_starts_with($t2, 'TSUN GEN3 microinverter TSOL-MS2000, 2 kW, 4-in-1: 4 inputs (one per panel), each with its own MPPT, for 400 to 700+ Wp panels.') && str_contains($t2, '96.7% peak efficiency')
+  && str_starts_with($t3, 'TSUN GEN3 microinverter TSOL-MS3000, 3 kW, 6-in-1: 6 inputs') && str_contains($t3, ' 97% peak efficiency'), 'new catalogue: TSUN 2 kW and 3 kW wording from the datasheets');
+chk(str_starts_with($td, 'Option A · TSUN GEN3 TSOL-MS2000, 2 kW, 4 inputs (one per panel), each with its own MPPT, IP67, 96.7% peak efficiency.') && str_contains($td, "\nOption B · Deye SUN-M200G4"), 'new catalogue: TSUN-or-Deye Option A from the datasheet, Option B Deye');
+if ($dbPath && is_file($dbPath)) { /* an older catalogue (the live site): fix rev 8 swaps the first catalogue's TSUN sentences; an admin's own words stay, only the MS2000's 97% is corrected */
+  $o2 = 'TSUN GEN3 microinverter TSOL-MS2000, 2 kW, 4 inputs (one per panel), IP67, 97% peak efficiency. Max DC voltage only 60 V. Built-in Wi-Fi and Bluetooth app monitoring. 12-year warranty.';
+  $oA = 'Option A · TSUN GEN3 TSOL-MS2000, 2 kW, 4 inputs (one per panel), IP67, 97% peak efficiency. Max DC voltage 60 V. Built-in Wi-Fi and Bluetooth app monitoring. 12-year warranty.';
+  $pdo = new PDO('sqlite:' . $dbPath); $set = $pdo->prepare('UPDATE qm_products SET details=? WHERE code=?');
+  $set->execute([$o2, 'inv-tsun-2']);
+  $set->execute([$oA . "\nOption B · our own Deye words.", 'inv-tsun-deye-2']);
+  $set->execute(['Our TSUN TSOL-MS2000 for 4 panels, 97% peak efficiency, fitted by our team.', 'inv-tsun-3']);
+  $set->execute(['Our own 1 kW words.', 'inv-tsun-1']);
+  $pdo->exec("UPDATE settings SET v='7' WHERE k='qm_fix_rev'"); $pdo = null;
+  call($admin, 'qm', 'boot'); $b9 = call($admin, 'qm', 'boot'); /* twice: the fix must run once */
+  chk(($byCode($b9, 'inv-tsun-2')[0]['details'] ?? '') === $t2, 'older catalogue: the 2 kW TSUN gets the datasheet wording');
+  chk(($byCode($b9, 'inv-tsun-deye-2')[0]['details'] ?? '') === strtok($td, "\n") . "\nOption B · our own Deye words.", "older catalogue: TSUN-or-Deye Option A swapped, the admin's Option B kept");
+  chk(($byCode($b9, 'inv-tsun-3')[0]['details'] ?? '') === 'Our TSUN TSOL-MS2000 for 4 panels, 96.7% peak efficiency, fitted by our team.', "older catalogue: an admin's own MS2000 words kept, 97% corrected to 96.7%");
+  chk(($byCode($b9, 'inv-tsun-1')[0]['details'] ?? '') === 'Our own 1 kW words.', "older catalogue: other admin text stays");
+  $pdo = new PDO('sqlite:' . $dbPath); $set = $pdo->prepare('UPDATE qm_products SET details=? WHERE code=?');
+  $set->execute([$t3, 'inv-tsun-3']); $set->execute([$td, 'inv-tsun-deye-2']); $set->execute([$byCode($boot, 'inv-tsun-1')[0]['details'] ?? '', 'inv-tsun-1']); $pdo = null;
+}
 $em = $byCode($boot, 'pan-emmvee-600');
 if ($em) call($admin, 'qm', 'product_save', ['id' => $em[0]['id'], 'hidden' => 1]);
 $again = $byCode(call($admin, 'qm', 'boot'), 'pan-emmvee-600');

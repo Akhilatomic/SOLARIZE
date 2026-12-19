@@ -125,6 +125,18 @@ const QM_DEFAULTS = [
   ],
 ];
 
+/* TSUN GEN3 microinverter wording, from TSUN's datasheets "GEN3 Microinverter 2-in-1 (600W-1000W)", "4-in-1 (1600W-2250W)" and
+   "6-in-1 (2400W-3300W)" (owner, 2026-12-19: "update the product details based on this datasheet"): one DC input and one dedicated MPPT
+   per panel (2 / 4 / 6), 60 V max DC and 18 A max current per input, recommended module power 300–600+ Wp (2-in-1) or 400–700+ Wp
+   (4- and 6-in-1), IP67, built-in Wi-Fi and Bluetooth app monitoring and control, LoM (anti-islanding) protection, 12-year warranty.
+   Peak efficiency: TSOL-MS1000 and MS2000 96.7%, MS3000 97.0% (in the 4-in-1 range only the MX2250 reaches 97.0%, so the first
+   catalogue's "97%" for the MS2000 was too high; qm_fix rev 8 corrects older catalogues). */
+function qm_tsun_details(string $model, int $kw, int $inputs, string $wp, string $eff): string {
+  return "TSUN GEN3 microinverter $model, $kw kW, $inputs-in-1: $inputs inputs (one per panel), each with its own MPPT, for $wp Wp panels. IP67 (outdoor), $eff% peak efficiency. Max DC voltage only 60 V. Built-in Wi-Fi and Bluetooth app monitoring and control, and anti-islanding protection. 12-year warranty.";
+}
+/* Option A of the TSUN-or-Deye choice item (inv-tsun-deye-2), kept short because two options print together */
+const QM_TSUN_OPTION_A = 'Option A · TSUN GEN3 TSOL-MS2000, 2 kW, 4 inputs (one per panel), each with its own MPPT, IP67, 96.7% peak efficiency. Max DC voltage 60 V. Built-in Wi-Fi and Bluetooth app monitoring. 12-year warranty.';
+
 function qm_seed(PDO $db): void {
   if ((int)$db->query('SELECT COUNT(*) FROM qm_products')->fetchColumn() > 0) return;
   $L = fn($n) => "assets/quote/logo-$n.png";
@@ -142,7 +154,6 @@ function qm_seed(PDO $db): void {
   $anchor = $br('ANCHOR', $L('fischer'));
   $wifi = 'Changes the panels’ DC power into AC power for your home, and sends extra units to the grid.';
   $tsunLine = $wifi . ' Each panel is tracked on its own.';
-  $tsunDet = fn($model, $kw, $inputs) => "TSUN GEN3 microinverter $model, $kw kW, $inputs inputs (one per panel), IP67, 97% peak efficiency. Max DC voltage only 60 V. Built-in Wi-Fi and Bluetooth app monitoring. 12-year warranty.";
   $deye2 = 'Deye SUN-M200G4, 2 kW, 4 MPP trackers (one per panel), IP67, 96.5% peak efficiency. Max DC voltage 60 V. Wi-Fi monitoring and rapid shutdown. 10-year warranty.';
   $strBase = 'Holds the panels firmly on your roof, tilted towards the sun.';
 
@@ -157,11 +168,11 @@ function qm_seed(PDO $db): void {
     ['pan-renew-550-dg', 'panels', 'Solar panels', 'Make electricity from sunlight.', 'ReNew RPS2MH72BD DCR, 550 Wp, bifacial dual-glass, M10 mono PERC half-cut (144 cells), ALMM-approved. Size 2278 × 1134 × 30 mm. 12-year product warranty and 30-year power warranty.',
       ['wp' => 550, 'qty' => 10, 'picture' => $pic('panels'), 'warranty' => $panelW, 'brands' => [$br('', $L('renew'))]]],
 
-    ['inv-tsun-2', 'inverter', 'Microinverter', $tsunLine, $tsunDet('TSOL-MS2000', 2, 4),
+    ['inv-tsun-2', 'inverter', 'Microinverter', $tsunLine, qm_tsun_details('TSOL-MS2000', 2, 4, '400 to 700+', '96.7'),
       ['title' => 'TSUN Microinverter', 'kw' => 2, 'qty_note' => '2 kW', 'is_default' => 1, 'picture' => $pic('inverter-micro'), 'warranty' => [$w(12, 'TSUN microinverter')], 'brands' => [$br('', $L('tsun'))]]],
-    ['inv-tsun-3', 'inverter', 'Microinverter', $tsunLine, $tsunDet('TSOL-MS3000', 3, 6),
+    ['inv-tsun-3', 'inverter', 'Microinverter', $tsunLine, qm_tsun_details('TSOL-MS3000', 3, 6, '400 to 700+', '97'),
       ['title' => 'TSUN Microinverter', 'kw' => 3, 'qty_note' => '3 kW', 'picture' => $pic('inverter-micro'), 'warranty' => [$w(12, 'TSUN microinverter')], 'brands' => [$br('', $L('tsun'))]]],
-    ['inv-tsun-deye-2', 'inverter', 'Microinverter', $tsunLine . ' Choose one option:', 'Option A · TSUN GEN3 TSOL-MS2000, 2 kW, 4 inputs (one per panel), IP67, 97% peak efficiency. Max DC voltage 60 V. Built-in Wi-Fi and Bluetooth app monitoring. 12-year warranty.' . "\n" . 'Option B · ' . $deye2,
+    ['inv-tsun-deye-2', 'inverter', 'Microinverter', $tsunLine . ' Choose one option:', QM_TSUN_OPTION_A . "\n" . 'Option B · ' . $deye2,
       ['title' => 'Microinverter', 'kw' => 2, 'qty_note' => '2 kW, one option', 'picture' => $pic('inverter-micro'), 'warranty' => [$w('10–12', 'Microinverter TSUN 12, Deye 10')], 'brands' => [$br('', $L('tsun'), $L('deye'))]]],
     ['inv-deye-2', 'inverter', 'Microinverter', $tsunLine, $deye2,
       ['title' => 'Deye Microinverter', 'kw' => 2, 'qty_note' => '2 kW', 'picture' => $pic('inverter-micro'), 'warranty' => [$w(10, 'Deye microinverter')], 'brands' => [$br('', $L('deye'))]]],
@@ -326,7 +337,7 @@ function qm_seed(PDO $db): void {
 /* Products added after the first seed. qm_seed() only fills an empty catalogue, so these go into every database once
    (unique code, INSERT OR IGNORE), after the last product of their category; settings qm_added_rev remembers it,
    so an admin's later edits or Hide are kept. Add a product here = add a row and bump QM_ADDED_REV. */
-const QM_ADDED_REV = 8;
+const QM_ADDED_REV = 9;
 function qm_added(): array {
   $w = fn($years, $label) => ['years' => (string)$years, 'label' => $label];
   $panelW = [$w(12, 'Panels product'), $w(30, 'Panels performance')];
@@ -426,6 +437,13 @@ function qm_added(): array {
       'GP (pre-galvanised steel) fixed ladder up to the roof. Height as per site.', ['unit' => 'no', 'qty' => 1, 'picture' => 'assets/quote/pic-ladder.png', 'page' => 'assets/quote/page-sheetroof.jpg']],
     ['as-door', 'Sliding door (sheet roof)', 'addstr', 'Sliding door', 'A sliding opening in the roof sheets, to get onto the roof for cleaning and service.',
       'GI sheet sliding door in the roof sheets. Size as per site.', ['unit' => 'no', 'qty' => 1, 'picture' => 'assets/quote/pic-door.png', 'page' => 'assets/quote/page-sheetroof.jpg']],
+    /* Rev 9 (owner, 2026-12-19, TSUN "GEN3 Microinverter 2-in-1 (600W-1000W)" datasheet): the 1 kW TSOL-MS1000 for two panels, worded and
+       set up like the seeded 2 kW and 3 kW TSUN items (qm_tsun_details) */
+    ['inv-tsun-1', 'TSUN TSOL-MS1000 1 kW', 'inverter', 'Microinverter',
+      'Changes the panels’ DC power into AC power for your home, and sends extra units to the grid. Each panel is tracked on its own.',
+      qm_tsun_details('TSOL-MS1000', 1, 2, '300 to 600+', '96.7'),
+      ['title' => 'TSUN Microinverter', 'kw' => 1, 'qty_note' => '1 kW', 'picture' => 'assets/quote/pic-inverter-micro.png',
+        'warranty' => [$w(12, 'TSUN microinverter')], 'brands' => [['label' => '', 'logos' => ['assets/quote/logo-tsun.png']]]]],
   ];
 }
 function qm_add_new(PDO $db): void {
@@ -484,7 +502,7 @@ function qm_loan_no_sbi(PDO $db): void {
 /* Changes to products that are ALREADY in a catalogue (qm_added() only inserts new ones). Runs from qm boot; each rev runs once per
    database (settings qm_fix_rev) and only adds what is missing, so an admin's own edits stay. Add a fix = a new `if ($have < N)`
    block and bump QM_FIX_REV. Saved quotations keep printing what they were saved with (their snapshot). */
-const QM_FIX_REV = 7;
+const QM_FIX_REV = 8;
 function qm_fix(PDO $db): void {
   $r = $db->query("SELECT v FROM settings WHERE k='qm_fix_rev'")->fetchColumn();
   $have = $r === false ? 0 : (int)json_decode((string)$r, true);
@@ -553,6 +571,25 @@ function qm_fix(PDO $db): void {
         ['as-door', 'GI-framed sliding door in the roof sheets. Size as per site.', 'GI sheet sliding door in the roof sheets. Size as per site.'],
       ] as [$code, $old, $new]) $txt->execute([$new, $code, $old]);
       $db->exec("UPDATE qm_products SET unit='m', qty=3 WHERE code='as-walkway' AND unit='As required' AND qty=0");
+    }
+    if ($have < 8) { /* rev 8 (owner, 2026-12-19: "update the product details based on this datasheet"): the TSUN GEN3 wording from TSUN's
+      datasheets (qm_tsun_details). The first catalogue's sentences are swapped wherever they still stand, in any inverter (a copy an admin
+      made, Option A of the TSUN-or-Deye choice, whose Option B stays as it is). In text an admin wrote about the MS2000, only its
+      "97% peak efficiency" becomes the datasheet's 96.7%; the rest of their words stay. */
+      $swap = [
+        'TSUN GEN3 microinverter TSOL-MS2000, 2 kW, 4 inputs (one per panel), IP67, 97% peak efficiency. Max DC voltage only 60 V. Built-in Wi-Fi and Bluetooth app monitoring. 12-year warranty.'
+          => qm_tsun_details('TSOL-MS2000', 2, 4, '400 to 700+', '96.7'),
+        'TSUN GEN3 microinverter TSOL-MS3000, 3 kW, 6 inputs (one per panel), IP67, 97% peak efficiency. Max DC voltage only 60 V. Built-in Wi-Fi and Bluetooth app monitoring. 12-year warranty.'
+          => qm_tsun_details('TSOL-MS3000', 3, 6, '400 to 700+', '97'),
+        'Option A · TSUN GEN3 TSOL-MS2000, 2 kW, 4 inputs (one per panel), IP67, 97% peak efficiency. Max DC voltage 60 V. Built-in Wi-Fi and Bluetooth app monitoring. 12-year warranty.'
+          => QM_TSUN_OPTION_A,
+      ];
+      $put = $db->prepare('UPDATE qm_products SET details=? WHERE id=?');
+      foreach ($db->query("SELECT id, details FROM qm_products WHERE cat='inverter' AND details LIKE '%TSOL-MS%'")->fetchAll(PDO::FETCH_ASSOC) as $p) {
+        $d = strtr((string)$p['details'], $swap);
+        if (str_contains($d, 'TSOL-MS2000') && !str_contains($d, 'TSOL-MS3000')) $d = preg_replace('/(?<![\d.])97% peak efficiency/u', '96.7% peak efficiency', $d);
+        if ($d !== $p['details']) $put->execute([$d, $p['id']]);
+      }
     }
     $db->prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v')->execute(['qm_fix_rev', json_encode(QM_FIX_REV)]);
     $db->commit();
