@@ -1,0 +1,87 @@
+<!doctype html>
+<!-- "NeoBlack + TSUN 3 kW" quotation cover picture (assets/quote/page-front-micro-tsun3.jpg, top 905 px of the A4 page; the details band is
+     HTML from qpFront() in assets/app21.js). Owner, 2026-12-19: "new cover page for 3kw tsun and all black premier panel". front-micro.html
+     (the 4-in-1 NeoBlack cover) with the 3 kW unit: TSUN's GEN3 6-in-1 microinverter, drawn as an inline SVG after the product photo in
+     TSUN's "GEN3 Microinverter 6-in-1 (2400W-3300W)" datasheet (TSOL-MS2400 to MS3300): a wider finned body, mounting bracket, the
+     daisy-chain AC cable with its round connector, and the six DC inputs as MC4 pairs along the bottom edge. Facts are that datasheet's
+     own (TSOL-MS3000: 1 to 6 panels, a dedicated MPPT for each, 97.0% peak efficiency, 60 V max DC, IP67, 12-year warranty); "up to six
+     panels" because a 3 kW quotation may use fewer.
+     Rebuild as front.html: --window-size=794,905 --force-device-scale-factor=2.0831, JPEG ~86 over assets/quote/page-front-micro-tsun3.jpg. -->
+<html><head><meta charset="utf-8"><style>
+@font-face{font-family:P;font-weight:400;src:url(../../assets/fonts/Poppins-Regular.ttf)}
+@font-face{font-family:P;font-weight:500;src:url(../../assets/fonts/Poppins-Medium.ttf)}
+@font-face{font-family:P;font-weight:600;src:url(../../assets/fonts/Poppins-SemiBold.ttf)}
+@font-face{font-family:P;font-weight:700;src:url(../../assets/fonts/Poppins-Bold.ttf)}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:794px;height:905px;overflow:hidden;background:#fff}
+.pg{position:relative;width:794px;height:905px;overflow:hidden;font-family:P,sans-serif;color:#1D1D1F;
+  background:radial-gradient(ellipse 80% 50% at 50% 0%,#FFFFFF 0%,#F7F7F9 60%,#EFEFF2 100%)}
+.hd{position:absolute;left:52px;top:58px;width:560px}
+.k{font-size:9.6px;font-weight:600;letter-spacing:.3em;color:#E2702B}
+.k:after{content:"";display:block;width:46px;height:2px;border-radius:1px;background:#E2702B;margin-top:10px}
+h1{font-weight:600;font-size:42px;line-height:50px;margin-top:18px;letter-spacing:-.02em}
+h1 em{font-style:normal;color:#E2702B}
+.sub{font-size:11.8px;line-height:19px;margin-top:14px;width:520px;color:#5B5E66}
+.logo{position:absolute;right:46px;top:46px;width:74px;height:74px}
+/* the Premier NeoBlack panel standing on the page, left of the showcase (owner, 2026-11-28: "add premier neo black panel") */
+.pnl{position:absolute;left:52px;top:282px;width:170px;height:360px;object-fit:fill;border-radius:4px;filter:drop-shadow(0 26px 30px rgba(20,22,30,.38))}
+.ptag{position:absolute;left:52px;width:170px;top:592px;text-align:center;font-size:8.2px;font-weight:600;letter-spacing:.2em;color:rgba(255,255,255,.8)}
+.ptag b{display:block;font-size:12.5px;letter-spacing:0;color:#fff;margin-top:3px}
+/* the SVG microinverter standing on the page, like the panels: one background, no card (owner, 2026-11-28: "single back ground-no separate background") */
+.show{position:absolute;left:244px;right:52px;top:282px;height:360px}
+.show svg{position:absolute;left:0;top:58px;width:100%;height:100%;overflow:visible}
+.tag{position:absolute;left:0;top:4px;z-index:1;font-size:8.8px;font-weight:600;letter-spacing:.22em;color:#8A8D95}
+.tag b{display:block;font-size:15px;letter-spacing:-.005em;font-weight:600;color:#1D1D1F;margin-top:4px}
+.chip{position:absolute;right:0;top:6px;z-index:1;padding:6px 12px;border-radius:999px;background:#fff;border:1px solid #E0E1E6;
+  font-size:9px;font-weight:600;letter-spacing:.14em;color:#3A3C42}
+.specs{position:absolute;left:52px;right:52px;top:672px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.sp{background:#fff;border:1px solid #E6E6EA;border-radius:16px;padding:16px 16px 15px}
+.sp b{display:block;height:26px;font-weight:600;font-size:22px;line-height:26px;letter-spacing:-.02em}
+.sp b small{font-size:12px;font-weight:600;margin-left:2px}
+.sp span{display:block;font-size:9.6px;line-height:14px;margin-top:6px;color:#5B5E66}
+.foot{position:absolute;left:52px;right:52px;top:806px;display:flex;align-items:center;gap:12px;font-size:10.6px;color:#5B5E66}
+.foot i{flex:0 0 auto;width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#1B1C20,#0B0B0D);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.foot strong{font-weight:600;color:#1D1D1F}
+</style></head><body><div class="pg">
+<div class="hd"><div class="k">TSUN 6-IN-1 MICROINVERTER + PREMIER NEOBLACK</div><h1>Up to six panels,<br><em>each on its own.</em></h1>
+<p class="sub">Premier NeoBlack all-black panels on one TSUN GEN3 6-in-1 microinverter: every panel has its own MPPT, and the DC on your roof stays at 60 V or less.</p></div>
+<img class="logo" src="../../assets/quote/jasper-logo.png" alt="">
+<img class="pnl" src="premier-neoblack.png" alt=""><div class="ptag">PREMIER NEOBLACK<b>All-black panel</b></div>
+<div class="show"><svg viewBox="0 0 498 360" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="bd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5A5D64"/><stop offset=".5" stop-color="#3F4147"/><stop offset="1" stop-color="#2C2E33"/></linearGradient>
+<linearGradient id="fin" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6B6E76"/><stop offset=".5" stop-color="#4A4D54"/><stop offset="1" stop-color="#2A2C31"/></linearGradient>
+<linearGradient id="br" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9CBD0"/><stop offset="1" stop-color="#9A9DA4"/></linearGradient>
+<radialGradient id="sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#14161C" stop-opacity=".32"/><stop offset="1" stop-color="#14161C" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="250" cy="306" rx="200" ry="15" fill="url(#sh)"/>
+<!-- mounting bracket -->
+<path d="M172 76 L184 38 Q186 32 192 32 L308 32 Q314 32 316 38 L328 76 Z" fill="url(#br)"/>
+<path d="M208 44 h84 v14 h-84 z" fill="#E9EAED" opacity=".9"/>
+<path d="M190 42 q0 -4 4 -4 h4 v12 h-4 q-4 0 -4 -4z M310 42 q0 -4 -4 -4 h-4 v12 h4 q4 0 4 -4z" fill="#E9EAED"/>
+<circle cx="250" cy="38" r="2" fill="#7D8087"/>
+<!-- AC cable (daisy-chain) and its round connector, left -->
+<path d="M100 101 H58" stroke="#1C1D21" stroke-width="5" stroke-linecap="round"/>
+<rect x="98" y="91" width="20" height="20" rx="4" fill="#1F2025"/>
+<g transform="translate(12 88)"><rect x="6" y="0" width="40" height="26" rx="6" fill="#17181C"/><rect x="0" y="4" width="10" height="18" rx="3" fill="#24262B"/>
+<rect x="14" y="3" width="1.6" height="20" fill="#2D2F35"/><rect x="19" y="3" width="1.6" height="20" fill="#2D2F35"/><rect x="24" y="3" width="1.6" height="20" fill="#2D2F35"/><rect x="29" y="3" width="1.6" height="20" fill="#2D2F35"/></g>
+<!-- body -->
+<rect x="116" y="72" width="268" height="196" rx="10" fill="url(#bd)"/>
+<rect x="116" y="72" width="268" height="196" rx="10" fill="none" stroke="#6E717A" stroke-width="1.2"/>
+<rect x="124" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="131" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="138" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="145" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="152" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="159" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="166" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="173" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="180" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="187" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="194" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="201" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="208" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="215" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="222" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="229" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="236" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="243" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="250" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="257" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="264" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="271" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="278" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="285" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="292" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="299" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="306" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="313" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="320" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="327" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="334" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="341" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="348" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="355" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="362" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/><rect x="369" y="80" width="3.4" height="152" rx="1.5" fill="url(#fin)"/>
+<rect x="120" y="74" width="260" height="3" rx="1.5" fill="#8A8D95" opacity=".6"/>
+<rect x="124" y="238" width="252" height="1.2" fill="#6E717A" opacity=".5"/>
+<rect x="384" y="116" width="8" height="14" rx="2.5" fill="#1F2025"/>
+<!-- TSUN plate -->
+<g transform="translate(310 244)"><rect width="38" height="17" rx="2.5" fill="#F4F5F7"/><text x="19" y="12.2" text-anchor="middle" font-family="P,sans-serif" font-weight="700" font-size="8.6" font-style="normal" fill="#1E4C9A" letter-spacing=".02em">TSUN</text><path d="M30 4.5 q3.5 4 0 8" stroke="#E2702B" stroke-width="1.4" fill="none"/></g>
+<!-- six DC inputs along the bottom edge: an MC4 pair per panel -->
+<g transform="translate(128.5 268)"><rect x="1" y="0" width="7" height="6" rx="1.5" fill="#24262B"/><rect x="0" y="5" width="9" height="25" rx="3" fill="#1A1B1F"/><rect x="0" y="9" width="9" height="1.2" fill="#3A3C43"/><rect x="0" y="12" width="9" height="1.2" fill="#3A3C43"/><rect x="1.5" y="25" width="6" height="7" rx="2" fill="#2E3036"/></g><g transform="translate(142.5 268)"><rect x="1" y="0" width="7" height="6" rx="1.5" fill="#24262B"/><rect x="0" y="5" width="9" height="25" rx="3" fill="#1A1B1F"/><rect x="0" y="9" width="9" height="1.2" fill="#2E3036"/><rect x="0" y="12" width="9" height="1.2" fill="#2E3036"/><rect x="1.5" y="25" width="6" height="7" rx="2" fill="#2E3036"/></g><g transform="translate(172.5 268)"><rect x="1" y="0" width="7" height="6" rx="1.5" fill="#24262B"/><rect x="0" y="5" width="9" height="25" rx="3" fill="#1A1B1F"/><rect x="0" y="9" width="9" height="1.2" fill="#3A3C43"/><rect x="0" y="12" width="9" height="1.2" fill="#3A3C43"/><rect x="1.5" y="25" width="6" height="7" rx="2" fill="#2E3036"/></g><g transform="translate(186.5 268)"><rect x="1" y="0" width="7" height="6" rx="1.5" fill="#24262B"/><rect x="0" y="5" width="9" height="25" rx="3" fill="#1A1B1F"/><rect x="0" y="9" width="9" height="1.2" fill="#2E3036"/><rect x="0" y="12" width="9" height="1.2" fill="#2E3036"/><rect x="1.5" y="25" width="6" height="7" rx="2" fill="#2E3036"/></g><g transform="translate(216.5 268)"><rect x="1" y="0" width="7" height="6" rx="1.5" fill="#24262B"/><rect x="0" y="5" width="9" height="25" rx="3" fill="#1A1B1F"/><rect x="0" y="9" width="9" height="1.2" fill="#3A3C43"/><rect x="0" y="12" width="9" height="1.2" fill="#3A3C43"/><rect x="1.5" y="25" width="6" height="7" rx="2" fill="#2E3036"/></g><g transform="translate(230.5 268)"><rect x="1" y="0" width="7" height="6" rx="1.5" fill="#24262B"/><rect x="0" y="5" width="9" height="25" rx="3" fill="#1A1B1F"/><rect x="0" y="9" width="9" height="1.2" fill="#2E3036"/><rect x="0" y="12" width="9" height="1.2" fill="#2E3036"/><rect x="1.5" y="25" width="6" height="7" rx="2" fill="#2E3036"/></g><g transform="translate(260.5 268)"><rect x="1" y="0" width="7" height="6" rx="1.5" fill="#24262B"/><rect x="0" y="5" width="9" height="25" rx="3" fill="#1A1B1F"/><rect x="0" y="9" width="9" height="1.2" fill="#3A3C43"/><rect x="0" y="12" width="9" height="1.2" fill="#3A3C43"/><rect x="1.5" y="25" width="6" height="7" rx="2" fill="#2E3036"/></g><g transform="translate(274.5 268)"><rect x="1" y="0" width="7" height="6" rx="1.5" fill="#24262B"/><rect x="0" y="5" width="9" height="25" rx="3" fill="#1A1B1F"/><rect x="0" y="9" width="9" height="1.2" fill="#2E3036"/><rect x="0" y="12" width="9" height="1.2" fill="#2E3036"/><rect x="1.5" y="25" width="6" height="7" rx="2" fill="#2E3036"/></g><g transform="translate(304.5 268)"><rect x="1" y="0" width="7" height="6" rx="1.5" fill="#24262B"/><rect x="0" y="5" width="9" height="25" rx="3" fill="#1A1B1F"/><rect x="0" y="9" width="9" height="1.2" fill="#3A3C43"/><rect x="0" y="12" width="9" height="1.2" fill="#3A3C43"/><rect x="1.5" y="25" width="6" height="7" rx="2" fill="#2E3036"/></g><g transform="translate(318.5 268)"><rect x="1" y="0" width="7" height="6" rx="1.5" fill="#24262B"/><rect x="0" y="5" width="9" height="25" rx="3" fill="#1A1B1F"/><rect x="0" y="9" width="9" height="1.2" fill="#2E3036"/><rect x="0" y="12" width="9" height="1.2" fill="#2E3036"/><rect x="1.5" y="25" width="6" height="7" rx="2" fill="#2E3036"/></g><g transform="translate(348.5 268)"><rect x="1" y="0" width="7" height="6" rx="1.5" fill="#24262B"/><rect x="0" y="5" width="9" height="25" rx="3" fill="#1A1B1F"/><rect x="0" y="9" width="9" height="1.2" fill="#3A3C43"/><rect x="0" y="12" width="9" height="1.2" fill="#3A3C43"/><rect x="1.5" y="25" width="6" height="7" rx="2" fill="#2E3036"/></g><g transform="translate(362.5 268)"><rect x="1" y="0" width="7" height="6" rx="1.5" fill="#24262B"/><rect x="0" y="5" width="9" height="25" rx="3" fill="#1A1B1F"/><rect x="0" y="9" width="9" height="1.2" fill="#2E3036"/><rect x="0" y="12" width="9" height="1.2" fill="#2E3036"/><rect x="1.5" y="25" width="6" height="7" rx="2" fill="#2E3036"/></g>
+</svg><div class="tag">TSUN GEN3 · 6-IN-1<b>Microinverter</b></div><div class="chip">IP67 · OUTDOOR</div></div>
+<div class="specs">
+  <div class="sp"><b>1<small>per panel</small></b><span>Module-level monitoring</span></div>
+  <div class="sp"><b>97<small>%</small></b><span>Peak efficiency</span></div>
+  <div class="sp"><b>60<small>V</small></b><span>Max. DC voltage: no high-voltage DC</span></div>
+  <div class="sp"><b>12<small>years</small></b><span>Standard TSUN warranty</span></div>
+</div>
+<div class="foot"><span><strong>Premier NeoBlack:</strong> a uniform full-black look, TOPCon bifacial dual glass, 600 to 630 W.</span></div>
+</div></body></html>

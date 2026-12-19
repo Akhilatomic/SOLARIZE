@@ -175,7 +175,7 @@ test('StormShield page: only with a hot-dip (HDG) structure, never with a welded
 });
 
 test('cover pages: the list, and the cover a quotation prints with', () => {
-  assert.deepEqual(QM.COVERS.map(c => c.k), ['ongrid', 'hybrid', 'solaredge', 'solaredge3', 'premium', 'micro', 'microdeye', 'se3silver', 'tsunsilver', 'deyesilver']);
+  assert.deepEqual(QM.COVERS.map(c => c.k), ['ongrid', 'hybrid', 'solaredge', 'solaredge3', 'premium', 'micro', 'micro3', 'microdeye', 'se3silver', 'tsunsilver', 'deyesilver']);
   assert.ok(QM.COVERS.every(c => /^assets\/quote\/page-front[\w-]*\.jpg$/.test(c.pic) && /^assets\/quote\/thumb-front[\w-]*\.jpg$/.test(c.thumb) && c.name && c.sub && c.kind));
   assert.ok(QM.COVERS.every(c => [c.pic, c.thumb].every(f => require('fs').existsSync(require('path').join(__dirname, '..', f)))), 'every cover picture and thumbnail is in the repo');
   assert.equal(QM.coverOf({ cover: true }).k, 'ongrid', 'saved with the first tick box: the on-grid cover');
@@ -208,6 +208,21 @@ test('cover pages: the list, and the cover a quotation prints with', () => {
   assert.equal(QM.coverOk(mc, { ...se3, panels: neo }), false, 'not with a SolarEdge inverter');
   assert.equal(QM.coverOk(mc, { ...choice, panels: neo }), false, 'not on a TSUN-or-Deye choice: the cover names TSUN only');
   assert.equal(QM.coverOk(pc, { ...tsun, panels: neo }), false, 'the super premium cover stays SolarEdge only');
+  /* the 3 kW TSUN cover (owner, 2026-12-19): NeoBlack panels + the TSUN 6-in-1 (TSOL-MS3000, or any 3 kW TSUN item) */
+  const m3 = QM.coverOf({ cover: 'micro3' });
+  const tsun3 = { inverter: [{ name: 'Microinverter', title: 'TSUN Microinverter', details: 'TSUN GEN3 microinverter TSOL-MS3000, 3 kW, 6-in-1: 6 inputs (one per panel)', kw: 3 }] };
+  const tsun3kw = { inverter: [{ name: 'Microinverter', title: 'TSUN Microinverter', details: 'TSUN microinverter in our own words', kw: 3 }] };
+  const tsun3300 = { inverter: [{ name: 'Microinverter', title: 'TSUN Microinverter', details: 'TSUN GEN3 TSOL-MS3300' }] };
+  assert.equal(m3.kind, 'TSUN microinverter');
+  assert.equal(QM.coverOk(m3, { ...tsun3, panels: neo }), true, 'NeoBlack panels + TSUN TSOL-MS3000: the 3 kW micro cover');
+  assert.equal(QM.coverOk(m3, { ...tsun3kw, panels: neo }), true, 'any 3 kW TSUN item counts');
+  assert.equal(QM.coverOk(m3, { ...tsun3300, panels: neo }), true, 'another 6-in-1 model counts');
+  assert.equal(QM.coverOk(m3, { ...tsun, panels: neo }), false, 'not with the 2 kW TSUN (a 4-in-1)');
+  assert.equal(QM.coverOk(m3, { inverter: [{ name: 'Microinverter', title: 'TSUN Microinverter', details: 'TSUN GEN3 microinverter TSOL-MS1000, 1 kW, 2-in-1', kw: 1 }], panels: neo }), false, 'not with the 1 kW TSUN');
+  assert.equal(QM.coverOk(m3, { ...tsun3, panels: silver }), false, 'not with silver-frame panels');
+  assert.equal(QM.coverOk(m3, { inverter: [{ name: 'Microinverter', details: 'Option A · TSUN GEN3 TSOL-MS3000 · Option B · Deye', kw: 3 }], panels: neo }), false, 'not on a TSUN-or-Deye choice');
+  assert.equal(QM.coverOk(m3, { inverter: [{ name: 'On-grid inverter', details: 'Havells Enviro GTi 3KTL-G4, 3 kW', kw: 3 }], panels: neo }), false, 'not with a 3 kW string inverter');
+  assert.equal(QM.coverOk(mc, { ...tsun3, panels: neo }), true, 'the 4-in-1 NeoBlack cover stays open on a 3 kW TSUN quotation (saved ones keep printing it)');
   const dc = QM.coverOf({ cover: 'microdeye' });
   const deye2 = { inverter: [{ name: 'Microinverter', title: 'Deye Microinverter', details: 'Deye SUN-M200G4, 2 kW, 4 MPP trackers (one per panel), IP67.' }] };
   const deye5 = { inverter: [{ name: 'Micro inverters', title: 'Deye Micro Inverter', details: 'Deye G4 micro inverters in a 2 kW + 2 kW + 1 kW split' }] };
