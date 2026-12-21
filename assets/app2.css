@@ -2117,6 +2117,17 @@ tr.adt-x>td{background:var(--fill-2)!important;padding-top:8px;padding-bottom:12
 .dhead h2 .dnm{vertical-align:middle;margin-left:10px;font-size:13px;font-weight:600}
 /* "New leads to contact": with Claim first, Call is a round icon button */
 #newleads .btn.ico{padding-left:10px;padding-right:10px}
+/* the admin's "Team" switch on the card (owner 2026-12-21: on = new leads go to everyone who can claim, off = the admin's alone) and
+   the amber strip under the title while they are hidden from the team (renderNewLeads in app3.js) */
+#newleads .sw.nlx-sw{margin:0 6px 0 0;padding:0;border:0;gap:7px;font-size:12px;font-weight:600;color:var(--tx)}
+#newleads .nlx-sw .swt{width:36px;height:21px}#newleads .nlx-sw .swt::after{width:17px;height:17px}
+#newleads .nlx-sw input:checked+.swt::after{transform:translateX(15px)}
+#newleads .nlc.hot .nlx-sw{color:var(--nlt-tx2)}
+#newleads .nlc.hot .nlx-sw .swt{background:rgba(var(--nlt-hi),.22);box-shadow:inset 0 0 0 1px rgba(var(--nlt-edge),.3)}
+#newleads .nlc.hot .nlx-sw input:checked+.swt{background:#22c55e;box-shadow:0 0 12px rgba(34,197,94,.45)}
+#newleads .nlx-own{display:flex;align-items:flex-start;gap:8px;margin:2px 0 4px;padding:8px 12px;border-radius:10px;font-size:12.5px;line-height:1.45;background:var(--orange-tint);color:var(--orange-text)}
+#newleads .nlx-own .i{width:14px;height:14px;margin-top:2px}
+#newleads .nlc.hot .nlx-own{background:rgba(255,196,0,.13);color:#ffd866;border:1px solid rgba(255,196,0,.3)}
 /* ---------- The claim window (owner 2026-12-09): searching → It's yours! / X claimed it first. claimLead() in app.js ---------- */
 .clmx{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(2,22,17,.5);-webkit-backdrop-filter:blur(8px) saturate(140%);backdrop-filter:blur(8px) saturate(140%);opacity:0;transition:opacity .25s ease;outline:none}
 .clmx.on{opacity:1}

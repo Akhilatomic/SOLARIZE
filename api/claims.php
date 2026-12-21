@@ -10,11 +10,20 @@ function can_claim() {
   if ($c === null) $c = is_admin() || (int)(row('SELECT can_claim FROM users WHERE id=?', [uid()])['can_claim'] ?? 0) === 1;
   return $c;
 }
-function lead_can_read($l) { return is_admin() || (int)$l['assigned_to'] === uid() || (empty($l['assigned_to']) && can_claim()); }
+/* New leads for the team (owner 2026-12-21: "a small switch to turn new leads to other users on and off, only for the admin"): the
+   switch on the dashboard card "New leads to contact". Off: leads nobody has claimed are the admin's alone - nobody else sees, opens
+   or claims them (dashboard card, bell and pop-up, Leads page, search, WhatsApp, the Android app's alerts), so the admin can call
+   them personally. Leads already claimed stay with whoever holds them. On again: the ones still unclaimed go back to everyone who
+   can claim. Stored in settings k='lead_share' {on, by, at}; on unless the admin has switched it off. Set by meta/share. */
+function lead_share() { static $s = null; if ($s === null) $s = kv_get('lead_share', ['on' => 1, 'by' => '', 'at' => 0]); return $s; }
+function leads_shared() { return (int)(lead_share()['on'] ?? 1) === 1; }
+/* this user may see and claim the unclaimed leads: the admin always, others when claiming is on for them and the switch is on */
+function lead_claimable() { return is_admin() || (can_claim() && leads_shared()); }
+function lead_can_read($l) { return is_admin() || (int)$l['assigned_to'] === uid() || (empty($l['assigned_to']) && lead_claimable()); }
 function lead_can_write($l) { return is_admin() || (int)$l['assigned_to'] === uid(); }
 function lead_scope($alias = 'l') {
   if (is_admin()) return '1=1';
-  return "($alias.assigned_to=" . uid() . (can_claim() ? " OR $alias.assigned_to IS NULL" : '') . ')';
+  return "($alias.assigned_to=" . uid() . (lead_claimable() ? " OR $alias.assigned_to IS NULL" : '') . ')';
 }
 // Unclaimed leads show a masked phone/email to non-admins until claimed, so contacts can't be copied without claiming.
 function lead_mask($l) {
@@ -368,6 +377,7 @@ function lead_guard($a, $in) {
     case 'claim':
       need('leads');
       if (!can_claim()) fail('Lead claiming is not enabled for your account. Ask the admin.', 403);
+      if (!lead_claimable()) fail('The admin is handling new leads right now. They show here again once the admin shares them.', 403);
       $id = (int)($in['id'] ?? 0);
       $n = q("UPDATE leads SET assigned_to=?, claimed_at=?, updated=CURRENT_TIMESTAMP WHERE id=? AND (assigned_to IS NULL OR assigned_to=0)", [uid(), gmdate('Y-m-d H:i:s'), $id])->rowCount();
       /* One conditional UPDATE: when two people click Claim at the same moment, SQLite runs them one after the other and only

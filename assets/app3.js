@@ -142,12 +142,23 @@ function renderNewLeads() {
     /* dashboard (owner 2026-12-09, narrowed 2026-12-10): leads nobody has claimed yet from the last 24 hours; one leaves when someone claims it or it turns 24 hours old (api/meta.php feed › pool) */
     const R = FEED.pool || [], n = FEED.pool_n ?? R.length, L = R.slice(0, 8);
     clearTimeout(window._poolT); if (n) window._poolT = setTimeout(() => { if (!document.hidden && $('#newleads')) refreshFeed(); }, 15000); /* claimed elsewhere: gone within 15 s */
+    /* "Show to team" switch (owner 2026-12-21), the admin only: off = leads nobody has claimed are the admin's alone (api/claims.php lead_share);
+       the strip under the title says so while it is off, so it is not forgotten. Others get the "with the admin" note instead of the list. */
+    const adm = ME.role === 'admin', shared = FEED.share !== 0, held = !shared && !adm;
+    const sw = adm ? `<label class="sw nlx-sw" title="${shared ? 'On: everyone who can claim leads sees new leads. Switch off to keep them for yourself.' : 'Off: only you see new leads. Switch on to share them with the team.'}"><input type="checkbox" id="nlsh"${shared ? ' checked' : ''} aria-label="Show new leads to the team"><span class="swt"></span><span class="nlx-swl">Show to team</span></label>` : '';
+    const own = adm && !shared ? `<div class="nlx-own" role="status"><i class="i i-lock"></i><span><b>Hidden from the team</b>${FEED.share_at ? ' since ' + esc(new Date(FEED.share_at * 1000).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}. Only you can see and claim new leads; any still unclaimed go back to the team when you switch it on.</span></div>` : '';
     /* the dashboard card is the dark "radar" card (styles: #newleads in app2.css); the same rows in the bell panel keep the light look */
     box.innerHTML = `<div class="card nlc ${n ? 'hot' : ''}"><div class="nlx-bg" aria-hidden="true"></div><div class="bar nlx-h u-m0_0_6"><h3 class="u-m0"><span class="nlx-bell"><i class="i i-bell"></i></span> New leads to contact <span class="pill ${n ? 'r' : ''}">${n}</span> <small class="mut" style="font-weight:400;font-size:12px">last 24 hours · waiting to be claimed</small></h3><span class="sp"></span>
-     ${FEED.state.connected ? `<small class="mut nlx-sync"><span class="nlx-live" aria-hidden="true"></span>Synced ${clock(FEED.state.last_ok)}</small> <button class="btn sec sm" id="nlr"><i class="i i-refresh"></i> Refresh</button>` : ''}${n > 8 ? '<a class="btn sec sm" href="#/leads">All</a>' : ''}</div>
+     ${sw}${FEED.state.connected ? `<small class="mut nlx-sync"><span class="nlx-live" aria-hidden="true"></span>Synced ${clock(FEED.state.last_ok)}</small> <button class="btn sec sm" id="nlr"><i class="i i-refresh"></i> Refresh</button>` : ''}${n > 8 ? '<a class="btn sec sm" href="#/leads">All</a>' : ''}</div>${own}
      ${L.length ? `<div class="nlx-list">${L.map(poolRow).join('')}</div>` : `<div class="nlx-empty"><div class="nlx-radar" aria-hidden="true"><span></span><span></span><span></span><i></i><b></b></div>
-       <div class="nlx-et"><b>${ME.can_claim ? 'All clear' : 'Claiming is off for you'}</b><p>${!ME.can_claim ? 'New leads waiting to be claimed show here for people who can claim leads. Ask the admin to switch claiming on for your account.' : FEED.state.connected ? 'No unclaimed leads from the last 24 hours. New Meta leads appear here as soon as they arrive; older ones are on the Leads page.' : 'No unclaimed leads from the last 24 hours. Connect Meta Lead Ads on the Meta Ads page to get new leads here automatically.'}</p></div></div>`}</div>`;
+       <div class="nlx-et"><b>${!ME.can_claim ? 'Claiming is off for you' : held ? 'New leads are with the admin' : 'All clear'}</b><p>${!ME.can_claim ? 'New leads waiting to be claimed show here for people who can claim leads. Ask the admin to switch claiming on for your account.' : held ? 'The admin is handling new leads for now. They show here again as soon as the admin shares them with the team.' : FEED.state.connected ? 'No unclaimed leads from the last 24 hours. New Meta leads appear here as soon as they arrive; older ones are on the Leads page.' : 'No unclaimed leads from the last 24 hours. Connect Meta Lead Ads on the Meta Ads page to get new leads here automatically.'}</p></div></div>`}</div>`;
     bindNl(box); if ($('#nlr')) $('#nlr').onclick = e => manualSync(e.currentTarget);
+    if ($('#nlsh')) $('#nlsh').onchange = async e => {
+      const on = e.target.checked ? 1 : 0; e.target.disabled = true;
+      try { await api('meta', 'share', { on }); toast(on ? 'New leads are shared with the team again' : 'New leads are hidden from the team. Only you can see and claim them.'); }
+      catch (x) { e.target.checked = !on; } /* api() has said what went wrong */
+      e.target.disabled = false; refreshFeed();
+    };
   }
   const p = $('#bellp'); if (p && !p.classList.contains('hide')) drawBellPanel();
 }

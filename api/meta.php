@@ -167,6 +167,8 @@ function handle_meta($a) {
       'pool' => array_map('lead_mask', lead_dup_tags(rows("SELECT l.id,l.name,l.phone,l.email,l.city,l.created,l.meta_campaign,l.notes,l.source,l.status,l.assigned_to,l.customer_id FROM leads l
         WHERE (l.assigned_to IS NULL OR l.assigned_to=0) AND COALESCE(l.customer_id,0)=0 AND l.status NOT IN ('Won','Lost') AND l.created >= datetime('now','-1 day') AND $sc ORDER BY l.created DESC LIMIT 30"))),
       'pool_n' => (int)row("SELECT COUNT(*) c FROM leads l WHERE (l.assigned_to IS NULL OR l.assigned_to=0) AND COALESCE(l.customer_id,0)=0 AND l.status NOT IN ('Won','Lost') AND l.created >= datetime('now','-1 day') AND $sc")['c'],
+      /* the admin's switch (api/claims.php lead_share): off = unclaimed leads are the admin's alone; who switched it and when, for the admin */
+      'share' => leads_shared() ? 1 : 0, 'share_by' => is_admin() ? (string)(lead_share()['by'] ?? '') : '', 'share_at' => is_admin() ? (int)(lead_share()['at'] ?? 0) : 0,
       'state' => meta_public_state()]);
   }
   if ($a === 'sync') { $r = meta_sync(!empty($in['manual']) ? 20 : 1500); out($r + ['state' => meta_public_state()]); }
@@ -179,6 +181,13 @@ function handle_meta($a) {
     audit('ack', 'leads', $id, !empty($in['contacted']) ? 'contacted' : 'seen'); out(['ok' => true]);
   }
   if (($_SESSION['role'] ?? '') !== 'admin') fail('Admin only', 403);
+  /* POST meta/share {on: 1|0}: the switch on the dashboard card - share leads nobody has claimed with the team, or keep them for the admin */
+  if ($a === 'share') {
+    $on = !empty($in['on']) ? 1 : 0;
+    kv_set('lead_share', ['on' => $on, 'by' => (string)($_SESSION['name'] ?? ''), 'at' => time()]);
+    audit('lead_share', 'settings', null, $on ? 'new leads shared with the team' : 'new leads kept for the admin');
+    out(['ok' => true, 'share' => $on]);
+  }
   if ($a === 'config') {
     $c = meta_cfg();
     if ($c['cron_key'] === '') { $c['cron_key'] = bin2hex(random_bytes(16)); sec_cfg_set('meta_cfg', ['token'], $c); }

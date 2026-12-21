@@ -53,7 +53,7 @@ function wa_chat_get($id) { $c = row('SELECT c.* FROM wa_chats c WHERE c.id=? AN
 function wa_window_open($c) { return $c['last_in_at'] && (time() - strtotime($c['last_in_at'] . ' UTC')) < 24 * 3600; }
 function wa_take($c) { // replying takes an unassigned chat; claims its unclaimed lead if allowed
   if (!$c['assigned_to'] && !is_admin()) q('UPDATE wa_chats SET assigned_to=? WHERE id=? AND assigned_to IS NULL', [uid(), $c['id']]);
-  if ($c['lead_id'] && can_claim()) q("UPDATE leads SET assigned_to=?, claimed_at=? WHERE id=? AND (assigned_to IS NULL OR assigned_to=0)", [uid(), gmdate('Y-m-d H:i:s'), $c['lead_id']]);
+  if ($c['lead_id'] && lead_claimable()) q("UPDATE leads SET assigned_to=?, claimed_at=? WHERE id=? AND (assigned_to IS NULL OR assigned_to=0)", [uid(), gmdate('Y-m-d H:i:s'), $c['lead_id']]);
   if ($c['lead_id']) q("UPDATE leads SET notify=0, status=CASE WHEN status='New' THEN 'Contacted' ELSE status END WHERE id=?", [$c['lead_id']]);
 }
 function wa_store_out($c, $type, $body, $res, $extra = []) {
