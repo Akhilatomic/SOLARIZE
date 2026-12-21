@@ -14,7 +14,8 @@ function can_claim() {
    switch on the dashboard card "New leads to contact". Off: leads nobody has claimed are the admin's alone - nobody else sees, opens
    or claims them (dashboard card, bell and pop-up, Leads page, search, WhatsApp, the Android app's alerts), so the admin can call
    them personally. Leads already claimed stay with whoever holds them. On again: the ones still unclaimed go back to everyone who
-   can claim. Stored in settings k='lead_share' {on, by, at}; on unless the admin has switched it off. Set by meta/share. */
+   can claim. Nobody but the admin is told it is off ("no hint to other users"): not on the card, in a refused claim, in the feed or in
+   the audit log. Stored in settings k='lead_share' {on, by, at}; on unless the admin has switched it off. Set by meta/share. */
 function lead_share() { static $s = null; if ($s === null) $s = kv_get('lead_share', ['on' => 1, 'by' => '', 'at' => 0]); return $s; }
 function leads_shared() { return (int)(lead_share()['on'] ?? 1) === 1; }
 /* this user may see and claim the unclaimed leads: the admin always, others when claiming is on for them and the switch is on */
@@ -377,7 +378,7 @@ function lead_guard($a, $in) {
     case 'claim':
       need('leads');
       if (!can_claim()) fail('Lead claiming is not enabled for your account. Ask the admin.', 403);
-      if (!lead_claimable()) fail('The admin is handling new leads right now. They show here again once the admin shares them.', 403);
+      if (!lead_claimable()) fail('This lead is no longer available', 404); /* the switch is off: the same answer as a lead that is gone, no hint */
       $id = (int)($in['id'] ?? 0);
       $n = q("UPDATE leads SET assigned_to=?, claimed_at=?, updated=CURRENT_TIMESTAMP WHERE id=? AND (assigned_to IS NULL OR assigned_to=0)", [uid(), gmdate('Y-m-d H:i:s'), $id])->rowCount();
       /* One conditional UPDATE: when two people click Claim at the same moment, SQLite runs them one after the other and only

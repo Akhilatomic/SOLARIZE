@@ -167,9 +167,10 @@ function handle_meta($a) {
       'pool' => array_map('lead_mask', lead_dup_tags(rows("SELECT l.id,l.name,l.phone,l.email,l.city,l.created,l.meta_campaign,l.notes,l.source,l.status,l.assigned_to,l.customer_id FROM leads l
         WHERE (l.assigned_to IS NULL OR l.assigned_to=0) AND COALESCE(l.customer_id,0)=0 AND l.status NOT IN ('Won','Lost') AND l.created >= datetime('now','-1 day') AND $sc ORDER BY l.created DESC LIMIT 30"))),
       'pool_n' => (int)row("SELECT COUNT(*) c FROM leads l WHERE (l.assigned_to IS NULL OR l.assigned_to=0) AND COALESCE(l.customer_id,0)=0 AND l.status NOT IN ('Won','Lost') AND l.created >= datetime('now','-1 day') AND $sc")['c'],
-      /* the admin's switch (api/claims.php lead_share): off = unclaimed leads are the admin's alone; who switched it and when, for the admin */
-      'share' => leads_shared() ? 1 : 0, 'share_by' => is_admin() ? (string)(lead_share()['by'] ?? '') : '', 'share_at' => is_admin() ? (int)(lead_share()['at'] ?? 0) : 0,
-      'state' => meta_public_state()]);
+      'state' => meta_public_state()]
+      /* the admin's switch (api/claims.php lead_share), who switched it and when: the admin only. Nobody else is told it exists (owner
+         2026-12-21: "no hint to other users"); with it off they simply get no unclaimed leads, as if a colleague had claimed them. */
+      + (is_admin() ? ['share' => leads_shared() ? 1 : 0, 'share_by' => (string)(lead_share()['by'] ?? ''), 'share_at' => (int)(lead_share()['at'] ?? 0)] : []));
   }
   if ($a === 'sync') { $r = meta_sync(!empty($in['manual']) ? 20 : 1500); out($r + ['state' => meta_public_state()]); }
   if ($a === 'ack') {

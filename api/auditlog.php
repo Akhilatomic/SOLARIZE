@@ -185,12 +185,14 @@ function handle_alog($a) {
     case 'list': /* GET ?day=YYYY-MM-DD (local) — that day's lines, newest first, and how many lines each of the 7 days has */
       $days = alog_days(); $day = (string)($_GET['day'] ?? $days[0]);
       if (!in_array($day, $days, true)) fail('The audit log keeps the last ' . ALOG_DAYS . ' days only');
-      $cnt = []; foreach (rows("SELECT date(created, '+330 minutes') d, COUNT(*) n FROM audit_log WHERE created >= datetime(?, '-330 minutes') GROUP BY d", [end($days)]) as $r) $cnt[$r['d']] = (int)$r['n'];
       $adm = is_admin(); $fin = can('finance'); $inc = $adm || can('incentive', true);
+      /* the admin's "Show to team" switch for new leads (api/claims.php lead_share): only admins see that it was used, in the lines and the counts */
+      $hide = $adm ? '' : " AND COALESCE(a.action,'')<>'lead_share' AND NOT (COALESCE(a.m,'')='meta' AND COALESCE(a.a,'')='share')";
+      $cnt = []; foreach (rows("SELECT date(a.created, '+330 minutes') d, COUNT(*) n FROM audit_log a WHERE a.created >= datetime(?, '-330 minutes')$hide GROUP BY d", [end($days)]) as $r) $cnt[$r['d']] = (int)$r['n'];
       $rows = rows("SELECT a.id, a.created, COALESCE(a.uid, u2.id) uid, COALESCE(u.name, u2.name, a.user) name, COALESCE(NULLIF(a.role,''), u.role, u2.role, '') role, COALESCE(u.avatar, u2.avatar, '') avatar,
           a.user, a.action, a.entity, a.entity_id, a.detail, a.chg, a.m, a.a, a.ip, COALESCE(a.auto,0) auto, COALESCE(a.n,1) n
         FROM audit_log a LEFT JOIN users u ON u.id=a.uid LEFT JOIN users u2 ON a.uid IS NULL AND u2.username=a.user
-        WHERE a.created >= datetime(?, '-330 minutes') AND a.created < datetime(?, '+1 day', '-330 minutes') ORDER BY a.created DESC, a.id DESC LIMIT 5000", [$day, $day]);
+        WHERE a.created >= datetime(?, '-330 minutes') AND a.created < datetime(?, '+1 day', '-330 minutes')$hide ORDER BY a.created DESC, a.id DESC LIMIT 5000", [$day, $day]);
       $out = [];
       foreach ($rows as $r) {
         if (!$inc && ($r['entity'] === 'commissions' || $r['m'] === 'comm')) continue; /* incentives: only the people who manage them */
