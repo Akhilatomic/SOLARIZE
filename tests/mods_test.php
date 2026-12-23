@@ -46,8 +46,8 @@ $set(['tasks']); chk($codes() === ['tasks' => 403, 'survey' => 200, 'referral' =
 $set([]); chk(count(array_unique($codes())) === 1 && (int)$one("SELECT COUNT(*) FROM tasks WHERE id=$tid") === 1, 'on again: everything is back');
 chk((int)$one("SELECT COUNT(*) FROM surveys WHERE customer_id=$cid") === 1, 'the project started meanwhile is on the survey list');
 chk((int)$one("SELECT COUNT(*) FROM audit_log WHERE detail LIKE 'Modules switched off:%'") >= 3, 'each change is in the audit log');
-/* Settings › Company › Glass look: on by default, only the admin switches it, stored as 1 or 0, everyone is told */
-$gl = fn($v, $who = null) => call($who ?? $ad, 'settings', 'save', ['key' => 'glass', 'value' => $v]); $is = fn() => call($sal, 'settings', 'get')['glass'] ?? null;
-chk($is() === 1 && $gl(0, $sal)['_code'] === 403 && $is() === 1, 'glass look: on by default, staff cannot switch it');
-$gl(0); $o = $is(); $gl(['x' => 'y']); chk($o === 0 && $is() === 1, 'glass look: the admin switches it for everyone; stored as 1 or 0');
+/* Settings › Company › Navy look: on by default, only the admin switches it, stored as 1 or 0, everyone is told */
+$gl = fn($v, $who = null) => call($who ?? $ad, 'settings', 'save', ['key' => 'navy', 'value' => $v]); $is = fn() => call($sal, 'settings', 'get')['navy'] ?? null;
+chk($is() === 1 && $gl(0, $sal)['_code'] === 403 && $is() === 1, 'navy look: on by default, staff cannot switch it');
+$gl(0); $o = $is(); $gl(['x' => 'y']); chk($o === 0 && $is() === 1, 'navy look: the admin switches it for everyone; stored as 1 or 0');
 echo "\n$pass passed, $fail failed\n"; exit($fail ? 1 : 0);

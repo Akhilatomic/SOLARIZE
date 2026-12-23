@@ -69,15 +69,15 @@ const LAZY_FN = { login: ['lgView'], cust: ['custImport'], mail: ['startMail', '
   svc: ['sdkProfileTab', 'sdkNewTicket', 'sdkWaHand', 'sdkClaimView'], audit: ['alogView'] };
 const LAZY_GOT = {}; /* group or address -> promise */
 const lazyUrls = g => [...document.querySelectorAll(`link[data-lazy="${g}"]`)].map(l => l.getAttribute('href'));
-/* Glass look (assets/glass.css; Settings › Company): a class on <html>. The choice is kept in this browser too, so the right look is there
+/* Navy look (assets/navy.css; Settings › Company): a class on <html>. The choice is kept in this browser too, so the right look is there
    from the first moment, before the settings have been read. From a menu tab it is set in the main window and every other tab as well. */
-const glassKept = () => { try { return localStorage.glass === '1'; } catch (e) { return false; } };
-function glassLook(on) {
-  try { localStorage.glass = on ? '1' : '0'; } catch (e) { }
+const navyKept = () => { try { return localStorage.navy !== '0'; } catch (e) { return true; } };
+function navyLook(on) {
+  try { localStorage.navy = on ? '1' : '0'; } catch (e) { }
   const w = FRAME ? parent : window;
-  [w, ...[...w.document.querySelectorAll('.mt-f')].map(f => f.contentWindow)].forEach(x => { try { x.document.documentElement.classList.toggle('glass', !!on); } catch (e) { } });
+  [w, ...[...w.document.querySelectorAll('.mt-f')].map(f => f.contentWindow)].forEach(x => { try { x.document.documentElement.classList.toggle('navy', !!on); } catch (e) { } });
 }
-if (typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.toggle('glass', glassKept());
+if (typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.toggle('navy', navyKept());
 function lazyFile(u) {
   return LAZY_GOT[u] || (LAZY_GOT[u] = new Promise((ok, bad) => { const s = document.createElement('script'); s.src = u; s.async = false; /* run in the order they are added */
     s.onload = ok; s.onerror = () => { s.remove(); bad(new Error('This part of the CRM could not be loaded. Check the internet connection and reload the page.')); }; document.head.appendChild(s); }));
@@ -197,7 +197,7 @@ async function boot(pre) {
     loginView(s.setup, s.brand || {}); if (typeof idleSignedOut === 'function') idleSignedOut(); return; }
   if (!FRAME && s.settings) window.BOOT_ST = { at: Date.now(), s: JSON.stringify(s) };
   ME = s.user; S = s.settings || await api('settings', 'get');
-  if (!!S.glass !== glassKept() || !document.documentElement.classList.contains('glass') === !!S.glass) glassLook(!!S.glass);
+  if (!!S.navy !== navyKept() || !document.documentElement.classList.contains('navy') === !!S.navy) navyLook(!!S.navy);
   STAY = (+s.stay || 0) * 1000; /* a remembered device (7 days) or a phone signed in for the day: no sign-out for inactivity before this time (app38.js) */
   APP_INFO = s.app || {};
   if (APPLITE) { STAY = Date.now() + 3650 * 864e5; /* the app stays signed in until Sign out */
@@ -551,7 +551,7 @@ async function pgDashboard() {
    <polygon points="${px(0)},120 ${line('n')} ${px(29)},120" fill="url(#gA)"/><polyline points="${line('n')}" fill="none" stroke="#0071e3" stroke-width="2.5" stroke-linejoin="round"/><polyline points="${line('won')}" fill="none" stroke="#30a14e" stroke-width="2" stroke-dasharray="4 3"/>
    ${[0, 7, 14, 21, 29].map(i => `<text x="${px(i)}" y="142" font-size="11" fill="#8e8e93" text-anchor="middle">${dmy(days[i]).slice(0, 6)}</text>`).join('')}</svg>`;
   // source bars
-  const smax = Math.max(1, ...d.sources.map(s => s.n)), cols = ['#0071e3', '#30a14e', '#ff9f0a', '#af52de', '#ff375f', '#64d2ff', '#8e8e93'];
+  const smax = Math.max(1, ...d.sources.map(s => s.n)), cols = ['#0071e3', '#30a14e', '#ff9f0a', '#af52de', '#ff375f', '#64d2ff', '#8e8e93'].map((c, i) => `var(--ch${i + 1},${c})`); /* a look may set --ch1..7 (navy.css) */
   const src = d.sources.length ? d.sources.map((s, i) => `<div style="display:flex;align-items:center;gap:10px;margin:9px 0"><span style="width:110px;font-size:13px">${esc(s.s)}</span><div class="prog u-fx1"><i style="width:${s.n / smax * 100}%;background:${cols[i % cols.length]}"></i></div><b>${s.n}</b></div>`).join('') : '<div style="text-align:center;padding:30px 0"><b style="font-size:30px">0</b><br><small class="mut">LEADS</small></div>';
   // conversion
   const conv = d.leads_all ? Math.round(d.converted / d.leads_all * 1000) / 10 : 0;
@@ -596,7 +596,7 @@ async function pgDashboard() {
 
    ${d.finance ? [['Pipeline value', inr(d.pipeline)], ['Billed', inr(d.billed)], ['Received', inr(d.paid)], ['Outstanding · all projects', inr(d.outstanding)], ['Ad spend (month)', inr(d.spend_month)], ['Cost per lead', inr(d.cpl)]].map(([l, v]) => `<div class="s2 card stat"><b>${v}</b><span>${l}</span></div>`).join('') : ''}
 
-   <div class="${BA() ? 's8' : 's6'} card dtop">${head('Lead Trend · 30 days', '<small class="mut"><span style="color:#0071e3">●</span> Leads &nbsp;<span style="color:#30a14e">●</span> Won</small>')}${trend}</div>
+   <div class="${BA() ? 's8' : 's6'} card dtop">${head('Lead Trend · 30 days', '<small class="mut"><span style="color:var(--ch1,#0071e3)">●</span> Leads &nbsp;<span style="color:var(--ch2,#30a14e)">●</span> Won</small>')}${trend}</div>
    <div class="${BA() ? 's4' : 's3'} card dtop">${head('Lead by Source')}${src}</div>
    <div class="s3 card dtop ${BA() ? 'hide' : ''}" style="text-align:center">${head('Targets')}<div class="tggs">${gauge}</div></div>
 
