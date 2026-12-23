@@ -179,7 +179,9 @@ function kdQuotePick(doc, id) {
   kdMarks(); kdLayout();
 }
 const kdPageCount = doc => (KDS.lay[doc] && KDS.lay[doc].pages) || KD.DOCS[doc].pages || 1;
-const kdPvLabel = (doc, n) => `A4${n > 1 ? ' · ' + n + ' pages' : ''} · ${esc(KD.DOCS[doc].file)}`;
+/* the paper's name: the bank agreement also says which paper it is set for (the KD.DOCS.bag paper switch) */
+const kdPaperName = (doc, v) => KD.DOCS[doc].file + (doc === 'bag' ? ((v || {}).paper === 'plain' ? ' (plain paper)' : ' (stamp paper)') : '');
+const kdPvLabel = (doc, n) => `A4${n > 1 ? ' · ' + n + ' pages' : ''} · ${esc(kdPaperName(doc, KDS.vals[doc]))}`;
 function kdPagesHtml(doc, n) {
   const P = KD.PAGES[KD.DOCS[doc].page];
   return Array.from({ length: n }, (_, i) => `<div class="kd-pvs"${i ? '' : ' id="kdpvs"'} style="aspect-ratio:${P.w}/${P.h}"><div class="kd-page"${i ? '' : ' id="kdpage"'} style="width:${P.w}px;height:${P.h}px;background-image:url('${P.png}')">${i ? '' : '<p class="kd-load">Loading preview…</p>'}</div></div>`).join('');
@@ -192,6 +194,12 @@ function kdGroup(doc, gr, w) {
 }
 function kdField(doc, f) {
   const v = esc(KDS.vals[doc][f.k] ?? ''), id = 'kdf_' + f.k, a = `id="${id}" data-k="${f.k}"`;
+  if (f.t === 'paper') { /* the bank agreement's paper (KD.DOCS.bag): two buttons, '' = e-Stamp paper, 'plain' = plain A4; no "edited" or "missing" marks */
+    const plain = KDS.vals[doc][f.k] === 'plain', b = (pv, l, on) => `<button type="button" data-a="paper" data-v="${pv}"${on ? ' class="on"' : ''} aria-pressed="${on}">${l}</button>`;
+    return `<div class="kd-f kd-full kd-paper" id="kdpaper"><div class="kd-lh"><span class="kd-pl" id="kdpl">${esc(f.l)}</span></div>
+      <div class="kd-seg" role="group" aria-labelledby="kdpl">${b('', 'Stamp paper (₹50)', !plain)}${b('plain', 'Plain paper', plain)}</div>
+      <small>${plain ? 'Plain A4 paper: the agreement starts at the top of page 1.' : 'For the ₹50 e-Stamp paper: the top of page 1 is left empty for the stamp.'}</small></div>`;
+  }
   if (f.t === 'check') { /* a tick box ('1' / ''); no "edited" or "missing" marks (no data-f) */
     const on = !!kdT(KDS.vals[doc][f.k]), so = kdSoRefs();
     return `<div class="kd-f kd-full kd-chk"><label for="${id}"><input type="checkbox" ${a}${on ? ' checked' : ''}${!so && !on ? ' disabled' : ''}><span>${esc(f.l)}</span></label>
@@ -271,9 +279,10 @@ function kdLayout() {
     : `<span style="left:${o.x}px;top:${+(o.y - 0.8 * o.s).toFixed(2)}px;font:${/B$/.test(o.f) ? '700 ' : ''}${o.s}px ${KD_FONT[o.f]}${o.u ? ';text-decoration:underline' : ''}${o.ws ? kdJust(o) : ''}${o.c ? ';color:' + rgb(o.c) : ''}">${esc(o.t)}</span>`;
   const n = Math.max(1, ...L.ops.map(o => (o.p || 0) + 1));
   if ($$('#kdpv .kd-page').length !== n) { /* the agreement grew or shrank by a page */
-    $('#kdpvsc').innerHTML = kdPagesHtml(doc, n); $('#kdpvn').innerHTML = kdPvLabel(doc, n); kdScale();
+    $('#kdpvsc').innerHTML = kdPagesHtml(doc, n); kdScale();
     if (KDS.ro) { KDS.ro.disconnect(); KDS.ro.observe($('#kdpvs')); }
   }
+  $('#kdpvn').innerHTML = kdPvLabel(doc, n); /* the page count, and the bank agreement's paper */
   $$('#kdpv .kd-page').forEach((el, i) => { el.innerHTML = L.ops.filter(o => (o.p || 0) === i).map(opHtml).join(''); });
   $('#kdwarn').hidden = !L.overflow;
   const b = $('#kdpdf'); if (b && !KDS.busy) { b.disabled = L.overflow; b.title = L.overflow ? 'Too much text to fit on the page: shorten the longest field first' : ''; }
@@ -337,7 +346,16 @@ function kdOnClick(e) {
   if (!doc || !KDS.vals[doc]) return;
   if (a === 'reset') return kdSet(doc, b.dataset.k, KDS.defs[doc][b.dataset.k] ?? '');
   if (a === 'today') return kdSet(doc, 'date', today());
+  if (a === 'paper') return kdPaper(doc, b.dataset.v || '');
   if (a === 'def') return kdDefaults();
+}
+/* the agreement's paper switched: the buttons, the preview and the PDF follow; Save keeps it with the agreement */
+function kdPaper(doc, v) {
+  const f = kdFields(doc).find(x => x.k === 'paper'), el = $('#kdpaper');
+  if (!f || (KDS.vals[doc].paper || '') === v) return;
+  KDS.vals[doc].paper = v;
+  if (el) { el.outerHTML = kdField(doc, f); const on = $('#kdpaper button.on'); if (on) on.focus(); }
+  kdMarks(); kdLayout();
 }
 /* what a save or a PDF uses, taken when the button is pressed: a customer switch meanwhile cannot mix two customers */
 const kdSnap = doc => ({ doc, g: KDS.g, id: KDS.id, vals: Object.assign({}, KDS.vals[doc]), defs: KDS.defs[doc], qpick: (KDS.qpick || {})[doc] || 0 });
@@ -389,7 +407,7 @@ async function kdSaveAll() {
   const done = [], skipped = [];
   KDS.busy = true; b.disabled = true;
   try {
-    for (let i = 0; i < docs.length; i++) { const d = docs[i], s = kdSnap(d), name = kdFileName(d, s.g);
+    for (let i = 0; i < docs.length; i++) { const d = docs[i], s = kdSnap(d), name = kdFileName(d, s.g, s.vals);
       b.innerHTML = `<i class="i i-folder"></i>Saving ${i + 1} of ${docs.length}…`;
       try {
         const bytes = await kdBuild(d, s.vals, s.g);
@@ -407,7 +425,7 @@ async function kdBuild(doc, vals = KDS.vals[doc], g = KDS.g) {
   const [lib, tpl, pics] = await Promise.all([kdLibs(), kdTpl(KD.DOCS[doc].page), kdPics(L.ops, g)]);
   return KD.buildPdf(lib, tpl.slice(0), L.ops, pics);
 }
-const kdFileName = (doc, g) => (KD.DOCS[doc].file + ' - ' + (kdT(g.customer && g.customer.name) || 'Customer'))
+const kdFileName = (doc, g, v) => (kdPaperName(doc, v) + ' - ' + (kdT(g.customer && g.customer.name) || 'Customer'))
   .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 180) + '.pdf';
 function kdSaveFile(bytes, name) {
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), a = document.createElement('a');
@@ -417,7 +435,7 @@ function kdSaveFile(bytes, name) {
 /* Download PDF: with edit rights the changed fields and the date are saved first, so a reprint matches this copy */
 async function kdPdf() {
   const doc = kdDoc(), b = $('#kdpdf'); if (!doc || !KDS.g || !b || KDS.busy) return;
-  const s = kdSnap(doc), name = kdFileName(doc, s.g), old = b.innerHTML;
+  const s = kdSnap(doc), name = kdFileName(doc, s.g, s.vals), old = b.innerHTML;
   KDS.busy = true; b.disabled = true; b.innerHTML = '<i class="i i-download"></i>Making PDF…';
   try {
     const bytes = await kdBuild(doc, s.vals, s.g); /* build first (it refuses overflow): a failed template fetch or build stores nothing */

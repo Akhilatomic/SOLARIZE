@@ -470,6 +470,10 @@ var KD = (function () {
      mag = for plain A4 paper - page 1 from the top, as the owner's own "50RS AGREEMENT" PDF (five pages, Whereas on page 1). */
   K.DOCS.mas = JSON.parse(JSON.stringify(K.DOCS.bag)); K.DOCS.mas.key = 'mas'; K.DOCS.mas.tab = 'Stamp paper (\u20b950)'; K.DOCS.mas.file = 'MNRE Agreement - Stamp paper';
   K.DOCS.mag = JSON.parse(JSON.stringify(K.DOCS.bag)); K.DOCS.mag.key = 'mag'; K.DOCS.mag.tab = 'Plain paper'; K.DOCS.mag.file = 'MNRE Agreement - Plain paper';
+  /* the bank page's agreement prints on either paper (owner, 2026-12-23: "a button to print on plain paper"): '' = the Rs.50 e-Stamp
+     paper as before (page 1 starts below the stamp), 'plain' = plain A4 from the top of page 1, the layouts of mas / mag. Kept with
+     the saved agreement, so a reprint uses the same paper. Added after the clones above: each MNRE tab is one paper and has no switch. */
+  K.DOCS.bag.groups[0].fields.unshift({ k: 'paper', l: 'Print on', t: 'paper', opt: true });
 
   var fieldsOf = function (docKey) {
     var d = K.DOCS[docKey], out = [];
@@ -2114,7 +2118,7 @@ var KD = (function () {
     if (docKey === 'dcr') return layoutDcr(values || {}, measure);
     values = values || {};
     if (docKey === 'bfr') return layoutBfr(values, measure, so || null);
-    if (docKey === 'bag') return layoutBag(values, measure);
+    if (docKey === 'bag') return layoutBag(values, measure, values.paper === 'plain'); /* the paper switch: stamp paper unless 'plain' */
     if (docKey === 'mas') return layoutBag(values, measure); /* stamp paper: the stamp part of page 1 stays empty */
     if (docKey === 'mag') return layoutBag(values, measure, true); /* plain paper */
     if (docKey === 'agr') return layoutAgr(values, measure);

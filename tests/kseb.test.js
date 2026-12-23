@@ -781,7 +781,9 @@ test('agreement: the MNRE wording filled in, below the stamp, signatures togethe
 test('MNRE Agreement: two versions - stamp paper (stamp part left empty) and plain A4 - same wording and fields as the bank agreement', async () => {
   const measure = await KD.measurer(PDFLib);
   const b = KD.values('bag', LOAN, {}), vs = KD.values('mas', LOAN, {}), vp = KD.values('mag', LOAN, {});
-  assert.deepEqual(vs, b); assert.deepEqual(vp, b); assert.deepEqual(KD.DOCS.mas.groups, KD.DOCS.bag.groups); assert.deepEqual(KD.DOCS.mag.groups, KD.DOCS.bag.groups);
+  /* the same fields, but the bank agreement also has its paper switch (each MNRE tab is one paper) */
+  const noPaper = gs => gs.map(g => Object.assign({}, g, { fields: g.fields.filter(f => f.k !== 'paper') }));
+  assert.deepEqual(vs, b); assert.deepEqual(vp, b); assert.deepEqual(KD.DOCS.mas.groups, noPaper(KD.DOCS.bag.groups)); assert.deepEqual(KD.DOCS.mag.groups, noPaper(KD.DOCS.bag.groups));
   assert.equal(KD.DOCS.mas.file, 'MNRE Agreement - Stamp paper'); assert.equal(KD.DOCS.mag.file, 'MNRE Agreement - Plain paper');
   /* stamp paper: the top of page 1 (the stamp) stays empty, the text starts in the writing band; the same layout as the bank page's agreement */
   const st = KD.layout('mas', vs, measure), bg = KD.layout('bag', b, measure);
@@ -800,6 +802,29 @@ test('MNRE Agreement: two versions - stamp paper (stamp part left empty) and pla
   for (const t of ['(Applicant)', '(Vendor)', 'Witness', 'For JASPER SOLAR SOLUTIONS']) assert.equal((text.find(o => o.t === t) || {}).p || 0, last, t + ' on the last page');
   const out = await KD.buildPdf(PDFLib, fs.readFileSync(path.join(ROOT, 'assets/kseb/blank.pdf')), r.ops);
   assert.equal((await PDFLib.PDFDocument.load(out)).getPageCount(), r.pages);
+});
+
+test('bank agreement: a paper switch - stamp paper unless set to plain, then plain A4 from the top; kept with the saved copy', async () => {
+  const measure = await KD.measurer(PDFLib);
+  const pf = KD.DOCS.bag.groups[0].fields[0];
+  assert.deepEqual([KD.DOCS.bag.groups[0].g, pf.k, pf.t, pf.opt], ['Agreement', 'paper', 'paper', true], 'first on the form, in the Agreement group');
+  assert.ok(![KD.DOCS.mas, KD.DOCS.mag].some(d => d.groups.some(g => g.fields.some(f => f.k === 'paper'))), 'the MNRE tabs are one paper each: no switch');
+  const v = KD.values('bag', LOAN, {}), defs = KD.defaults('bag', LOAN);
+  assert.equal(v.paper || '', '', 'a new agreement is for stamp paper, as before');
+  assert.ok(!KD.empty('bag', v).includes('Print on'), 'never listed as still empty');
+  /* stamp paper (unset or '') = the MNRE stamp-paper layout; plain = the MNRE plain-paper layout */
+  const stamp = KD.layout('bag', v, measure), unset = KD.layout('bag', Object.assign({}, v, { paper: '' }), measure);
+  const plainV = Object.assign({}, v, { paper: 'plain' }), plain = KD.layout('bag', plainV, measure);
+  assert.deepEqual(stamp.ops, KD.layout('mas', v, measure).ops); assert.deepEqual(unset.ops, stamp.ops);
+  assert.deepEqual(plain.ops, KD.layout('mag', v, measure).ops); assert.equal(plain.overflow, false);
+  assert.ok(plain.ops.filter(o => o.t && !o.p).some(o => o.y < 120), 'plain paper: page 1 starts at the top of the sheet');
+  assert.ok(stamp.ops.filter(o => o.t && !o.p).every(o => o.y >= 540), 'stamp paper: the top of page 1 stays empty');
+  /* saving keeps 'plain' (it differs from the default) and drops stamp paper; a reprint reads it back */
+  const o = KD.overrides('bag', plainV, defs);
+  assert.equal(o.paper, 'plain'); assert.ok(!('paper' in KD.overrides('bag', v, defs)), 'stamp paper is the default: not stored');
+  assert.equal(KD.values('bag', LOAN, o).paper, 'plain');
+  const out = await KD.buildPdf(PDFLib, fs.readFileSync(path.join(ROOT, 'assets/kseb/blank.pdf')), plain.ops);
+  assert.equal((await PDFLib.PDFDocument.load(out)).getPageCount(), plain.pages);
 });
 
 /* ---- KSEB Net Metering Agreement (Agreement tab): ₹200 e-Stamp paper, strike-outs, Schedule, profile fill ---- */

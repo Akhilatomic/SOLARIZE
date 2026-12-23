@@ -82,6 +82,14 @@ main.pg-kseb{max-width:none;padding-left:24px;padding-right:24px}
 .kd-chk input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--pri)}
 .kd-chk input:disabled+span{color:var(--mut)}
 .kd-chk small{display:block;font-size:12.5px;color:var(--mut)}
+/* the bank agreement's paper switch: Stamp paper (₹50) | Plain paper */
+.kd-pl{font-size:12px;font-weight:550;color:var(--muted,var(--mut))}
+.kd-seg{display:inline-flex;max-width:100%;padding:2px;border-radius:9px;background:rgba(118,118,128,.12)}
+.kd-seg button{min-height:36px;padding:0 16px;border:0;border-radius:7px;background:none;font:inherit;font-size:13.5px;font-weight:550;color:var(--text,#1d1d1f);cursor:pointer}
+.kd-seg button.on{background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.04),0 2px 6px rgba(0,0,0,.10),0 1px 1px rgba(0,0,0,.06)}
+.kd-seg button:focus-visible{outline:2px solid var(--pri);outline-offset:-2px}
+.kd-paper small{display:block;margin-top:6px;font-size:12.5px;color:var(--mut)}
+@media(max-width:820px){.kd-seg{display:flex}.kd-seg button{flex:1;min-height:44px;padding:0 10px}}
 .kd-pvs+.kd-pvs{margin-top:14px}
 .kd-load{position:absolute;left:0;right:0;top:45%;margin:0;padding:0 40px;text-align:center;font-size:15px;color:var(--mut)}
 
