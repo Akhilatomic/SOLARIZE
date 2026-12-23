@@ -65,7 +65,7 @@ async function renderPlant(box, c, id, edit, st, onSaved) {
 }
 
 function plantForm(box, c, id, d, r, st, onSaved) {
-  const inp = ([k, l, t]) => `<div><label>${l}</label><input data-pk="${k}" ${t === 'n' ? 'inputmode="decimal"' : ''} ${t === 'd' ? 'type="date"' : ''} value="${esc(d[k] || (k === 'rooftop_type' ? c.roof_type : '') || PL_DEF[k] || '')}" ${PL_OPTS[k] ? `list="pl-${k}"` : ''}></div>`;
+  const inp = ([k, l, t]) => `<div><label>${l}</label><input data-pk="${k}" ${t === 'n' ? 'inputmode="decimal"' : ''} ${t === 'd' ? 'type="date"' : ''} value="${esc(d[k] || (k === 'rooftop_type' ? c.roof_type : '') || PL_DEF[k] || '')}" ${PL_OPTS[k] ? `list="pl-${k}"` : ''}>${k === 'meter_serial' ? '<div class="plw" data-w="M" role="status" hidden></div>' : ''}</div>`;
   box.innerHTML = `${Object.entries(PL_OPTS).map(([k, o]) => `<datalist id="pl-${k}">${o.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`).join('')}
     <div class="card plsum"><div class="plsi"><i class="i i-pencil"></i></div><div class="plst"><h3>Edit plant details</h3><div class="mut">Set the number of panels / inverters and the rows below update. Paste serial numbers in one go.</div></div><span class="sp"></span>
      <button class="btn sec" id="plx">Cancel</button><button class="btn" id="plsv">Save</button></div>
@@ -79,13 +79,37 @@ function plantForm(box, c, id, d, r, st, onSaved) {
     while (P.length < np) P.push({ make: val('panel_make'), wattage: val('panel_wattage'), serial: '' }); P.length = np;
     while (V.length < nv) V.push({ make: val('inverter_make'), type: val('inverter_type'), capacity: val('inverter_capacity'), serial: '' }); V.length = nv;
     $('#pln', box).textContent = `(${np})`; $('#pli', box).textContent = `(${nv})`;
-    $('#plp', box).innerHTML = P.map((p, i) => `<div class="plrow"><b>${i + 1}</b><input data-l="P" data-i="${i}" data-f="make" placeholder="Make" value="${esc(p.make)}" list="pl-x"><input data-l="P" data-i="${i}" data-f="wattage" placeholder="W" inputmode="numeric" value="${esc(p.wattage)}"><input data-l="P" data-i="${i}" data-f="serial" placeholder="Serial no." value="${esc(p.serial)}"></div>`).join('') || '<p class="mut" style="font-size:13px;margin:4px 0">Enter the number of panels above.</p>';
-    $('#plv', box).innerHTML = V.map((p, i) => `<div class="plrow inv"><b>${i + 1}</b><input data-l="V" data-i="${i}" data-f="make" placeholder="Make" value="${esc(p.make)}"><input data-l="V" data-i="${i}" data-f="type" placeholder="Type" value="${esc(p.type)}" list="pl-inverter_type"><input data-l="V" data-i="${i}" data-f="capacity" placeholder="kW" inputmode="decimal" value="${esc(p.capacity)}"><input data-l="V" data-i="${i}" data-f="serial" placeholder="Serial no." value="${esc(p.serial)}"></div>`).join('') || '<p class="mut" style="font-size:13px;margin:4px 0">Enter the number of inverters above.</p>';
-    $$('[data-l]', box).forEach(e => e.oninput = () => { (e.dataset.l === 'P' ? P : V)[+e.dataset.i][e.dataset.f] = e.value; });
+    $('#plp', box).innerHTML = P.map((p, i) => `<div class="plrow"><b>${i + 1}</b><input data-l="P" data-i="${i}" data-f="make" placeholder="Make" value="${esc(p.make)}" list="pl-x"><input data-l="P" data-i="${i}" data-f="wattage" placeholder="W" inputmode="numeric" value="${esc(p.wattage)}"><input data-l="P" data-i="${i}" data-f="serial" placeholder="Serial no." value="${esc(p.serial)}"></div><div class="plw" data-w="P${i}" role="status" hidden></div>`).join('') || '<p class="mut" style="font-size:13px;margin:4px 0">Enter the number of panels above.</p>';
+    $('#plv', box).innerHTML = V.map((p, i) => `<div class="plrow inv"><b>${i + 1}</b><input data-l="V" data-i="${i}" data-f="make" placeholder="Make" value="${esc(p.make)}"><input data-l="V" data-i="${i}" data-f="type" placeholder="Type" value="${esc(p.type)}" list="pl-inverter_type"><input data-l="V" data-i="${i}" data-f="capacity" placeholder="kW" inputmode="decimal" value="${esc(p.capacity)}"><input data-l="V" data-i="${i}" data-f="serial" placeholder="Serial no." value="${esc(p.serial)}"></div><div class="plw" data-w="V${i}" role="status" hidden></div>`).join('') || '<p class="mut" style="font-size:13px;margin:4px 0">Enter the number of inverters above.</p>';
+    $$('[data-l]', box).forEach(e => e.oninput = () => { (e.dataset.l === 'P' ? P : V)[+e.dataset.i][e.dataset.f] = e.value; if (e.dataset.f === 'serial') warn(); });
+    warn();
   };
+  /* duplicate warnings as serials are typed (owner 2026-12-23): under a serial already saved for another customer, or typed twice in
+     this form (SVC.serialMarks). Other customers' plants come from plant/check_serials, asked once per serial and kept while the form
+     is open; a failed check stays quiet (Save still refuses another customer's serial). */
+  const OWN = new Map();
+  const wrows = () => [...P.map((p, i) => ({ key: 'P' + i, serial: p.serial, label: 'Panel ' + (i + 1) })), ...V.map((p, i) => ({ key: 'V' + i, serial: p.serial, label: 'Inverter ' + (i + 1) })),
+    { key: 'M', serial: val('meter_serial'), label: 'Meter' }];
+  const paint = () => {
+    const o = {}; OWN.forEach((v, k) => { if (v.length) o[k] = v; });
+    const mk = SVC.serialMarks(wrows(), o);
+    $$('[data-w]', box).forEach(w => { const k = w.dataset.w, t = mk[k] || '';
+      w.hidden = !t; w.innerHTML = t ? `<i class="i i-alert"></i><span>${esc(t)}</span>` : '';
+      const f = k === 'M' ? $('[data-pk="meter_serial"]', box) : $(`[data-l="${k[0]}"][data-i="${k.slice(1)}"][data-f="serial"]`, box);
+      if (f) { f.classList.toggle('plbad', !!t); f.setAttribute('aria-invalid', t ? 'true' : 'false'); } });
+  };
+  const ask = debounce(async () => {
+    const need = [...new Set(wrows().map(r => String(r.serial || '').trim()).filter(x => SVC.dupSn(x) && !OWN.has(SVC.dupSn(x))))];
+    if (!need.length) return;
+    let j; try { j = await (await fetch('api.php?m=plant&a=check_serials', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customer_id: id, serials: need }) })).json(); } catch (e) { return; }
+    if (!j || j.error || !document.body.contains(box)) return;
+    need.forEach(x => OWN.set(SVC.dupSn(x), (j.owners || {})[SVC.dupSn(x)] || [])); paint();
+  }, 350);
+  function warn() { paint(); ask(); }
   masonry($('.plcols', box));
   sync();
   ['panel_count', 'inverter_count'].forEach(k => $(`[data-pk="${k}"]`, box).addEventListener('change', sync));
+  $('[data-pk="meter_serial"]', box).addEventListener('input', warn);
   $$('[data-fill]', box).forEach(b => b.onclick = () => { if (b.dataset.fill === 'panels') P.forEach(p => { p.make = val('panel_make'); p.wattage = val('panel_wattage'); }); else V.forEach(p => { p.make = val('inverter_make'); p.type = val('inverter_type'); p.capacity = val('inverter_capacity'); }); sync(); toast('Filled'); });
   $$('[data-paste]', box).forEach(b => b.onclick = () => { const L = b.dataset.paste === 'panels' ? P : V;
     const m = modal(`<h2 class="u-mt0">Paste ${b.dataset.paste === 'panels' ? 'panel' : 'inverter'} serial numbers</h2><p class="mut u-fs13">One per line (or separated by commas). They fill ${b.dataset.paste} 1, 2, 3… in order${L.length ? ` — ${L.length} rows` : ''}; extra numbers add rows.</p>

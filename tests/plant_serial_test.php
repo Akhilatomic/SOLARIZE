@@ -119,5 +119,20 @@ if ($db) {
 $ns = actor('nosession');
 chk(call($ns, 'plant', 'dups')['_code'] === 401, 'not signed in: refused');
 
+echo "\nPlant details editor: who else has a serial, as it is typed (plant/check_serials)\n";
+$al0 = $db ? (int)$db->query('SELECT COUNT(*) FROM audit_log')->fetchColumn() : 0;
+$o = call($admin, 'plant', 'check_serials', ['customer_id' => $b, 'serials' => ['st4323 test0001db', 'PNL-A-1', 'mtr-a-1', 'NEW-SERIAL-1', 'ST4323-TEST0002-DB', '']]);
+$ow = $o['owners'] ?? []; $ks = array_keys($ow); sort($ks);
+chk($o['_code'] === 200 && $ks === ['mtra1', 'pnla1', 'st4323test0001db'], 'only the serials in other customers\' plants come back: ' . implode(', ', array_keys($ow)));
+chk(($ow['st4323test0001db'][0] ?? null) === ['customer_id' => $a, 'name' => 'SERIAL OWNER A', 'what' => 'Inverter 1'], 'with the customer and which inverter');
+chk(($ow['pnla1'][0]['what'] ?? '') === 'Panel 1' && ($ow['mtra1'][0]['what'] ?? '') === 'Meter', 'panels and the meter too');
+chk(!isset($ow['st4323test0002db']), "the customer's own serial is not a warning");
+$e = call($admin, 'plant', 'check_serials', ['customer_id' => $b, 'serials' => []]);
+chk($e['_code'] === 200 && ($e['owners'] ?? null) === [], 'nothing to check: an empty answer');
+$bo = call($ba, 'plant', 'check_serials', ['customer_id' => $c, 'serials' => ['ST4323-TEST0001-DB']])['owners'] ?? [];
+chk(($bo['st4323test0001db'][0] ?? null) === ['customer_id' => null, 'name' => 'another customer', 'what' => ''], 'a business associate is not told whose it is');
+chk(call($ba, 'plant', 'check_serials', ['customer_id' => $a, 'serials' => ['X']])['_code'] === 404, "nor may they check another customer's plant");
+if ($db) chk((int)$db->query('SELECT COUNT(*) FROM audit_log')->fetchColumn() === $al0, 'checking adds nothing to the audit log');
+
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

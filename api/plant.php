@@ -93,6 +93,25 @@ function plant_serial_msg(array $c) {
   return 'Serial number ' . $c[0] . ' is already saved for ' . ($o ? $o['name'] . ' (' . $c[2] . ')' : 'another customer') . '. Check the serial number.';
 }
 
+/* Plant details editor: the warning under a serial as it is typed (owner, 2026-12-23: "also show duplicate warning as the serial
+   number types"). For each serial given, the other customers' plants that already hold it (panels, inverters or meter):
+   [plant_sn => [['customer_id' => id|null, 'name' => ..., 'what' => 'Inverter 1']]], up to 3 each. A customer the user may not see
+   (a business associate's view) is "another customer". Repeats inside the form itself are found on the page (SVC.serialMarks). */
+function plant_serial_owners(int $cid, array $serials): array {
+  $want = []; foreach (array_slice($serials, 0, 500) as $s) { $n = plant_sn(mb_substr((string)$s, 0, 80)); if ($n !== '') $want[$n] = true; }
+  if (!$want) return [];
+  $see = is_ba() ? array_flip(array_map('intval', array_column(rows('SELECT id FROM customers c WHERE ' . cust_scope('c')), 'id'))) : null;
+  $out = [];
+  foreach (rows('SELECT p.customer_id, p.data, c.name FROM plant p JOIN customers c ON c.id=p.customer_id WHERE p.customer_id<>? ORDER BY c.name COLLATE NOCASE, p.customer_id', [$cid]) as $r) {
+    foreach (plant_serials(json_decode((string)$r['data'], true) ?: []) as $n => [$typed, $what]) {
+      if (!isset($want[$n]) || count($out[$n] ?? []) >= 3) continue;
+      $ok = $see === null || isset($see[(int)$r['customer_id']]);
+      $out[$n][] = ['customer_id' => $ok ? (int)$r['customer_id'] : null, 'name' => $ok ? (string)$r['name'] : 'another customer', 'what' => $ok ? $what : ''];
+    }
+  }
+  return $out;
+}
+
 /* Service desk › Duplicate serials (owner, 2026-12-23: "introduce to find duplicate serial number … for inverter and panels").
    Every inverter and panel serial saved more than once: in two or more customers' plants (where 'customers'), or twice in one plant
    (where 'plant'; saved before plant/save refused that). Serials compare as plant_sn (case, spaces and dashes ignored).
@@ -169,6 +188,11 @@ function handle_plant($a) {
       cap_from_plant($cid, $v);
       audit('plant', 'customers', $cid, count($d['panels']) . ' panels, ' . count($d['inverters']) . ' inverters');
       out(['ok' => true]);
+
+    case 'check_serials': // the Plant details editor, as serials are typed: who else has them (POST: a pasted list can be long; changes nothing)
+      need('customers');
+      $cid = (int)($in['customer_id'] ?? 0); if (!row('SELECT 1 FROM customers WHERE id=?', [$cid])) fail('Customer not found', 404);
+      out(['owners' => (object)plant_serial_owners($cid, array_values((array)($in['serials'] ?? [])))]);
 
     case 'dups': // every inverter / panel serial saved more than once (Service desk › Duplicate serials)
       need('customers');

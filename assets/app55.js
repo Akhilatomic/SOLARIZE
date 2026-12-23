@@ -508,10 +508,25 @@ const SVC = (() => {
     return (groups || []).filter(g => (!kind || g.kind === kind || g.kind === 'Inverter and panel')
       && (!q || (qs && dupSn(g.serial).includes(qs)) || (g.copies || []).some(c => [c.name, c.phone, c.district].some(v => String(v || '').toLowerCase().includes(q)))));
   };
+  /* Plant details editor (app12.js): the warning under each serial as it is typed. rows = [{key, serial, label: 'Panel 3'}] (panels,
+     inverters, meter); owners = {dupSn: [{name, what}]} from plant/check_serials (other customers' plants). Returns {key: text} for the
+     rows to warn: "Already saved for NAME (Inverter 1)" and / or "Also typed for Panel 7" (the same serial twice in this form). */
+  const serialMarks = (rows, owners) => {
+    const by = {}, out = {}, list = a => a.length > 3 ? a.slice(0, 3).join(', ') + ` and ${a.length - 3} more` : a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0];
+    (rows || []).forEach(r => { const n = dupSn(r.serial); if (n) (by[n] = by[n] || []).push(r); });
+    (rows || []).forEach(r => {
+      const n = dupSn(r.serial); if (!n) return;
+      const os = ((owners || {})[n] || []).map(o => o.what ? `${o.name} (${o.what})` : o.name), again = by[n].filter(x => x !== r).map(x => x.label), t = [];
+      if (os.length) t.push('Already saved for ' + list(os));
+      if (again.length) t.push('Also typed for ' + list(again));
+      if (t.length) out[r.key] = t.join(' · ');
+    });
+    return out;
+  };
   /* the counts on the chips: every group, the inverter ones, the panel ones, and the ones across customers */
   const dupCounts = groups => (groups || []).reduce((a, g) => { a.all++; if (g.kind !== 'Panel') a.Inverter++; if (g.kind !== 'Inverter') a.Panel++; if (g.where === 'customers') a.customers++; return a; },
     { all: 0, Inverter: 0, Panel: 0, customers: 0 });
 
-  return { dupSn, dupFilter, dupCounts, repMonth, repHours, repPct, repDelta, eveDay, qr, qrSheet, QR_LABEL, visitLayout, visitPlan, vlSort, vlStop, vlRoute, vlDate, vlRange, vlMap, vlTel, WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+  return { dupSn, dupFilter, dupCounts, serialMarks, repMonth, repHours, repPct, repDelta, eveDay, qr, qrSheet, QR_LABEL, visitLayout, visitPlan, vlSort, vlStop, vlRoute, vlDate, vlRange, vlMap, vlTel, WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;

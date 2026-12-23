@@ -528,3 +528,26 @@ test('duplicate serials: search and kind filter, chip counts', () => {
   assert.deepStrictEqual(sns({ q: 'nobody' }), []);
   assert.deepStrictEqual(SVC.dupFilter(null, {}), []);
 });
+
+/* Plant details editor: the warning under a serial as it is typed (app12.js) */
+test('serial warnings while typing: other customers and repeats in the form', () => {
+  const rows = [
+    { key: 'P0', serial: 'WS550-0001', label: 'Panel 1' },
+    { key: 'P1', serial: 'ws550 0001', label: 'Panel 2' },
+    { key: 'P2', serial: '', label: 'Panel 3' },
+    { key: 'V0', serial: 'ST4323-07506AAB6-DB', label: 'Inverter 1' },
+    { key: 'M', serial: 'MTR-9', label: 'Meter' },
+  ];
+  const owners = { st432307506aab6db: [{ name: 'YOHANNAN A', what: 'Inverter 1' }], mtr9: [{ name: 'another customer', what: '' }] };
+  assert.deepStrictEqual(SVC.serialMarks(rows, owners), {
+    P0: 'Also typed for Panel 2', P1: 'Also typed for Panel 1',
+    V0: 'Already saved for YOHANNAN A (Inverter 1)', M: 'Already saved for another customer',
+  });
+  const both = SVC.serialMarks([{ key: 'V0', serial: 'X1', label: 'Inverter 1' }, { key: 'P4', serial: 'x-1', label: 'Panel 5' }],
+    { x1: [{ name: 'ANU', what: 'Panel 2' }, { name: 'BINU', what: 'Inverter 1' }] });
+  assert.strictEqual(both.V0, 'Already saved for ANU (Panel 2) and BINU (Inverter 1) · Also typed for Panel 5');
+  const many = SVC.serialMarks([1, 2, 3, 4, 5].map(i => ({ key: 'P' + i, serial: 'S', label: 'Panel ' + i })), {});
+  assert.strictEqual(many.P1, 'Also typed for Panel 2, Panel 3, Panel 4 and 1 more');
+  assert.deepStrictEqual(SVC.serialMarks([{ key: 'P0', serial: 'ok', label: 'Panel 1' }], {}), {}, 'a serial of its own: no warning');
+  assert.deepStrictEqual(SVC.serialMarks(null, null), {});
+});
