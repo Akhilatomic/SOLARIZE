@@ -734,7 +734,7 @@ function defaults() {
     'mods_off' => [], // Settings › Modules: the parts switched off (MOD_SWITCHES)
     'ds_categories' => ['Solar Panel', 'On-Grid String Inverter', 'Micro Inverter', 'SolarEdge'],
     'login' => ['tagline' => 'Max speed CRM', 'tank' => 1], /* tank = the goldfish tank is in the sign-in rotation; the wallpapers are rows of login_walls (v94) */
-    'lead_sources' => ['Meta Ads','Referral','Walk-in','Website','Google','Existing customer','Other'],
+    'lead_sources' => ['Meta Ads','Referral','Website','Other'],
     'lead_statuses' => ['New','Contacted','Site Visit','Quoted','Won','Lost'],
     'project_stages' => ['Customer','KSEB feasibility check','Loan registration','KSEB feasibility payment','KSEB registration fee payment','PMSG portal registration','Material delivery','Structure installation','Electrical installation','KSEB documents submission','DISCOM inspection','DISCOM net-meter commissioning','Subsidy process','Tax bill generation','Warranty card delivery','Project completed'],
     'subsidy_steps' => ['Registered on PM Surya Ghar portal','Application submitted (consumer no. + bank)','KSEB feasibility approval','Vendor selected on portal','Installation completed','Net-meter installed','Commissioning report submitted','Bank account details verified','Portal inspection done','Subsidy released to customer'],
