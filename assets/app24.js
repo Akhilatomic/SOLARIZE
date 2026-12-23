@@ -1522,7 +1522,7 @@ var KD = (function () {
      {field} in the wording is filled from the document's fields; an empty one prints a blank line to fill by hand. */
   K.AGR = [
     ['t', '', 'Agreement between Consumer & Vendor for installation of grid connected rooftop solar (RTS) project under PM\u00A0–\u00A0Surya Ghar: Muft Bijli Yojana'],
-    ['p', '', 'This agreement is executed on {date} for design, installation, commissioning and five years comprehensive maintenance of rooftop solar system to be installed under simplified procedure of Rooftop Solar Programme Ph-II.'],
+    ['p', '', 'This agreement is executed on {date} for design, supply, installation, commissioning and 5-year comprehensive maintenance of RTS project/system along with warranty under PM Surya Ghar: Muft Bijli Yojana.'],
     ['c', '', 'Between'],
     ['p', '', '{name} having residential electricity connection with consumer number {consumer_no} from DISCOM residing at {address} (hereinafter referred as Applicant).'],
     ['c', '', 'And'],
@@ -1637,7 +1637,8 @@ var KD = (function () {
   var layoutBag = function (v, measure, plain) { /* plain: no stamp paper - the whole agreement flows from the top of page 1 (MNRE Agreement page) */
     var D = FLOW, F1 = 540 /* the MNRE stamp paper's "Please write or type below this line" sits at y ~540 (checked on a scan, 2026-11-18): the title used to print over the Vendor / Treasury code rows */, w = D.x1 - D.x0, ops = [], p = 0, y = F1, s = 10.5, lh = 1.3 * s, ok = true;
     var bottom = function () { return p === 0 && !plain ? D.firstBottom : D.bottom; };
-    var fill = function (t) { return t.replace(/\{(\w+)\}/g, function (m, k) { return clean(v[k] === undefined ? '' : (k === 'date' ? (K.dmy(v.date) || v.date) : v[k])).replace(/\n+/g, ', ') || '__________'; }); };
+    /* an empty date prints the template's day / month / year blanks to fill by hand (owner's wording, 2026-12-23); any other empty field a line */
+    var fill = function (t) { return t.replace(/\{(\w+)\}/g, function (m, k) { return clean(v[k] === undefined ? '' : (k === 'date' ? (K.dmy(v.date) || v.date) : v[k])).replace(/\n+/g, ', ') || (k === 'date' ? '-------(Day)------(Month)-------(Year)' : '__________'); }); };
     var room = function (h) { if (y + h > bottom()) { if (p === 0 && !plain) ok = false; p++; y = D.top; } };
     var put = function (t, x, f, ws) { if (t) ops.push(Object.assign(op(t, x, y, f || 'T', s), p ? { p: p } : {}, ws ? { ws: ws } : {})); };
     var para = function (text, x, f, label, lx, center) {

@@ -774,6 +774,11 @@ test('agreement: the MNRE wording filled in, below the stamp, signatures togethe
   for (const t of ['(Applicant)', '(Vendor)', 'Witness', 'For JASPER SOLAR SOLUTIONS']) assert.equal((text.find(o => o.t === t) || {}).p || 0, last, t + ' on the last page');
   const empty = KD.layout('bag', Object.assign({}, v, { module_model: '' }), measure).ops.map(o => o.t || '').join(' ');
   assert.ok(empty.includes('make, __________ model'), 'an empty field prints a blank to fill by hand');
+  /* the opening paragraph (owner's wording, 2026-12-23); an empty date prints the day / month / year blanks */
+  assert.ok(all.includes('This agreement is executed on 10-11-2026 for design, supply, installation, commissioning and 5-year comprehensive maintenance of RTS project/system along with warranty under PM Surya Ghar: Muft Bijli Yojana.'), 'opening paragraph');
+  const noDate = KD.layout('bag', Object.assign({}, v, { date: '' }), measure), nd = noDate.ops.map(o => o.t || '').join(' ');
+  assert.ok(nd.includes('executed on -------(Day)------(Month)-------(Year) for design'), 'no date: blanks to fill by hand');
+  assert.equal(noDate.overflow, false);
   const out = await KD.buildPdf(PDFLib, fs.readFileSync(path.join(ROOT, 'assets/kseb/blank.pdf')), r.ops);
   assert.equal((await PDFLib.PDFDocument.load(out)).getPageCount(), r.pages);
 });
