@@ -55,7 +55,7 @@ async function pgFees() {
         <td class="right">${w ? `<button class="ib" data-rm="${r.id}" title="Remove from this list"><i class="i i-x"></i></button>` : ''}</td></tr>`; }).join('')
       || `<tr><td colspan="8" class="mut" style="text-align:center;padding:28px">${d.rows.length ? 'Nothing matches.' : `No customers on this list yet.${w ? ' Use <b>Add customers</b>.' : ''}`}</td></tr>`}</tbody>`;
     bind(); };
-  const reload = () => pgFees();
+  const reload = () => { feasTouch(); return pgFees(); };
   const payModal = r => { const m = modal(`<h2 class="u-mt0">${kind === 'stamp' ? 'Stamp paper purchased' : (+r.paid ? 'Renew ' : '') + K.title + ' paid'}</h2><p class="mut u-mtn6">${esc(r.name)}</p>${+r.is_lead ? '<p class="mut u-fs13">This is still a lead. Saving the payment makes it a customer (owner: whoever claimed the lead, else whoever added it to this list).</p>' : ''}
       <div class="two"><div><label>${kind === 'stamp' ? 'Purchased on' : 'Paid on'}</label><input type="date" id="fpo" value="${today()}" max="${today()}"></div><div><label>${kind === 'stamp' ? 'Stamp value (₹)' : 'Amount (₹)'}</label><input id="fpa" inputmode="decimal" value="${+r.amount || ''}"></div>
       <div class="full"><label>Receipt / reference no. (optional)</label><input id="fpr" value="${esc(r.ref || '')}" maxlength="80"></div></div>

@@ -82,12 +82,20 @@ chk(call($admin, 'pipeline', 'step_done', ['id' => $p2, 'key' => 'nope'])['_code
 /* feasibility days left: shown while the feasibility is paid and the registration fee is not */
 $p3 = $mk('Flex Three Test'); $c3 = (int)$db->query("SELECT customer_id FROM projects WHERE id=$p3")->fetchColumn();
 chk(!isset(call($admin, 'fees', 'feas_left')[$c3]), 'no feasibility clock before the feasibility is paid');
+$dem = fn() => ((array)(call($admin, 'fees', 'feas_left')['dem'] ?? []))[$c3] ?? null;
+$setd = function ($kind) use ($admin, $c3, $db) { call($admin, 'fees', 'add', ['kind' => $kind, 'customer_ids' => [$c3]]);
+  call($admin, 'fees', 'set', ['id' => (int)$db->query("SELECT id FROM fees WHERE customer_id=$c3 AND kind='$kind'")->fetchColumn(), 'demanded' => 1, 'demanded_on' => date('Y-m-d')]); };
+chk($dem() === null, 'nothing demanded yet');
+$setd('feasibility'); $d = $dem();
+chk($d && $d['k'] === 'AF' && $d['on'] === date('Y-m-d') && !isset(call($admin, 'fees', 'feas_left')[$c3]), 'feasibility demanded → AF demanded, no clock yet');
 $receipt($p3, 'feas_pay');
+chk($dem() === null, 'AF paid: no longer demanded');
+$setd('registration'); chk(($dem()['k'] ?? '') === 'RF' && isset(call($admin, 'fees', 'feas_left')[$c3]['days_left']), 'registration fee demanded → RF demanded, the clock still runs');
 $fl = call($admin, 'fees', 'feas_left')[$c3] ?? null;
 chk($fl && (int)$fl['days_left'] === 30 && $fl['expires'] === date('Y-m-d', strtotime('+30 days')) && !isset($fl['amount']), 'feasibility paid today → 30 days left, dates only');
 $db->exec("UPDATE fees SET paid_on='" . date('Y-m-d', strtotime('-33 days')) . "' WHERE customer_id=$c3 AND kind='feasibility'");
 chk((int)(call($admin, 'fees', 'feas_left')[$c3]['days_left'] ?? 0) === -3, 'past the 30 days it counts the days since it expired');
-$receipt($p3, 'reg_pay');
+$receipt($p3, 'reg_pay'); chk($dem() === null, 'RF paid: no longer demanded');
 $fl = call($admin, 'fees', 'feas_left')[$c3] ?? null;
 chk($fl && (int)($fl['rf'] ?? 0) === 1 && $fl['rf_on'] === date('Y-m-d') && !isset($fl['days_left']), 'once the registration fee is paid it says RF paid instead of the days left');
 chk(call(actor('nobody'), 'fees', 'feas_left')['_code'] === 401, 'feasibility days left needs sign-in');

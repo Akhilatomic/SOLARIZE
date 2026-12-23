@@ -2545,6 +2545,7 @@ main .btn.sec.cdense[aria-pressed=true],html.glass main .btn.sec.cdense[aria-pre
 #ctb .cslow{color:var(--red-text);font-weight:600}
 #ctb .cadd{border:0;padding:4px 0;background:none;color:var(--blue-text);font-family:inherit;font-size:var(--fs-c1);font-weight:500;cursor:pointer}#ctb .cadd:hover{text-decoration:underline}
 .fxc .fxp.g,.fxc .fxp.y{background:none;padding-left:0;padding-right:0}.fxc .fxp{font-size:var(--fs-c2)}
+.fxs{display:block;margin-top:2px;font-size:var(--fs-f);line-height:1.25;color:var(--muted)}.fxs.r{color:var(--red-text)}.fxs.y{color:var(--orange-text)}.fxs.g{color:var(--green-text)}.cuh-meta .fxs,.pst .fxs{display:inline;margin:0 0 0 6px}
 @media(max-width:820px){.cchips{margin:8px -12px 10px}.cchs{flex-wrap:nowrap;overflow-x:auto;padding:2px 12px;scrollbar-width:none}.cchs::-webkit-scrollbar{display:none}.cch{flex:none;height:38px;border-radius:19px}.cdense{display:none}html.touch #ctb .cadd{padding:10px 0}}
 
 /* papers (KSEB, bank, MNRE, agreement) take nothing from the screen text: the values they were laid out with */

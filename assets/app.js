@@ -1265,7 +1265,7 @@ async function pgCustomers() {
    <div class="bar cbar fltbar${fltOpen('customers') ? ' fopen' : ''}" data-fk="customers" style="margin-top:12px">${ownSwitch('customers', CUF.own)}<input id="cq" placeholder="Search by name, consumer no, phone, district…" value="${esc(CUF.q)}">${fltBtn([CUF.st, CUF.sort && CUF.sort !== 'feas', CUF.ow].filter(Boolean).length, 'cflt')}
    <select id="cst"><option value="">All statuses</option>${['New', ...S.project_stages].map(x => `<option ${CUF.st === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
    ${custOwnSelect(cs)}
-   <select id="csort">${[['feas', 'Feasibility expiry'], ['recent', 'Recent'], ['oldest', 'Oldest'], ['stage', 'Longest in stage'], ['name', 'Name A–Z'], ['kw', 'Capacity']].map(([v, t]) => `<option value="${v}" ${CUF.sort === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+   <select id="csort">${[['feas', 'AF/RF expiry'], ['recent', 'Recent'], ['oldest', 'Oldest'], ['stage', 'Longest in stage'], ['name', 'Name A–Z'], ['kw', 'Capacity']].map(([v, t]) => `<option value="${v}" ${CUF.sort === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
   </div>
    <div class="cchips"><div class="cchs" id="cchs" role="group" aria-label="Quick filters"></div><button type="button" class="btn sec cdense" id="cdense" aria-pressed="${dense}" title="Shorter rows, more customers on the screen"><i class="i i-menu"></i> Compact</button></div>
    <div class="card tw fitbox u-p0"><table id="ctb" class="ctb2${dense ? ' dense' : ''}" data-min="680"></table></div>`;
@@ -1287,7 +1287,7 @@ async function pgCustomers() {
     const nLive = rows.filter(c => DISC.sum[c.id]).length; $('#ccount').innerHTML = rows.length + (rows.length === 1 ? ' customer' : ' customers') + (nLive ? ` · <span class="xdlive"><span class="xddot"></span>${nLive} live discussion${nLive === 1 ? '' : 's'}</span>` : '');
     const W = ($('#ctb').parentElement || {}).clientWidth || 1200;
     // Fit to the window: the least important columns go first; the district is under the name, and so is the consumer no. when its column goes.
-    let COLS = [['name', 'Name', 0], ['status', 'Status', 226], ['days', 'In this stage', 112], ['afrf', 'Feasibility', 146], ['cno', 'Consumer no.', 134], ['phone', 'Phone', 132], ['kw', 'Capacity', 88], ['by', 'Owner', 116], ['date', 'Added on', 96]];
+    let COLS = [['name', 'Name', 0], ['status', 'Status', 226], ['days', 'In this stage', 112], ['afrf', 'AF/RF', 146], ['cno', 'Consumer no.', 134], ['phone', 'Phone', 132], ['kw', 'Capacity', 88], ['by', 'Owner', 116], ['date', 'Added on', 96]];
     const actW = 2 * IBW() + (TOUCH() ? 14 : 24), need = () => COLS.reduce((s, c) => s + c[2], 0) + actW + 190, has = k => COLS.some(x => x[0] === k);
     if (W < 680) COLS = COLS.filter(c => c[0] !== 'date'); // phones: card view has room for the key details (owner included)
     else for (const k of ['date', 'kw', 'by', 'cno', 'phone']) { if (need() <= W) break; COLS = COLS.filter(c => c[0] !== k); } /* Owner outlasts Date: Me / All needs it */
@@ -1297,7 +1297,7 @@ async function pgCustomers() {
       /* the status opens the project's Progress (click a step there to change it); no project yet = Start a project */
       status: () => `<td><button type="button" class="pill stbtn cst ${c.status === 'New' ? '' : PIPE ? stepCls(c.status) : STC[c.status] || ''}" data-a="pj" title="${c.project_id ? 'Change status: open the project progress' : 'Start a project to set the status'}">${esc(c.status)}</button></td>`,
       days: () => { const d = CUL.inStage(c, X.now); return `<td>${d == null ? none : `<span class="${d > X.slow ? 'cslow' : ''}" title="${esc(c.project_id ? 'In “' + c.status + '” since ' + CUL.day(c.stage_since) : 'Added ' + CUL.day(c.created) + ', no project yet')}${d > X.slow ? `. Slow: more than ${X.slow} days` : ''}">${d ? d + ' day' + (d === 1 ? '' : 's') : 'Today'}</span>`}</td>`; },
-      afrf: () => `<td class="fxtd">${CUL.unpaid(c, X) ? '<span class="pill y" title="On Finance › Feasibility fee, not paid yet">Fee not paid</span>' : feasCol(c.id)}</td>`,
+      afrf: () => `<td class="fxtd">${feasCol(c.id, CUL.unpaid(c, X))}</td>`,
       cno: () => c.consumer_no ? `<td class="mono">${esc(c.consumer_no)}</td>` : `<td>${add('cno', 'Add number')}</td>`,
       phone: () => `<td>${c.phone ? `<a href="tel:${esc(c.phone)}" class="tel"><i class="i i-phone"></i> ${esc(c.phone)}</a>` : none}</td>`, kw: () => `<td>${+c.kw ? c.kw + ' kWp' : add('kw', 'Add')}</td>`,
       by: () => `<td title="${esc((c.owner_name ? 'Owner: ' + c.owner_name : 'No owner') + (c.added_by ? ' · added by ' + c.added_by : ''))}">${+c.owner_id ? `<span class="own${+c.owner_id === +ME.id ? ' me' : ''}"><i class="i i-user"></i><span class="clip">${esc(ownLabel(c.owner_id, c.owner_name))}</span></span>` : none}</td>`, date: () => `<td class="mut" title="Added to the CRM on ${esc(dt(c.created))}">${CUL.day(c.created)}</td>` })[k]();

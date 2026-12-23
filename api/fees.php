@@ -71,6 +71,7 @@ function handle_fees($a) {
 
     case 'feas_left': // the AF/RF column: customers whose feasibility (AF) clock is running — paid, registration fee (RF) not paid yet,
       // project not completed — and customers whose registration fee is paid ({rf: 1, rf_on}).
+      // 'dem' holds the fees KSEB has demanded that are not paid yet.
       // Dates only, no amounts — shown on every page to everyone who can see customers or projects (a BA: their own customers).
       if (!can('customers') && !can('projects')) fail('Not allowed for your role', 403);
       $m = []; $today = new DateTime(date('Y-m-d')); $days = rule('feas_valid_days');
@@ -81,6 +82,12 @@ function handle_fees($a) {
         $m[(int)$r['customer_id']] = ['paid_on' => $r['paid_on'], 'expires' => $e->format('Y-m-d'), 'days_left' => (int)$today->diff($e)->format('%r%a')];
       }
       foreach (rows("SELECT f.customer_id, f.paid_on FROM fees f JOIN customers c ON c.id=f.customer_id WHERE f.kind='registration' AND f.paid=1 AND " . cust_scope('c')) as $r) $m[(int)$r['customer_id']] = ['rf' => 1, 'rf_on' => (string)$r['paid_on']];
+      /* demanded by KSEB but not paid yet: dem[customer] = {k: 'AF'|'RF', on}. RF wins over AF. Kept apart from the entries above, so
+         everything that reads "is the clock running" stays as it was. */
+      $dem = [];
+      foreach (rows("SELECT f.customer_id, f.kind, f.demanded_on FROM fees f JOIN customers c ON c.id=f.customer_id WHERE f.kind IN ('feasibility','registration') AND f.demanded=1 AND f.paid=0 AND " . cust_scope('c') . "
+        AND NOT EXISTS(SELECT 1 FROM projects p WHERE p.customer_id=f.customer_id AND p.stage='Project completed') ORDER BY f.kind") as $r) if (empty($m[(int)$r['customer_id']]['rf'])) $dem[(int)$r['customer_id']] = ['k' => $r['kind'] === 'registration' ? 'RF' : 'AF', 'on' => (string)$r['demanded_on']];
+      if ($dem) $m['dem'] = (object)$dem;
       out($m ?: new stdClass);
     /* Feasibility about to expire — the CRM's own pop-up with a warning sound (owner's rule 2026-11-20): every paid feasibility with
        0..feas_alert_days days left (registration fee not paid, project not completed). It comes back every FEAS_POP_HOURS until this
