@@ -120,7 +120,7 @@ function campModal(c) {
    Every pane is built once and only hidden, so typed values survive a switch; panes that need their own request load when first opened.
    #/settings/<section> opens a section directly. */
 const STG_TABS = [ /* id, name, icon, group (a gap separates groups), what is inside, who: 'adm' = admin only, 'acc' = Accounts readers */
-  ['company', 'Company', 'building', 0, 'The name, GSTIN and contacts printed on quotations and papers, and the picture on the sign-in screen.'],
+  ['company', 'Company', 'building', 0, 'The name, GSTIN, contacts and bank account printed on quotations and papers, and the picture on the sign-in screen.'],
   ['rates', 'Rates & targets', 'gauge', 0, 'Default GST, the lead and customer targets on the dashboard, and the PM Surya Ghar subsidy amounts.'],
   ['leads', 'Leads', 'target', 1, 'The choices offered for a lead’s source and status.'],
   ['quotes', 'Quotations', 'receipt', 1, 'Ready-made lines for the “From catalog” menu of a quotation, and the Quotation maker’s products, bank details and wording.'],
@@ -167,6 +167,7 @@ function stgIndex() {
   const short = l => String(l).split(' — ')[0].split(' (')[0];
   return [
     ['company', 'cocard', 'Company details', ['Company name', 'GSTIN', 'Quote number prefix', 'Phone', 'Email', 'Address', 'Default quotation terms']],
+    ['company', 'stg-bank', 'Bank account', ['Bank details', 'Bank name', 'Account name', 'Account number', 'IFSC code']],
     ['company', 'stg-login', 'Sign-in screen', ['Login page', 'Sign-in wallpapers', 'Background image', 'Wallpaper', 'Goldfish tank', 'Tagline under the logo', 'Darkness']],
     ['rates', 'stg-rates', 'Rates & targets', ['Default GST %', 'Monthly lead target', 'Yearly customer target', 'Subsidy per kW', '3rd kW subsidy', 'Subsidy cap']],
     ...Object.keys(STG_LISTS).map(k => [STG_LISTS[k][3], 'stg-' + k, STG_LISTS[k][0], S[k] || []]),
@@ -294,6 +295,25 @@ async function swpInit(adm) {
   card.addEventListener('dragleave', e => { if (!card.contains(e.relatedTarget)) card.classList.remove('swp-drop'); });
   card.addEventListener('drop', e => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); card.classList.remove('swp-drop'); swpUpload([...e.dataTransfer.files], adm); });
 }
+/* Settings › Company › Bank account: the same record as the Quotation maker's "Bank block" (settings/bank_get, settings/bank_save) */
+async function stgBank(box, adm) {
+  let cur = (await api('settings', 'bank_get')).bank || {};
+  const F = [{ k: 'bank', l: 'Bank name' }, { k: 'name', l: 'Account name' }, { k: 'account', l: 'Account number', im: 'numeric' }, { k: 'ifsc', l: 'IFSC code', ph: 'SBIN0001234' }];
+  box.innerHTML = `<div class="two">${F.map(f => fld(f, cur)).join('')}</div>${adm ? '<div class="stg-act"><button class="btn" id="s-bank">Save bank account</button></div>' : ''}`;
+  if (!adm) return $$('input', box).forEach(e => e.disabled = true);
+  const b = $('#s-bank', box);
+  b.onclick = async () => {
+    const v = collect(box); v.account = v.account.replace(/[\s-]/g, ''); v.ifsc = v.ifsc.replace(/\s/g, '').toUpperCase(); Object.keys(v).forEach(k => v[k] = v[k].trim());
+    if (F.every(f => v[f.k] === String(cur[f.k] ?? '').trim())) return toast('No changes');
+    /* the same checks as the server (handle_company_bank), before the question */
+    const bad = !v.bank ? ['bank', 'Type the bank name'] : !v.name ? ['name', 'Type the account name'] : !/^\d{9,18}$/.test(v.account) ? ['account', 'The account number must be 9 to 18 digits']
+      : !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(v.ifsc) ? ['ifsc', 'The IFSC must be 11 characters: 4 letters, a zero, then 6 letters or digits'] : null;
+    if (bad) { $(`[data-k="${bad[0]}"]`, box).focus(); return sayBad(bad[1]); }
+    if (!(await ask(`Use this bank account from now on?\n\n${v.bank}\nAccount name: ${v.name}\nAccount number: ${v.account}\nIFSC: ${v.ifsc}\n\nCustomers pay into this account, so check every digit.`))) return;
+    b.disabled = true;
+    try { cur = (await api('settings', 'bank_save', v)).bank; F.forEach(f => $(`[data-k="${f.k}"]`, box).value = cur[f.k]); toast('Bank account saved'); } catch (e) { /* api() has said why */ } finally { b.disabled = false; }
+  };
+}
 function stgPanes(adm) {
   const dis = adm ? '' : 'disabled', co = S.company, r = S.subsidy_rates || {}, lg = S.login || {};
   const num = (id, label, val, extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" type="number" ${extra} value="${esc(val ?? '')}" ${dis}></div>`;
@@ -308,6 +328,8 @@ function stgPanes(adm) {
       <div class="card" id="cocard"><h3>Company details</h3><p class="stg-hint">A field left empty takes the company details set in the Quotation maker.</p>
        <div class="two">${[{ k: 'name', l: 'Company name', full: 1 }, { k: 'gstin', l: 'GSTIN' }, { k: 'quote_prefix', l: 'Quote number prefix' }, { k: 'phone', l: 'Phone' }, { k: 'email', l: 'Email' }, { k: 'address', l: 'Address', full: 1 }, { k: 'terms', l: 'Default quotation terms', t: 'textarea', rows: 6, full: 1 }].map(f => fld(f, co)).join('')}</div>
        ${act('<button class="btn" id="s-co">Save company</button>')}</div>
+      <div class="card" id="stg-bank"><h3>Bank account</h3><p class="stg-hint">Printed on quotations and tax bills, and used in payment reminders and the bank’s report. A quotation that is already saved keeps the account it was saved with.</p>
+       <div id="stgbank"><p class="mut">Loading…</p></div></div>
       <div class="card" id="stg-login"><div class="swp-hd"><div><h3>Sign-in screen</h3><p class="stg-hint">Wallpapers: each time the sign-in page opens, a device shows the next one that is on. Wide landscape photos work best (JPG, PNG or WebP); they are made lighter before they upload so the page opens fast on phones.</p></div>
         ${adm ? '<button class="btn sec" id="swpadd"><i class="i i-upload"></i> Add wallpapers</button>' : ''}</div>
        <div class="swp-bar" id="swpbar" role="status" aria-live="polite" hidden></div>
@@ -369,7 +391,7 @@ async function pgSettings() {
   const q = $('#stgq'), res = $('#stgres'), list = $('#stglist'), loaded = new Set();
   const later = (id, fn, what) => { const b = $('#' + id); if (b && typeof fn === 'function') fn(b).catch(e => { if (b.isConnected) b.innerHTML = `<p class="mut">${esc((e && (e.error || e.message)) || what + ' could not be loaded.')}</p>`; }); };
   const LOAD = { /* first time a section is opened */
-    company: () => swpInit(adm),
+    company: () => { later('stgbank', b => stgBank(b, adm), 'The bank account'); swpInit(adm); },
     prices: () => later('acx_setpl', typeof acMaterials === 'function' && acMaterials, 'The price list'), /* its own permission (accounts), not the admin's */
     tpls: () => later('acx_settp', typeof acTemplates === 'function' && acTemplates, 'The templates'),
     access: () => drawAccess(), hr: () => drawHrSettings(),

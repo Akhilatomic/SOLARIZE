@@ -128,9 +128,29 @@ function settings_out() {
   if (!can('settings')) { $s = settings(); unset($s['catalog'], $s['role_perms']); return $s + ['modules' => MODULES, 'role_names' => ROLE_NAMES]; }
   return settings() + ['rule_limits' => RULE_LIMITS, 'rule_names' => RULE_NAMES, 'kseb_defaults' => kseb_defaults(), 'incentive' => (function () { $c = incs_for(date('Y-m')); return $c ? ['name' => $c['name'], 'own_rate' => $c['own_rate'], 'tiers' => incs_tiers_out($c['tiers']), 'start' => incs_first()] : null; })() /* this month's scheme (Settings › Incentives) */, 'modules' => MODULES, 'role_names' => ROLE_NAMES, 'role_defaults' => array_map(fn($r) => ['read' => $r[0], 'write' => $r[1]], ROLE_DEFAULTS), 'roles_now' => array_map(fn($r) => ['read' => $r[0], 'write' => $r[1]], roles()), 'role_never' => ROLE_NEVER];
 }
+/* Settings › Company › Bank account (owner 2026-12-23): the account printed on quotations, tax bills, payment reminders and the bank's report.
+   One record only: the 'bank' part of the Quotation maker settings, which all of those already read. Admin only. */
+function handle_company_bank($in) {
+  if (!is_admin()) fail('Admin only', 403);
+  $t = fn($k, $max) => mb_substr(preg_replace('/\s+/u', ' ', trim(is_scalar($in[$k] ?? null) ? (string)$in[$k] : '')), 0, $max);
+  $new = ['bank' => $t('bank', 120), 'name' => $t('name', 120), 'account' => preg_replace('/[\s-]/', '', $t('account', 60)), 'ifsc' => strtoupper(str_replace(' ', '', $t('ifsc', 30)))];
+  if ($new['bank'] === '') fail('Type the bank name');
+  if ($new['name'] === '') fail('Type the account name');
+  if (!preg_match('/^\d{9,18}$/', $new['account'])) fail('The account number must be 9 to 18 digits');
+  if (!preg_match('/^[A-Z]{4}0[A-Z0-9]{6}$/', $new['ifsc'])) fail('The IFSC must be 11 characters: 4 letters, a zero, then 6 letters or digits (like SBIN0001234)');
+  $old = qm_settings()['bank'];
+  if ($new != array_intersect_key($old, $new)) {
+    $r = row("SELECT v FROM settings WHERE k='qm_settings'"); $s = $r ? json_decode((string)$r['v'], true) : []; /* only the bank part changes; the rest stays as saved */
+    $s = is_array($s) ? $s : []; $s['bank'] = $new + (array)($s['bank'] ?? []); kv_set('qm_settings', $s);
+    $w = fn($b) => trim(($b['bank'] ?? '') . ' ····' . substr((string)($b['account'] ?? ''), -4) . ' ' . ($b['ifsc'] ?? ''));
+    audit('company_bank', 'settings', null, $w($old) . ' → ' . $w($new)); }
+  out(['ok' => true, 'bank' => $new]);
+}
 function handle_settings($a) {
   if ($a === 'get') out(settings_out());
-  need('settings', in_array($a, ['save', 'wall_add', 'wall_set', 'wall_del']));
+  need('settings', in_array($a, ['save', 'bank_save', 'wall_add', 'wall_set', 'wall_del']));
+  if ($a === 'bank_get') out(['bank' => qm_settings()['bank']]);
+  if ($a === 'bank_save') handle_company_bank(body());
   /* Sign-in wallpapers (Settings › Company › Sign-in screen; owner 2026-12-06): a gallery of photos in uploads/ plus the built-in
      goldfish tank; each device shows the next switched-on one each time the sign-in page opens (LG.wallPick, app53.js). Admin only. */
   if ($a === 'walls') out(['tank' => branding()['tank'], 'walls' => login_walls(), 'max' => LOGIN_WALLS_MAX]);

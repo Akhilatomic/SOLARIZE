@@ -171,7 +171,7 @@ function qmgSettings() {
       <div><label>Next quotation number</label><input data-next type="number" min="1" step="1" value="${esc(QMG.nextN)}"><small class="qm-hint">Only change this to restart or skip numbers. It is used by the next saved quotation.</small></div>
       ${qmgField('valid_days', 'Valid for (days)')}${qmgField('pill', 'Pill text beside the title')}`),
     qmgSec('co', 'Company header', ['line1', 'line2', 'gstin', 'name', 'phone', 'email', 'site'].map(k => qmgField(k === 'site' ? 'site' : 'company.' + k, qmgLbl(k))).join('') + qmgList('company.lines', 'Header lines (label and text)', ['label', 'text'])),
-    qmgSec('bank', 'Bank block', ['bank', 'name', 'account', 'ifsc'].map(k => qmgField('bank.' + k, k === 'bank' ? 'Bank' : k === 'name' ? 'Account name' : qmgLbl(k))).join('')),
+    qmgSec('bank', 'Bank block', '<p class="qm-hint full">The same account as in Settings › Company › Bank account.</p>' + ['bank', 'name', 'account', 'ifsc'].map(k => qmgField('bank.' + k, k === 'bank' ? 'Bank' : k === 'name' ? 'Account name' : qmgLbl(k))).join('')),
     qmgSec('foot', 'Footer', qmgField('footer', 'Footer line', true)),
     qmgSec('seal', 'Seal and signature', '<p class="qm-hint full">Printed on the first page over “authorised signatory”, only on quotations where the box “Add the company seal and signature” is ticked (it starts unticked). Use PNG pictures with a clear (transparent) background. They are kept in the CRM and shown only to signed-in staff.</p>'
       + qmgSignImg('sign', 'Signature') + qmgSignImg('seal', 'Seal')),

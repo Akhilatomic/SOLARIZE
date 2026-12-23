@@ -74,6 +74,26 @@ chk($r['_code'] === 200 && $c['phone'] === '90000 00022' && $c['name'] === 'Sunr
 $r = call($admin, 'settings', 'save', ['key' => 'company', 'value' => ['name' => 'Sunrise Test Co', 'terms' => ['x']]]);
 chk($r['_code'] === 200 && $co()['terms'] === '', 'a non-text value is stored as empty text');
 
+/* 4b. Settings › Company › Bank account: one record, shared with the Quotation maker */
+$store('qm_settings', json_encode(['valid_days' => 9, 'bank' => ['bank' => 'Old Bank', 'name' => 'OLD NAME', 'account' => '111122223333', 'ifsc' => 'OLDB0000001']]));
+$r = call($admin, 'settings', 'bank_get'); chk(($r['bank']['account'] ?? '') === '111122223333', 'the bank card shows the Quotation maker account');
+$good = ['bank' => ' Test Bank ', 'name' => 'SUNRISE TEST CO', 'account' => '1234 5678-9012', 'ifsc' => 'test0 123456'];
+foreach ([['bank', ''], ['name', ' '], ['account', '12345678'], ['account', '12345678901A'], ['ifsc', 'TEST1123456'], ['ifsc', 'TEST01234'], ['account', ['x']]] as [$k, $v]) {
+  $r = call($admin, 'settings', 'bank_save', [$k => $v] + $good); chk($r['_code'] === 400, "refused: $k = " . json_encode($v)); }
+chk(call($admin, 'settings', 'bank_get')['bank']['account'] === '111122223333', 'a refused save changes nothing');
+$r = call($admin, 'settings', 'bank_save', $good); $want = ['bank' => 'Test Bank', 'name' => 'SUNRISE TEST CO', 'account' => '123456789012', 'ifsc' => 'TEST0123456'];
+chk($r['_code'] === 200 && $r['bank'] === $want, 'saved, with spaces taken out and the IFSC in capitals');
+$b = call($admin, 'qm', 'boot')['settings']; chk($b['bank'] == $want && (int)$b['valid_days'] === 9, 'quotations use it and the other quotation settings are kept');
+$t = call($admin, 'acc', 'ac_tpl'); chk(($t['company']['bank'] ?? null) == $want, 'tax bill and reminder details use it');
+$l = (string)$db->query("SELECT detail FROM audit_log WHERE action='company_bank' ORDER BY id DESC LIMIT 1")->fetchColumn();
+chk(strpos($l, '9012') !== false && strpos($l, '123456789012') === false, 'the audit log has the last 4 digits only');
+$n = (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action='company_bank'")->fetchColumn(); call($admin, 'settings', 'bank_save', $good);
+chk((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action='company_bank'")->fetchColumn() === $n, 'saving the same details again changes nothing');
+$un = 'banksales' . getmypid(); call($admin, 'admin', 'user_save', ['name' => 'Bank Sales', 'username' => $un, 'role' => 'sales', 'active' => 1, 'password' => $pw]);
+$sales = actor('sales'); call($sales, 'auth', 'login', ['username' => $un, 'password' => $pw]);
+$r = call($sales, 'settings', 'bank_save', ['account' => '999999999999'] + $good); chk($r['_code'] === 403 && call($admin, 'settings', 'bank_get')['bank'] == $want, 'only an admin can change it');
+if ($qmWas === false) $drop('qm_settings'); else $store('qm_settings', $qmWas);
+
 /* 5. other places that read the company */
 $store('company', '[]');
 $t = call($admin, 'acc', 'ac_tpl');
