@@ -59,7 +59,7 @@ function renderPfPage(box, st, key, edit, onSaved) {
     return `<div class="card pfc pp-sec"><div class="pfch"><i class="i i-${esc(pg.icon)}"></i><h3>${esc(sec.paper)}</h3></div>
       <div class="pp-hand mut">Keep the ${esc(sec.paper)} in hand</div>
       ${hi.map(f => pfRow(f, ctx, edit)).join('')}
-      <div class="pp-grid">${rest.map(f => pfRow(f, ctx, edit)).join('')}</div></div>`;
+      ${moreSplit(rest, f => RARE.has(f.k) && !PFP.value(f, ctx) && !pfNeed(f, ctx), f => pfRow(f, ctx, edit), f => f.l, 'pp-grid')}</div>`;
   }).join('');
   /* read-only: references already recorded in the pipeline (not typed twice) */
   const refs = key === 'reg' && st.refs && st.refs.length ? `<div class="card pfc"><div class="pfch"><i class="i i-${esc(pg.icon)}"></i><h3>Recorded in the pipeline</h3></div>${st.refs.map(r => {

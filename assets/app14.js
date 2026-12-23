@@ -29,7 +29,7 @@ function leadTabs(l) {
 function leadSitePane(l) {
   const d = ljson(l.site);
   return `<div class="ltp" data-lp="s" hidden><div class="lshint" id="lsh"></div>
-    ${LS_SITE.map(([t, fs]) => `<div class="lsg"><div class="lsgh">${t}</div><div class="two">${fs.map(lsField('data-ls', d)).join('')}</div></div>`).join('')}
+    ${LS_SITE.map(([t, fs]) => `<div class="lsg"><div class="lsgh">${t}</div>${moreSplit(fs, f => RARE_LEAD.has(f[0]) && !d[f[0]], lsField('data-ls', d), f => f[1], 'two')}</div>`).join('')}
     <div class="lsg"><div class="lsgh">Remarks</div><textarea data-ls="site_remarks" rows="3" ${SPELL} placeholder="Anything the installation team should know — roof damage, neighbour shade, ladder needed…">${esc(d.site_remarks || '')}</textarea></div></div>`;
 }
 function leadPlantPane(l) {
