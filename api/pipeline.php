@@ -13,6 +13,9 @@ const PIPE = [
   ['netmeter', 'DISCOM net-meter commissioning', 2, ''], ['subsidy', 'Subsidy process', 2, ''],
   ['tax_bill', 'Tax bill generation', 3, ''], ['warranty', 'Warranty card delivery', 3, ''], ['completed', 'Project completed', 3, ''],
 ];
+/* When project p came to the stage it is in now: the last time that stage was logged. A step finished later, or a fee marked paid, is logged
+   under its own stage and does not restart the count. No such line (the stage was set another way): the newest line. */
+const STAGE_SINCE = "COALESCE((SELECT MAX(s.created) FROM project_steps s WHERE s.project_id=p.id AND s.stage=p.stage), (SELECT MAX(s.created) FROM project_steps s WHERE s.project_id=p.id))";
 const SERVICE_TYPES = ['AMC visit', 'Panel cleaning', 'Periodic maintenance', 'Inverter service', 'Repair / complaint', 'Inspection'];
 
 function pipe_labels() { return array_column(PIPE, 1); }
@@ -120,7 +123,7 @@ function handle_pipeline($a) {
     case 'board':
       need('projects');
       $ps = rows("SELECT p.id,p.title,p.kw,p.stage,p.pending,p.cost,p.loan,p.engineer,p.customer_id,p.amc_start,p.amc_end,p.amc_interval,p.updated,c.name customer,c.phone,c.district,c.owner_id,c.exec_id,
-        (SELECT MAX(created) FROM project_steps s WHERE s.project_id=p.id) since FROM projects p LEFT JOIN customers c ON c.id=p.customer_id WHERE " . cust_scope('c') . " ORDER BY p.updated DESC");
+        " . STAGE_SINCE . " since FROM projects p LEFT JOIN customers c ON c.id=p.customer_id WHERE " . cust_scope('c') . " ORDER BY p.updated DESC");
       $rec = []; foreach (rows("SELECT project_id,stage FROM stage_data WHERE file_id IS NOT NULL") as $r) $rec[$r['project_id']][$r['stage']] = true;
       $fee = []; foreach (rows("SELECT customer_id, kind FROM fees WHERE paid=1 AND kind IN ('feasibility','registration')") as $r) $fee[$r['customer_id']][$r['kind']] = true; /* paid in Finance counts as paid here */
       $svc = []; foreach (rows("SELECT project_id, MAX(CASE WHEN status='Done' THEN date END) last_done, MIN(CASE WHEN status='Scheduled' THEN date END) next_sched, COUNT(*) n FROM services GROUP BY project_id") as $r) $svc[$r['project_id']] = $r;

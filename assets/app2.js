@@ -366,6 +366,7 @@ function stgPanes(adm) {
        <div><h4>New leads</h4>${rn('lead_lost_hours', 'Marked Lost if nobody attends within (hours)')}${rn('lead_remind_min', 'Reminder while leads wait, every (minutes)')}${rn('claim_hours', 'A claimed Meta / WhatsApp lead unlocks if not converted within (hours)')}</div>
        <div><h4>Team discussions</h4>${rn('disc_remind_min', 'Remind about a discussion with unread messages, every (minutes) until office closes')}</div>
        <div><h4>KSEB feasibility</h4>${rn('feas_valid_days', 'A feasibility payment is valid for (days)')}${rn('feas_alert_days', 'Warn this many days before it runs out')}</div>
+       <div><h4>Customers list</h4>${rn('slow_days', 'Marked slow after more than this many days in one stage')}</div>
        <div><h4>Sign-in</h4>${rn('idle_min', 'Sign out after no activity for (minutes)')}</div></div>
        <p class="stg-hint" style="margin:14px 0 0">Tax bills, warranty cards and the approved quotation are always kept until someone deletes them. A new keeping time applies to documents already uploaded; a paper made in the CRM keeps the time it was saved with.</p>
        ${act('<button class="btn" id="s-rules">Save rules</button><button class="btn sec" id="s-rulesd" type="button">Fill in the usual values</button>')}</div></div>`,

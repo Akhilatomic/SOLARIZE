@@ -139,7 +139,7 @@ function feasText(f) {
   return f.demanded ? { t: 'Demanded — not paid yet', c: 'y', d: f.demanded_on ? 'Demanded ' + fdate(f.demanded_on) : '' } : { t: 'Not paid', c: 'o', d: 'On the feasibility list' };
 }
 // touch devices have no hover → small chip under the name (only when it matters)
-function feasChip(id) { if (typeof feasCol === 'function') return ''; /* the Customers list has its own AF/RF column now (app39.js) */ if (!canR('fees') || matchMedia('(hover: hover)').matches) return ''; const f = feasOf(id); if (!f) return ''; const x = feasText(f); return `<small class="feasc ${x.c}">Feasibility · ${x.t}</small>`; }
+function feasChip(id) { if (typeof feasCol === 'function') return ''; /* the Customers list has its own Feasibility column now (app39.js) */ if (!canR('fees') || matchMedia('(hover: hover)').matches) return ''; const f = feasOf(id); if (!f) return ''; const x = feasText(f); return `<small class="feasc ${x.c}">Feasibility · ${x.t}</small>`; }
 let FH = null;
 const hoverOn = () => { try { return localStorage.custHover !== '0'; } catch (e) { return true; } };
 // current pipeline stage and what comes next
@@ -151,9 +151,9 @@ function stageInfo(c) {
 }
 function feasHover(tr, c) {
   if (!matchMedia('(hover: hover)').matches) return;
-  tr.onmouseenter = e => { if (!hoverOn()) return; const s = stageInfo(c), f = canR('fees') ? feasText(feasOf(c.id)) : null;
+  tr.onmouseenter = e => { if (!hoverOn() || $('#pmenu')) return; const s = stageInfo(c), f = canR('fees') ? feasText(feasOf(c.id)) : null;
     FH = FH || Object.assign(document.createElement('div'), { id: 'feash' });
-    FH.innerHTML = `<div class="fhn">${esc(c.name)}</div>
+    FH.innerHTML = `<div class="fhn">${esc(CUL.nice(c.name))}</div>
       <div class="fhs"><div class="fh1">Current status</div><div class="fh2">${esc(s.cur)}</div>${s.step ? `<div class="fh3">${esc(s.step)}</div>` : ''}</div>
       <div class="fhs"><div class="fh1">Next step</div><div class="fh2 nx">${esc(s.next)}</div>${s.nf ? `<div class="fh3">${esc(s.nf)}</div>` : ''}</div>
       ${f ? `<div class="fhs"><div class="fh1"><span class="fhd ${f.c}"></span>Feasibility</div><div class="fh2 ${f.c}">${f.t}</div>${f.d ? `<div class="fh3">${f.d}</div>` : ''}</div>` : ''}`;

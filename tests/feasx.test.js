@@ -22,12 +22,13 @@ test('the warning days follow the rule', () => {
   assert.equal(FEASX.text(5, 7).c, 'r');
   assert.equal(FEASX.text(5).c, 'y');
 });
-test('AF/RF: RF paid replaces the days left; the column uses the short wording', () => {
-  assert.deepEqual(FEASX.label({ rf: 1, rf_on: '2026-11-14' }, 3, true), { t: 'RF', c: 'g', i: 'check' });
+test('RF paid replaces the days left; the column says it in words', () => {
+  assert.deepEqual(FEASX.label({ rf: 1, rf_on: '2026-11-14' }, 3, true), { t: 'Reg. fee paid', c: 'g', i: 'check' });
   assert.equal(FEASX.label({ rf: 1 }, 3, false).t, 'RF paid');
-  assert.deepEqual(FEASX.label({ days_left: 12 }, 3, true), { t: '12', c: 'g', i: 'clock' });
-  assert.deepEqual(FEASX.label({ days_left: -2 }, 3, true), { t: '\u22122', c: 'r', i: 'clock' });
-  assert.equal(FEASX.label({ days_left: 0 }, 3, true).t, '0');
+  assert.deepEqual(FEASX.label({ days_left: 12 }, 3, true), { t: '12 days left', c: 'g', i: 'clock' });
+  assert.deepEqual(FEASX.label({ days_left: -2 }, 3, true), { t: 'Expired 2 days', c: 'r', i: 'clock' });
+  assert.equal(FEASX.label({ days_left: 0 }, 3, true).t, 'Expires today');
+  assert.equal(FEASX.label({ days_left: 1 }, 3, true).t, '1 day left');
   assert.equal(FEASX.label({ days_left: 12 }, 3, false).t, 'Feasibility · 12 days left');
   assert.equal(FEASX.label(null, 3, true), null);
 });

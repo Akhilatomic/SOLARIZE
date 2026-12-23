@@ -23,7 +23,7 @@ function handle_dashboard() {
   $stages = rows("SELECT stage, COUNT(*) n FROM projects WHERE 1=1$P GROUP BY stage");
   /* the dashboard's live pipeline card: every project still running, with its stage, step group (1 registration, 2 execution, 3 closure) and the day it reached the stage */
   $stepOf = []; foreach (PIPE as $s) $stepOf[$s[1]] = $s[2];
-  $pipeLive = array_map(fn($r) => $r + ['step' => $stepOf[$r['stage']] ?? 0], rows("SELECT p.id, c.name customer, p.kw, p.stage, COALESCE((SELECT MAX(created) FROM project_steps s WHERE s.project_id=p.id), p.created) since
+  $pipeLive = array_map(fn($r) => $r + ['step' => $stepOf[$r['stage']] ?? 0], rows("SELECT p.id, c.name customer, p.kw, p.stage, COALESCE(" . STAGE_SINCE . ", p.created) since
     FROM projects p LEFT JOIN customers c ON c.id=p.customer_id WHERE p.stage<>'Project completed'" . str_replace('customer_id IN', 'p.customer_id IN', $P) . " ORDER BY since DESC LIMIT 300"));
   $lstat = rows("SELECT status, COUNT(*) n FROM leads WHERE 1=1$L GROUP BY status");
   $follow = rows("SELECT id,name,phone,status,appt followup,'lead' type FROM leads WHERE appt<>'' AND appt<=? AND status NOT IN ('Won','Lost')$L ORDER BY appt LIMIT 15", [$today]);

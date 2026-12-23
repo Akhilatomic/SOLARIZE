@@ -14,18 +14,18 @@ const FEASX = { map: null, at: 0, busy: null, on: false,
   /* pure: sort key for a list ordered by feasibility expiry — expired first, then the fewest days left; customers with no
      running feasibility (not paid yet, or the registration fee already paid) come after, in the order they already had */
   order(map, id) { const f = (map || {})[id]; return f && !f.rf && f.days_left != null ? +f.days_left : 1e7; },
-  /* pure: the pill for one customer's entry f (from fees/feas_left); short = inside the AF/RF column */
+  /* pure: the pill for one customer's entry f (from fees/feas_left); short = inside the Feasibility column */
   label(f, warn, short) {
     if (!f) return null;
-    if (f.rf) return { t: short ? 'RF' : 'RF paid', c: 'g', i: 'check' };
+    if (f.rf) return { t: short ? 'Reg. fee paid' : 'RF paid', c: 'g', i: 'check' };
     const x = FEASX.text(f.days_left, warn); x.i = 'clock';
-    if (short) x.t = String(Math.trunc(+f.days_left)).replace('-', '\u2212'); /* the column: clock + days left (minus = days since it expired); the details are in the hover text */
+    if (short) { const n = Math.trunc(+f.days_left), d = Math.abs(n) + ' day' + (Math.abs(n) === 1 ? '' : 's'); x.t = n < 0 ? 'Expired ' + d : n ? d + ' left' : 'Expires today'; } /* the Feasibility column; the details are in the hover text */
     return x;
   } };
 if (typeof module !== 'undefined') module.exports = FEASX;
 
 const feasSpot = cid => +cid ? `<span class="fxl" data-feas="${+cid}"></span>` : ''; /* put this where the pill should appear */
-const feasCol = cid => +cid ? `<span class="fxl fxc" data-feas="${+cid}" data-fxc="1"><span class="mut">—</span></span>` : '<span class="mut">—</span>'; /* the cell of an AF/RF column */
+const feasCol = cid => +cid ? `<span class="fxl fxc" data-feas="${+cid}" data-fxc="1"><span class="mut">—</span></span>` : '<span class="mut">—</span>'; /* the cell of a Feasibility column */
 function feasPaint() {
   if (!FEASX.map) return;
   const fd = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';

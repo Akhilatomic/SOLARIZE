@@ -335,6 +335,7 @@ let _fitRaf = 0; const fitSoon = () => { cancelAnimationFrame(_fitRaf); _fitRaf 
 addEventListener('resize', fitSoon);
 function popMenu(btn, items, pick) {
   const old = $('#pmenu'); if (old) old.remove();
+  if (FH) FH.classList.remove('on'); /* the hover card of the row would lie over the menu */
   const m = document.createElement('div'); m.id = 'pmenu'; m.className = 'card menu';
   m.innerHTML = items.filter(Boolean).map(([a, i, t]) => `<button data-m="${a}"><i class="i i-${i}"></i>${t}</button>`).join('');
   document.body.appendChild(m);
@@ -434,7 +435,7 @@ function csvDownload(name, cols, data) {
 function pickFile(accept = '') { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = () => res(i.files[0]); i.click(); }); }
 async function upload(extra) { const f = await pickFile('.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.txt'); if (!f) return false; const fd = new FormData(); fd.append('file', f); Object.entries(extra).forEach(([k, v]) => fd.append(k, v ?? '')); await api('files', 'upload', fd); return true; }
 /* The numbers the CRM works by. The owner changes them in Settings › Rules (S.rules; api/lib.php rule()); these are the usual values. */
-const RULE_DEF = { doc_days: 365, gen_days: 120, trash_hours: 72, lead_lost_hours: 24, lead_remind_min: 15, disc_remind_min: 60, feas_valid_days: 30, feas_alert_days: 3, claim_hours: 36, idle_min: 30 };
+const RULE_DEF = { doc_days: 365, gen_days: 120, trash_hours: 72, lead_lost_hours: 24, lead_remind_min: 15, disc_remind_min: 60, feas_valid_days: 30, feas_alert_days: 3, claim_hours: 36, idle_min: 30, slow_days: 10 };
 const RULE = k => { const v = ((S && S.rules) || {})[k]; return v == null || v === '' || isNaN(+v) ? RULE_DEF[k] : +v; };
 /* DOC_DAYS = days an uploaded document is kept, GEN_DAYS = days a paper made in the CRM is kept: read from the rules each time they are used */
 Object.defineProperty(window, 'DOC_DAYS', { get: () => RULE('doc_days') }); Object.defineProperty(window, 'GEN_DAYS', { get: () => RULE('gen_days') });
@@ -1234,7 +1235,7 @@ const custOwnSelect = cs => {
   return `<select id="cown" title="Owner">${o('', 'All owners')}${o('me', 'My customers')}${o('admin', 'Owned by admin')}${o('none', 'No owner')}
     ${ppl.length ? `<optgroup label="Owner">${ppl.map(c => o(c.owner_id, (+c.owner_id === +ME.id ? 'You' : c.owner_name || 'User #' + c.owner_id) + (c.owner_role === 'admin' ? ' (admin)' : ''))).join('')}</optgroup>` : ''}</select>`;
 };
-let CUF = { q: '', st: '', sort: 'feas', ow: '' }; /* ow: owner filter ('' all, 'me', 'admin' = owned by an admin, 'none' = no owner, or a user id) */ /* the list opens with the feasibility that runs out first on top (the AF/RF column) */
+let CUF = { q: '', st: '', sort: 'feas', ow: '', f: '' }; /* f: quick filter (CUL.F, app74.js) */ /* ow: owner filter ('' all, 'me', 'admin' = owned by an admin, 'none' = no owner, or a user id) */ /* the list opens with the feasibility that runs out first on top */
 const STC = { New: 'b', Survey: 'y', Design: 'y', Quotation: 'p', Approval: 'p', Material: 'y', Installation: 'c', 'Net-meter': 'c', Commissioned: 'g', Subsidy: 'g', Closed: 'g' };
 async function convertLeadModal() {
   const ls = (await api('leads', 'list')).filter(l => l.can_edit && !l.customer_id && !['Won', 'Lost'].includes(l.status));
@@ -1257,51 +1258,54 @@ async function convertLeadModal() {
 async function pgCustomers() {
   if (!PIPE && canR('projects')) { try { PIPE = (await api('pipeline', 'board')).stages; } catch (e) { } }
   const [cs] = await Promise.all([list('customers'), discSummary(), feeMembers(), feasLoad()]); cs.forEach(c => c.status = c.stage || 'New');
-  const w = canW('customers');
+  const w = canW('customers'); let dense = false; try { dense = localStorage.custDense === '1'; } catch (e) { }
   if (CUF.ownFor !== ME.id) { CUF.ownFor = ME.id; CUF.own = ownView('customers'); } // Me / All remembered per person
   $('#main').innerHTML = `<div class="bar pghd"><div><div class="mut pghd-s" id="ccount"></div></div><span class="sp"></span>
-   <button class="btn sec" id="cref"><i class="i i-refresh"></i> Refresh</button>${ME.role === 'admin' ? '<button class="btn sec" id="cimp" title="Import customers from a prepared file"><i class="i i-upload"></i> Import</button>' : ''}${canW('leads') ? '<button class="btn sec" id="cconv"><i class="i i-userplus"></i> Convert lead</button>' : ''}${w ? '<button class="btn" id="cnew"><i class="i i-userplus"></i> Add Customer</button>' : ''}</div>
+   <button class="btn sec" id="cref"><i class="i i-refresh"></i> Refresh</button><button class="btn sec" id="cmore" aria-haspopup="true">More <i class="i i-chev cmch"></i></button>${canW('leads') ? '<button class="btn sec" id="cconv"><i class="i i-userplus"></i> Convert lead</button>' : ''}${w ? '<button class="btn" id="cnew"><i class="i i-userplus"></i> Add Customer</button>' : ''}</div>
    <div class="bar cbar fltbar${fltOpen('customers') ? ' fopen' : ''}" data-fk="customers" style="margin-top:12px">${ownSwitch('customers', CUF.own)}<input id="cq" placeholder="Search by name, consumer no, phone, district…" value="${esc(CUF.q)}">${fltBtn([CUF.st, CUF.sort && CUF.sort !== 'feas', CUF.ow].filter(Boolean).length, 'cflt')}
    <select id="cst"><option value="">All statuses</option>${['New', ...S.project_stages].map(x => `<option ${CUF.st === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
    ${custOwnSelect(cs)}
-   <select id="csort">${[['feas', 'Feasibility expiry'], ['recent', 'Recent'], ['oldest', 'Oldest'], ['name', 'Name A–Z'], ['kw', 'Capacity']].map(([v, t]) => `<option value="${v}" ${CUF.sort === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-   <label class="hsw" title="Show status, next step and feasibility when you point at a customer"><input type="checkbox" id="chov" ${hoverOn() ? 'checked' : ''}><span class="hswt"></span>Hover info</label><span class="sp"></span>${canExport() ? '<button class="btn sec" id="cex" title="Export CSV"><i class="i i-download"></i> Export</button>' : ''}</div>
-   <div class="card tw fitbox u-p0"><table id="ctb" class="ctb2" data-min="680"></table></div>`;
+   <select id="csort">${[['feas', 'Feasibility expiry'], ['recent', 'Recent'], ['oldest', 'Oldest'], ['stage', 'Longest in stage'], ['name', 'Name A–Z'], ['kw', 'Capacity']].map(([v, t]) => `<option value="${v}" ${CUF.sort === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+  </div>
+   <div class="cchips"><div class="cchs" id="cchs" role="group" aria-label="Quick filters"></div><button type="button" class="btn sec cdense" id="cdense" aria-pressed="${dense}" title="Shorter rows, more customers on the screen"><i class="i i-menu"></i> Compact</button></div>
+   <div class="card tw fitbox u-p0"><table id="ctb" class="ctb2${dense ? ' dense' : ''}" data-min="680"></table></div>`;
   const ic = (a, i, t) => `<button class="ib" data-a="${a}" title="${t}" aria-label="${t}"><i class="i i-${i}"></i></button>`;
+  /* quick filters with their counts: over the customers the search, Me / All and owner leave (the status choice narrows the list further) */
+  const CHIPS = [['', 'All', ''], ['exp', 'Expiring soon', 'Feasibility expired, or ' + RULE('feas_alert_days') + ' days or less left'], ['slow', 'Slow stage', 'More than ' + RULE('slow_days') + ' days in the same stage'], ['fee', 'KSEB fee pending', 'Waiting for the KSEB feasibility or registration fee to be paid'], ['nocno', 'No consumer no.', 'The KSEB consumer number is missing'], ['new', 'New', 'No project started yet']];
+  const chips = (base, X) => { const h = CHIPS.map(([k, t, tip]) => { const n = k ? base.filter(c => CUL.F[k](c, X)).length : base.length, on = (CUF.f || '') === k;
+      return `<button type="button" class="cch${on ? ' on' : ''}${n && (k === 'exp' || k === 'slow') ? ' r' : ''}" data-cf="${k}" aria-pressed="${on}"${tip ? ` title="${esc(tip)}"` : ''}>${t} <em>${n}</em></button>`; }).join(''), el = $('#cchs'); if (el && el._h !== h) { el._h = h; el.innerHTML = h; } };
   let onScreen = 0; // rows on screen; a refresh (resize, discussion update) keeps at least this many
   const draw = reset => {
     const t = CUF.q.toLowerCase();
-    const rows = cs.filter(c => (CUF.own !== 'me' || OWN.mine.customers(c, ME)) && custOwnMatch(c, CUF.ow) && (!CUF.st || c.status === CUF.st) && (!t || [c.name, c.phone, c.consumer_no, c.district, c.address, c.email].join(' ').toLowerCase().includes(t)))
-      .sort((a, b) => CUF.sort === 'name' ? a.name.localeCompare(b.name) : CUF.sort === 'kw' ? (b.kw || 0) - (a.kw || 0) : CUF.sort === 'oldest' ? (a.created > b.created ? 1 : -1) : (a.created < b.created ? 1 : -1))
+    const X = { feas: FEASX.map, warn: RULE('feas_alert_days'), slow: RULE('slow_days'), now: Date.now() };
+    const base = cs.filter(c => (CUF.own !== 'me' || OWN.mine.customers(c, ME)) && custOwnMatch(c, CUF.ow) && (!t || [c.name, c.phone, c.consumer_no, c.district, c.address, c.email].join(' ').toLowerCase().includes(t)));
+    chips(base, X);
+    const rows = base.filter(c => (!CUF.st || c.status === CUF.st) && (!CUF.f || CUL.F[CUF.f](c, X)))
+      .sort((a, b) => CUF.sort === 'name' ? a.name.localeCompare(b.name) : CUF.sort === 'kw' ? (b.kw || 0) - (a.kw || 0) : CUF.sort === 'stage' ? (CUL.inStage(b, X.now) ?? -1) - (CUL.inStage(a, X.now) ?? -1) : CUF.sort === 'oldest' ? (a.created > b.created ? 1 : -1) : (a.created < b.created ? 1 : -1))
       .sort((a, b) => CUF.sort === 'feas' ? FEASX.order(FEASX.map, a.id) - FEASX.order(FEASX.map, b.id) : 0) /* stable: the rest stay newest first */
-      .sort((a, b) => CUF.sort === 'feas' ? 0 : discRank(b.id) - discRank(a.id) || (DISC.sum[a.id] && DISC.sum[b.id] ? String(DISC.sum[b.id].last_at).localeCompare(String(DISC.sum[a.id].last_at)) : 0)); // live discussions first
-    const nLive = rows.filter(c => DISC.sum[c.id]).length; $('#ccount').innerHTML = rows.length + ' records' + (nLive ? ` · <span class="xdlive"><span class="xddot"></span>${nLive} live discussion${nLive === 1 ? '' : 's'}</span>` : '');
+      .sort((a, b) => CUF.sort === 'feas' || CUF.sort === 'stage' ? 0 : discRank(b.id) - discRank(a.id) || (DISC.sum[a.id] && DISC.sum[b.id] ? String(DISC.sum[b.id].last_at).localeCompare(String(DISC.sum[a.id].last_at)) : 0)); // live discussions first
+    const nLive = rows.filter(c => DISC.sum[c.id]).length; $('#ccount').innerHTML = rows.length + (rows.length === 1 ? ' customer' : ' customers') + (nLive ? ` · <span class="xdlive"><span class="xddot"></span>${nLive} live discussion${nLive === 1 ? '' : 's'}</span>` : '');
     const W = ($('#ctb').parentElement || {}).clientWidth || 1200;
-    // fit to the window: drop the least important columns first, then consumer no. / phone.
-    // Actions are always the short set (discussion, edit, project, documents); everything else is under ⋯, so the
-    // details get the room: the full name (wraps), the whole stage name and the whole district.
-    let COLS = [['name', 'Name', 0], ['status', 'Status', 220], ['afrf', 'AF/RF', 78], ['cno', 'Consumer no.', 126], ['dist', 'District', 158], ['phone', 'Phone', 130], ['kw', 'Capacity', 78], ['by', 'Owner', 120], ['date', 'Date', 92]], full = false;
-    const need = () => COLS.reduce((s, c) => s + c[2], 0) + (TOUCH() ? 5 * IBW() + 14 : 172) + 200;
-    if (W < 680) { COLS = COLS.filter(c => c[0] !== 'date'); full = false; } // phones: card view has room for the key details (owner included)
-    else for (const k of ['date', 'by', 'dist', 'kw', '#compact', 'cno', 'phone']) { /* Owner outlasts Date: Me / All needs it */ if (need() <= W) break; if (k === '#compact') full = false; else COLS = COLS.filter(c => c[0] !== k); }
-    const fin = canR('fees');
-    const ACTS = c => { const p = !!c.project_id, wl = w && canW('leads') && !BA();
-      const list = [['ed', 'pencil', 'Edit customer', w], ['pj', 'project', p ? 'Open project' : 'Start a project', p || canW('projects')], ['docs', 'file', 'Documents', canR('files')], ['pay', 'card', 'Payments', canR('payments'), p], ['fees', 'coin', 'Finance — feasibility, registration, stamp paper', fin],
-        ['kseb', 'folder', 'KSEB documents', 1, p], ['kdoc', 'clipboard', 'KSEB documentation — work completion report, annexures, MNRE warranty card', canR('checklist')], ['bdoc', 'bank', 'Bank documentation — feasibility report, vendor–customer agreement', canR('loans')], ['mdoc', 'award', 'MNRE Agreement — vendor–customer agreement for this customer', canR('loans')], ['sub', 'sun', 'Subsidy (PM Surya Ghar)', 1, p], ['tl', 'clock', 'Timeline & profile', true], ['rv', 'undo', 'Revert to lead', wl]].filter(x => x[3]);
-      return full ? list : list.filter(x => ['ed', 'pj', 'docs'].includes(x[0])); };
-    const cell = (k, c) => ({ name: `<td class="cnm"><b class="clip">${esc(c.name)}</b>${c.feas != null && !+c.feas ? ' <span class="pill y" title="On Finance › Feasibility fee — not paid yet">Feasibility</span>' : ''}${feasChip(c.id)}${!COLS.some(x => x[0] === 'cno') && c.consumer_no ? `<small class="mono mut">${esc(c.consumer_no)}</small>` : ''}</td>`,
+    // Fit to the window: the least important columns go first; the district is under the name, and so is the consumer no. when its column goes.
+    let COLS = [['name', 'Name', 0], ['status', 'Status', 226], ['days', 'In this stage', 112], ['afrf', 'Feasibility', 146], ['cno', 'Consumer no.', 134], ['phone', 'Phone', 132], ['kw', 'Capacity', 88], ['by', 'Owner', 116], ['date', 'Added on', 96]];
+    const actW = 2 * IBW() + (TOUCH() ? 14 : 24), need = () => COLS.reduce((s, c) => s + c[2], 0) + actW + 190, has = k => COLS.some(x => x[0] === k);
+    if (W < 680) COLS = COLS.filter(c => c[0] !== 'date'); // phones: card view has room for the key details (owner included)
+    else for (const k of ['date', 'kw', 'by', 'cno', 'phone']) { if (need() <= W) break; COLS = COLS.filter(c => c[0] !== k); } /* Owner outlasts Date: Me / All needs it */
+    const none = '<span class="mut">—</span>', add = (a, t) => w ? `<button type="button" class="cadd" data-a="${a}">+ ${t}</button>` : none;
+    const cell = (k, c) => ({ name: () => { const cno = !has('cno') && c.consumer_no ? `<span class="mono">${esc(c.consumer_no)}</span>` : '';
+        return `<td class="cnm"><b class="clip"${CUL.nice(c.name) === c.name ? '' : ` title="Saved as: ${esc(c.name)}"`}>${esc(CUL.nice(c.name))}</b><small class="csub">${[esc(c.district) || 'No district', cno].filter(Boolean).join(' · ')}</small></td>`; },
       /* the status opens the project's Progress (click a step there to change it); no project yet = Start a project */
-      status: `<td><button type="button" class="pill stbtn ${c.status === 'New' ? 'b' : (typeof stepCls === 'function' && PIPE ? stepCls(c.status) : STC[c.status]) || ''}" data-a="pj" title="${c.project_id ? 'Change status: open the project progress' : 'Start a project to set the status'}">${esc(c.status)}</button></td>`,
-      afrf: `<td class="fxtd">${typeof feasCol === 'function' ? feasCol(c.id) : ''}</td>`,
-      cno: `<td class="mono">${esc(c.consumer_no) || '<span class="mut">—</span>'}</td>`, dist: `<td title="${esc(c.district)}"><span class="clip">${esc(c.district) || '<span class="mut">—</span>'}</span></td>`,
-      phone: `<td>${c.phone ? `<a href="tel:${esc(c.phone)}" class="tel"><i class="i i-phone"></i> ${esc(c.phone)}</a>` : '<span class="mut">—</span>'}</td>`, kw: `<td>${c.kw ? c.kw + ' kWp' : '<span class="mut">—</span>'}</td>`,
-      by: `<td title="${esc((c.owner_name ? 'Owner: ' + c.owner_name : 'No owner') + (c.added_by ? ' · added by ' + c.added_by : ''))}">${+c.owner_id ? `<span class="own${+c.owner_id === +ME.id ? ' me' : ''}"><i class="i i-user"></i><span class="clip">${esc(ownLabel(c.owner_id, c.owner_name))}</span></span>` : '<span class="mut">—</span>'}</td>`, date: `<td class="mut">${dt(c.created)}</td>` })[k];
-    const nA = rows.length ? Math.max(...rows.slice(0, 50).map(c => ACTS(c).length)) + 2 : 4;
+      status: () => `<td><button type="button" class="pill stbtn cst ${c.status === 'New' ? '' : PIPE ? stepCls(c.status) : STC[c.status] || ''}" data-a="pj" title="${c.project_id ? 'Change status: open the project progress' : 'Start a project to set the status'}">${esc(c.status)}</button></td>`,
+      days: () => { const d = CUL.inStage(c, X.now); return `<td>${d == null ? none : `<span class="${d > X.slow ? 'cslow' : ''}" title="${esc(c.project_id ? 'In “' + c.status + '” since ' + CUL.day(c.stage_since) : 'Added ' + CUL.day(c.created) + ', no project yet')}${d > X.slow ? `. Slow: more than ${X.slow} days` : ''}">${d ? d + ' day' + (d === 1 ? '' : 's') : 'Today'}</span>`}</td>`; },
+      afrf: () => `<td class="fxtd">${CUL.unpaid(c, X) ? '<span class="pill y" title="On Finance › Feasibility fee, not paid yet">Fee not paid</span>' : feasCol(c.id)}</td>`,
+      cno: () => c.consumer_no ? `<td class="mono">${esc(c.consumer_no)}</td>` : `<td>${add('cno', 'Add number')}</td>`,
+      phone: () => `<td>${c.phone ? `<a href="tel:${esc(c.phone)}" class="tel"><i class="i i-phone"></i> ${esc(c.phone)}</a>` : none}</td>`, kw: () => `<td>${+c.kw ? c.kw + ' kWp' : add('kw', 'Add')}</td>`,
+      by: () => `<td title="${esc((c.owner_name ? 'Owner: ' + c.owner_name : 'No owner') + (c.added_by ? ' · added by ' + c.added_by : ''))}">${+c.owner_id ? `<span class="own${+c.owner_id === +ME.id ? ' me' : ''}"><i class="i i-user"></i><span class="clip">${esc(ownLabel(c.owner_id, c.owner_name))}</span></span>` : none}</td>`, date: () => `<td class="mut" title="Added to the CRM on ${esc(dt(c.created))}">${CUL.day(c.created)}</td>` })[k]();
     const rowHtml = c => `<tr class="row ${DISC.sum[c.id] ? 'live' : ''}" data-id="${c.id}">${COLS.map(k => cell(k[0], c)).join('')}
-        <td class="cact">${discBtn(c.id)}${ACTS(c).map(([k, i, t, , on]) => on === false ? `<button class="ib off" aria-disabled="true" title="${t} — start a project first"><i class="i i-${i}"></i></button>` : ic(k, i, t)).join('')}${ic('more', 'dots', 'More actions')}</td></tr>`;
+        <td class="cact">${discBtn(c.id)}${ic('more', 'dots', 'Edit, project, documents and more')}</td></tr>`;
     const tb = $('#ctb'); let n = Math.min(rows.length, Math.max(LAZY_FIRST, reset === true ? 0 : onScreen));
-    tb.innerHTML = `<colgroup>${COLS.map(c => `<col${c[2] ? ` style="width:${c[2]}px"` : ''}>`).join('')}<col style="width:${nA * IBW() + 14}px"></colgroup>
-      <thead><tr>${COLS.map(c => `<th>${c[1]}</th>`).join('')}<th class="right">Actions</th></tr></thead><tbody>
+    tb.innerHTML = `<colgroup>${COLS.map(c => `<col${c[2] ? ` style="width:${c[2]}px"` : ''}>`).join('')}<col style="width:${actW}px"></colgroup>
+      <thead><tr>${COLS.map(c => `<th>${c[1]}</th>`).join('')}<th class="right" aria-label="Actions"></th></tr></thead><tbody>
       ${rows.slice(0, n).map(rowHtml).join('') || `<tr><td colspan="${COLS.length + 1}" class="mut">No customers match</td></tr>`}</tbody>`;
     if (reset === true && tb.parentElement) tb.parentElement.scrollTop = 0; // new sort / filter / search starts at the top
     const byId = new Map(rows.map(c => [String(c.id), c])); // O(1) lookup per row
@@ -1312,6 +1316,7 @@ async function pgCustomers() {
       const run = async a => {
         if (a.startsWith('fadd-') || a.startsWith('fopen-')) return feeMenuRun(a, c);
         const proj = tab => { if (!c.project_id) { toast('No project yet — create one first', true); return; } TAB.proj = tab; location.hash = '#/projects/' + c.project_id; };
+        if (a === 'cno' || a === 'kw') { PFT_OPEN = { id: c.id, key: a === 'kw' ? 'plant' : 'kseb', edit: true }; location.hash = '#/customers/' + c.id; }
         if (a === 'ed') { PFT_OPEN = { id: c.id, key: 'kseb', edit: true }; location.hash = '#/customers/' + c.id; }
         if (a === 'wa') waOpen({ name: c.name, phone: c.phone, customer_id: c.id });
         if (a === 'ds') discOpen(c.id);
@@ -1330,10 +1335,9 @@ async function pgCustomers() {
         if (a === 'own') { const r = await reassignBox('customers', c); if (r) { c.owner_id = r.owner_id; c.owner_name = r.owner_name; draw(); } }
       };
       $$('[data-a]', tr).forEach(b => b.onclick = e => { e.stopPropagation(); const a = b.dataset.a;
-        if (a === 'fees') return popMenu(b, feeMenuItems(c.id), run);
         if (a !== 'more') return run(a);
-        const shown = new Set($$('[data-a]', tr).map(x => x.dataset.a));
-        popMenu(b, [canW('quotes') ? ['qt', 'receipt', 'New quotation'] : null, ...[['ed', 'pencil', 'Edit customer', w], ['pay', 'card', 'Payments', !!c.project_id && canR('payments')], ['kseb', 'folder', 'KSEB documents', !!c.project_id], ['sv', 'pin', 'Add to site survey', canW('survey')], ['kdoc', 'clipboard', 'KSEB documentation', canR('checklist')], ['bdoc', 'bank', 'Bank documentation', canR('loans')], ['sub', 'sun', 'Subsidy', !!c.project_id], ['tl', 'clock', 'Timeline & profile', true], ['own', 'users', +c.owner_id ? 'Reassign owner' : 'Set owner', w && OWN.canReassign(c.owner_id, ME)], ['rv', 'undo', 'Revert to lead', w && canW('leads') && !BA()]].filter(x => x[3] && !shown.has(x[0])).map(x => x.slice(0, 3)), ...(shown.has('fees') ? [] : feeMenuItems(c.id))], run);
+        const p = !!c.project_id;
+        popMenu(b, [['ed', 'pencil', 'Edit customer', w], ['pj', 'project', p ? 'Open project' : 'Start a project', p || canW('projects')], ['docs', 'file', 'Documents', canR('files')], ['qt', 'receipt', 'New quotation', canW('quotes')], ['pay', 'card', 'Payments', p && canR('payments')], ['kseb', 'folder', 'KSEB documents', p], ['sv', 'pin', 'Add to site survey', canW('survey')], ['kdoc', 'clipboard', 'KSEB documentation', canR('checklist')], ['bdoc', 'bank', 'Bank documentation', canR('loans')], ['sub', 'sun', 'Subsidy', p], ['tl', 'clock', 'Timeline & profile', true], ['own', 'users', +c.owner_id ? 'Reassign owner' : 'Set owner', w && OWN.canReassign(c.owner_id, ME)], ['rv', 'undo', 'Revert to lead', w && canW('leads') && !BA()]].filter(x => x[3]).map(x => x.slice(0, 3)).concat(feeMenuItems(c.id)), run);
       });
     });
     bind([...tb.tBodies[0].rows]); onScreen = n;
@@ -1346,10 +1350,14 @@ async function pgCustomers() {
   if ($('#cown')) $('#cown').onchange = e => { CUF.ow = e.target.value; draw(true); };
   ownBind($('.cbar'), 'customers', v => { CUF.own = v; draw(true); });
   $('#cref').onclick = () => route();
-  if ($('#cimp')) $('#cimp').onclick = () => custImport(() => route());
-  $('#chov').onchange = e => { try { localStorage.custHover = e.target.checked ? '1' : '0'; } catch (x) { } if (FH) FH.classList.remove('on'); toast('Hover info ' + (e.target.checked ? 'on' : 'off')); };
+  $('#cchs').onclick = e => { const b = e.target.closest('[data-cf]'); if (!b) return; CUF.f = CUF.f === b.dataset.cf ? '' : b.dataset.cf; draw(true); };
+  $('#cdense').onclick = e => { dense = !dense; try { localStorage.custDense = dense ? '1' : '0'; } catch (x) { } e.currentTarget.setAttribute('aria-pressed', dense); $('#ctb').classList.toggle('dense', dense); };
+  $('#cmore').onclick = e => { e.stopPropagation(); popMenu(e.currentTarget, [ME.role === 'admin' ? ['imp', 'upload', 'Import customers'] : null, canExport() ? ['ex', 'download', 'Export to CSV'] : null, matchMedia('(hover: hover)').matches ? ['hov', hoverOn() ? 'check' : 'eye', 'Hover info: ' + (hoverOn() ? 'on' : 'off')] : null], a => {
+    if (a === 'imp') custImport(() => route());
+    if (a === 'ex') csvDownload('customers-' + today() + '.csv', ['name', 'phone', 'email', 'address', 'district', 'consumer_no', 'kseb_section', 'sanctioned_load', 'roof_type', 'gst_no', 'status', 'kw', 'owner_name', 'added_by', 'created', 'notes'], cs);
+    if (a === 'hov') { const on = !hoverOn(); try { localStorage.custHover = on ? '1' : '0'; } catch (x) { } if (FH) FH.classList.remove('on'); toast('Hover info ' + (on ? 'on' : 'off')); } }); };
+  if (ME.role !== 'admin' && !canExport() && !matchMedia('(hover: hover)').matches) $('#cmore').remove(); /* nothing to put in it */
   if ($('#cconv')) $('#cconv').onclick = convertLeadModal;
-  if ($('#cex')) $('#cex').onclick = () => csvDownload('customers-' + today() + '.csv', ['name', 'phone', 'email', 'address', 'district', 'consumer_no', 'kseb_section', 'sanctioned_load', 'roof_type', 'gst_no', 'status', 'kw', 'owner_name', 'added_by', 'created', 'notes'], cs);
   if ($('#cnew')) $('#cnew').onclick = () => customerModal(0);
   draw(); DISC.redraw = draw;
   if (!window._custRz) { window._custRz = 1; let tm; addEventListener('resize', () => { clearTimeout(tm); tm = setTimeout(() => { if (/^#\/customers\/?$/.test(location.hash) && DISC.redraw) DISC.redraw(); }, 150); }); }

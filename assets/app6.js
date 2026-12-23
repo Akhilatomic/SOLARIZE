@@ -4,7 +4,7 @@
 const STEPS = [[1, 'Step 1', 'Registration'], [2, 'Step 2', 'Execution'], [3, 'Step 3', 'Closure'], [4, 'Step 4', 'AMC & Service']];
 let PIPE = null, PL = { step: 1, q: '', view: 'list' };
 const stepOf = label => { const s = (PIPE || []).find(x => x[1] === label); return s ? s[2] : 0; };
-const stepCls = label => ({ 1: 'y', 2: 'c', 3: 'g' })[stepOf(label)] || '';
+const stepCls = label => CUL.phase(((PIPE || []).find(x => x[1] === label) || [])[0]); /* one colour per phase (app74.js) */
 const pendOf = p => { let v = p && p.pending; if (typeof v === 'string') { try { v = JSON.parse(v || '[]'); } catch (e) { v = []; } } return Array.isArray(v) ? v : []; };
 const pendNames = p => pendOf(p).map(k => ((PIPE || []).find(s => s[0] === k) || [])[1]).filter(Boolean);
 const pendPill = p => { const n = pendNames(p); return n.length ? ` <span class="pill y plater" title="Left for later: ${esc(n.join(', '))}"><i class="i i-clock"></i> ${n.length} for later</span>` : ''; };
@@ -40,7 +40,7 @@ async function pgPipeline() {
   const cols = PIPE.filter(s => s[2] === PL.step);
   if (PL.view === 'list') {
     const rows = ps.filter(p => stepOf(p.stage) === PL.step);
-    body.innerHTML = `<div class="card tw fitbox u-p0"><table id="ptb"><thead><tr><th>Customer</th><th>Project</th><th>Stage</th><th>In stage</th><th>AF/RF</th><th>Receipts</th><th>Engineer</th><th class="right">Actions</th></tr></thead><tbody>${rows.map(p => `<tr class="row" data-id="${p.id}"><td><b>${esc(p.customer)}</b><br><small class="mut">${esc(p.phone || '')}</small></td><td>${projOwnTitle(p) ? `${esc(p.title)}<br><small class="mut">${p.kw} kW${FIN() ? ' · ' + inr(p.cost) : ''}</small>` : `<b>${p.kw} kW</b>${FIN() ? `<br><small class="mut">${inr(p.cost)}</small>` : ''}`}</td><td>${pill(p.stage, stepCls(p.stage))}${pendPill(p)}</td><td>${daysSince(p.since)}d</td><td>${feasCol(p.customer_id)}</td><td>${rcBadges(p)}</td><td>${esc(p.engineer) || '—'}</td><td class="right">${w ? nextBtn(p) : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="mut">No projects in this step</td></tr>'}</tbody></table></div>`;
+    body.innerHTML = `<div class="card tw fitbox u-p0"><table id="ptb"><thead><tr><th>Customer</th><th>Project</th><th>Stage</th><th>In stage</th><th>Feasibility</th><th>Receipts</th><th>Engineer</th><th class="right">Actions</th></tr></thead><tbody>${rows.map(p => `<tr class="row" data-id="${p.id}"><td><b>${esc(p.customer)}</b><br><small class="mut">${esc(p.phone || '')}</small></td><td>${projOwnTitle(p) ? `${esc(p.title)}<br><small class="mut">${p.kw} kW${FIN() ? ' · ' + inr(p.cost) : ''}</small>` : `<b>${p.kw} kW</b>${FIN() ? `<br><small class="mut">${inr(p.cost)}</small>` : ''}`}</td><td>${pill(p.stage, stepCls(p.stage))}${pendPill(p)}</td><td>${daysSince(p.since)}d</td><td>${feasCol(p.customer_id)}</td><td>${rcBadges(p)}</td><td>${esc(p.engineer) || '—'}</td><td class="right">${w ? nextBtn(p) : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="mut">No projects in this step</td></tr>'}</tbody></table></div>`;
     $$('#ptb tr.row').forEach(r => r.onclick = e => { if (!e.target.closest('button')) location.hash = '#/projects/' + r.dataset.id; });
     bindNext(body, ps); return;
   }

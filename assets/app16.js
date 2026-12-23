@@ -7,7 +7,7 @@
   const hide = () => { clearTimeout(tm); tip.classList.remove('on'); if (cur && cur.dataset.tipT && !cur.hasAttribute('title')) cur.setAttribute('title', cur.dataset.tipT); cur = null; };
   document.addEventListener('mouseover', e => {
     const el = e.target.closest('[title],[data-tip-t]'); if (el === cur) return; hide();
-    if (!el || !iconOnly(el)) return;
+    if (!el || el.tagName === 'IFRAME' || !iconOnly(el)) return; /* a page tab's frame has a title for screen readers only: it used to pop up over the page */
     const t = el.getAttribute('title') || el.dataset.tipT; if (!t) return;
     el.dataset.tipT = t; el.removeAttribute('title'); cur = el; // no native tooltip on top of ours
     tm = setTimeout(() => { if (cur !== el || !document.body.contains(el)) return;
@@ -19,5 +19,9 @@
       tip.style.left = Math.max(6, Math.min(innerWidth - tw - 6, x)) + 'px'; tip.style.top = Math.max(6, y) + 'px'; tip.classList.toggle('below', below); tip.classList.add('on'); }, 180);
   });
   document.addEventListener('mouseout', e => { if (cur && !cur.contains(e.relatedTarget)) hide(); });
+  /* The label must never stay behind: the thing under it can be redrawn, or the mouse can go into a page tab (another window) or out of the
+     browser without a mouseout. Checked twice a second. */
+  setInterval(() => { if (cur && (!cur.isConnected || !cur.matches(':hover'))) hide(); }, 500);
+  document.documentElement.addEventListener('mouseleave', hide); addEventListener('blur', hide);
   ['scroll', 'mousedown', 'keydown'].forEach(ev => document.addEventListener(ev, hide, true));
 })();
