@@ -1245,8 +1245,6 @@ html.applite #ltb.stack td.lact{display:flex;gap:8px;padding-top:10px}
 html.applite #ltb.stack td.lact::before{display:none}
 html.applite #ltb.stack td.lact .ib{flex:1;min-width:0;height:44px;border-radius:12px;background:var(--fill-2);display:flex;align-items:center;justify-content:center}
 html.applite #ltb.stack td.lact .ib .i{width:19px;height:19px}
-html.applite #ltb.stack td.lact .apcall{background:var(--callb,linear-gradient(135deg,#3ddc6e,#12963f));color:var(--white)}html.applite #ltb.stack td.lact .apcall .i{background:var(--white)!important}
-html.applite #ltb.stack td.lact .apwa{background:#25d366;color:var(--white)}html.applite #ltb.stack td.lact .apwa .i{background:var(--white)!important}
 html.applite .top{padding-left:12px;padding-right:12px}
 /* Refresh with a show (refreshShow in app.js) */
 @keyframes rf-spin{to{transform:rotate(360deg)}}
@@ -1735,15 +1733,9 @@ main.mo-in .ovw-bar>i,main.mo-in .ovw-st>i{transform-origin:left;animation:moBar
   .ovw-open{width:100%;justify-content:center}.pfgrid .pfa-g{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}}
 /* ===== Call buttons in phone-call green (owner, 2026-11-27: "make the Call buttons on the Leads page green too", then the customer page;
    the same green as the dashboard's New leads card): the row's phone icon and the lead window's Call ===== */
-#ltb td.lact .apcall{background:var(--callb,linear-gradient(135deg,#3ddc6e,#12963f));color:#fff;border-radius:8px;box-shadow:0 2px 6px rgba(34,197,94,.28)}
 /* the row's action icons sit edge to edge (no gap in the markup): a filled button needs room so it, its glow and the discussion
    button's count badge never touch the icons next to it (owner, 2026-11-27: "avoid overlap") */
 #ltb td.lact{text-overflow:clip}#ltb td.lact .ib{vertical-align:middle}
-#ltb td.lact .apcall{margin:0 6px}
-#ltb td.lact .xdb+.apcall{margin-left:10px}
-table.stack td.lact .apcall,html.applite #ltb.stack td.lact .apcall{margin:0}
-#ltb td.lact .apcall .i{background:#fff!important}
-#ltb td.lact .apcall:hover{background:var(--callb-h,linear-gradient(135deg,#4ee67c,#15a447));color:#fff}
 .btn.call{background:var(--callb,linear-gradient(135deg,#3ddc6e,#12963f));color:#fff;border-color:transparent;box-shadow:0 4px 12px rgba(34,197,94,.3)}
 .btn.call:hover{background:var(--callb-h,linear-gradient(135deg,#4ee67c,#15a447));color:#fff}
 .btn.call .i{background:#fff}
@@ -2563,3 +2555,8 @@ main .card.tw>table td{font-variant-numeric:tabular-nums}
   :is(.bar,.fbar) :is(a,label).btn:not(.sm){display:inline-flex;align-items:center;gap:5px}}
 .bar select{text-overflow:ellipsis}
 .cuh-fv{flex-wrap:wrap}.cuh-fv .owbtn{white-space:nowrap}
+/* Leads rows like Customers: the name opens the lead, the number calls, the rest is in the ⋯ menu */
+#ltb .lop{cursor:pointer}#ltb .lop:hover{color:var(--blue-text);text-decoration:underline;text-underline-offset:2px}
+#ltb .tel{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}#ltb .tel .i{width:13px;height:13px}
+#lmenu{max-height:calc(100vh - 16px);overflow-y:auto}
+.menu a{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:6px;font-size:var(--fs-c1);color:var(--tx);text-decoration:none}.menu a:hover{background:var(--blue);color:var(--white)}.menu a:hover .i{background:var(--white)}html.touch .menu a{padding:12px 14px}

@@ -677,7 +677,7 @@ function bars(data, order) {
 /* a website enquiry (source Website): green row in the leads list and green lead window */
 const isWebSrc = v => String(v || '').trim().toLowerCase() === 'website';
 const LCOLS = [['date', 'Added'], ['name', 'Name'], ['phone', 'Phone'], ['status', 'Status'], ['city', 'Location'], ['owner', 'Claimed by'], ['remark', 'Remark'], ['appt', 'Appt'], ['cb', 'Call back']];
-const LW = { date: 92, phone: 112, status: 96, owner: 174, appt: 128, cb: 136 }; // fixed px; name/location/remark share the rest
+const LW = { date: 92, phone: 128, status: 96, owner: 174, appt: 128, cb: 136 }; // fixed px; name/location/remark share the rest
 let LF = { q: '', status: '', active: 'active', city: '', appt: '', own: '', sort: 'created', dir: -1, edit: false };
 let LHIDE = []; try { LHIDE = JSON.parse(localStorage.lcols || '[]'); } catch (e) { }
 // speed: build each date formatter once (toLocaleDateString with options builds a new one on every call — seconds on a 4,000-row table)
@@ -918,10 +918,11 @@ async function pgLeads() {
     const QE = ['remark', 'appt']; // always editable inline
     const ed = (l, f, html, title) => `<td data-f="${f}" class="${w && l.can_edit && (LF.edit || QE.includes(f)) ? 'qe' : ''}" title="${esc(title || '')}">${html}</td>`;
     const loc = l => { const c = l.city || '', o = l.location || l.address || ''; return o && o.toLowerCase() !== c.toLowerCase() ? (c ? c + ' · ' + o : o) : c; };
+    const canCall = l => l.can_edit && /\d{6}/.test(l.phone || '');
     const cell = {
       date: l => `<td class="dt" title="${esc(dmy(l.created) + (l.added_by ? ' · added by ' + l.added_by : ''))}">${dshort(l.created)}<small>${esc(l.added_by || '')}</small></td>`,
-      name: l => ed(l, 'name', `<div class="nm">${l.notify ? '<span class="ndot" title="New lead — not contacted yet"></span>' : ''}${isWebSrc(l.source) ? '<i class="i i-globe webi" role="img" aria-label="Website enquiry" title="Website enquiry"></i>' : ''}<b>${esc(l.name)}</b>${BA() ? '' : ltBadge(l.lead_type || (l.meta_id || l.source === 'Meta Ads' ? 'meta' : 'office'))}${l.referrer_name ? `<span class="pill rfr-by" title="Referred by ${esc(l.referrer_name)}"><i class="i i-userplus"></i>${esc(l.referrer_name)}</span>` : ''}${l.feas != null && !l.customer_id ? '<span class="pill y" title="On Finance › Feasibility fee — becomes a customer when the feasibility is paid">Feasibility</span>' : ''}</div>`, l.name),
-      phone: l => ed(l, 'phone', `<span class="ph">${esc(l.phone)}</span>${l.dup ? dupTag(l.dup) : ''}`), /* Duplicate: under the number it is about */
+      name: l => ed(l, 'name', `<div class="nm">${l.notify ? '<span class="ndot" title="New lead — not contacted yet"></span>' : ''}${isWebSrc(l.source) ? '<i class="i i-globe webi" role="img" aria-label="Website enquiry" title="Website enquiry"></i>' : ''}${LF.edit ? `<b>${esc(l.name)}</b>` : `<b class="lop" data-a="vw" role="button" tabindex="0">${esc(l.name)}</b>`}${BA() ? '' : ltBadge(l.lead_type || (l.meta_id || l.source === 'Meta Ads' ? 'meta' : 'office'))}${l.referrer_name ? `<span class="pill rfr-by" title="Referred by ${esc(l.referrer_name)}"><i class="i i-userplus"></i>${esc(l.referrer_name)}</span>` : ''}${l.feas != null && !l.customer_id ? '<span class="pill y" title="On Finance › Feasibility fee — becomes a customer when the feasibility is paid">Feasibility</span>' : ''}</div>`, l.name),
+      phone: l => ed(l, 'phone', `${canCall(l) && !LF.edit ? `<a class="ph tel" href="tel:${esc(l.phone)}" title="Call ${esc(l.name)}"><i class="i i-phone"></i> ${esc(l.phone)}</a>` : `<span class="ph">${esc(l.phone)}</span>`}${l.dup ? dupTag(l.dup) : ''}`), /* Duplicate: under the number it is about */
       status: l => ed(l, 'status', pill(l.status, stageCls(l.status))),
       city: l => ed(l, 'city', `<span class="clip">${esc(loc(l))}</span>`, loc(l)),
       owner: l => `<td class="ownc">${ownerCellRow(l)}</td>`,
@@ -934,12 +935,12 @@ async function pgLeads() {
         return ed(l, 'remark', l.remark || n ? `<span class="rmh-c"><span class="rmtx">${txt}</span>${hb}</span>` : txt, [l.remark, an ? 'Appointment note: ' + l.appt_note : ''].filter(Boolean).join('\n')); },
       appt: l => ed(l, 'appt', apptBadge(l)),
       cb: l => `<td data-cb="1" class="cbc${w && l.can_edit ? ' qe' : ''}">${cbBadge(l)}</td>` };
-    const acts = l => !l.can_edit ? `<button class="ib" title="View" data-a="vw"><i class="i i-eye"></i></button>`
-      : `${discBtn(l.id, 1)}${l.phone ? '<a class="ib apcall" title="Call" href="tel:' + esc(l.phone) + '"><i class="i i-phone"></i></a>' : ''}${APPLITE && l.phone && !BA() ? '<a class="ib apwa" title="WhatsApp" href="https://wa.me/' + waNum(l.phone) + '"><i class="i i-whatsapp"></i></a>' : ''}${l.q_ids && canR('quotes') ? '<button class="ib" title="Show quotation" data-a="qv"><i class="i i-receipt"></i></button>' : ''}<button class="ib" title="View / edit" data-a="vw"><i class="i i-eye"></i></button><button class="ib" title="More actions" data-a="more"><i class="i i-dots"></i></button>`;
+    /* like the Customers list: the discussion, everything else in the ⋯ menu; the name opens the lead and the number calls */
+    const acts = l => `${l.can_edit ? discBtn(l.id, 1) : ''}<button class="ib" title="View, call, edit and more" aria-label="More actions" data-a="more"><i class="i i-dots"></i></button>`;
     const rowHtml = l => `<tr data-id="${l.id}"${DISC.lsum[l.id] ? ' class="ldlive" title="Team discussion going on"' : isWebSrc(l.source) ? ' class="ldweb"' : ''}>${show.map(([k]) => cell[k](l)).join('')}<td class="lact">${acts(l)}</td></tr>`;
     const tb = $('#ltb'); let n = Math.min(rows.length, Math.max(LAZY_FIRST, reset === true ? 0 : shown));
-    tb.innerHTML = `<colgroup>${show.map(([k]) => `<col class="lc-${k}"${LW[k] ? ` style="width:${LW[k] + (k === 'owner' && TOUCH() ? 34 : 0)}px"` : ''}>`).join('')}<col style="width:${(TOUCH() ? 4 * IBW() + 16 : isAdm() ? 136 : 128) + (canR('quotes') && rows.some(x => x.q_ids) ? IBW() : 0)}px"></colgroup>
-      <thead><tr>${show.map(([k, t]) => `<th data-sort="${sk(k)}">${t}<span class="so">${LF.sort === sk(k) ? (LF.dir > 0 ? '↑' : '↓') : '⇅'}</span></th>`).join('')}<th class="right">Actions</th></tr></thead>
+    tb.innerHTML = `<colgroup>${show.map(([k]) => `<col class="lc-${k}"${LW[k] ? ` style="width:${LW[k] + (k === 'owner' && TOUCH() ? 34 : 0)}px"` : ''}>`).join('')}<col style="width:${2 * IBW() + (TOUCH() ? 14 : 24)}px"></colgroup>
+      <thead><tr>${show.map(([k, t]) => `<th data-sort="${sk(k)}">${t}<span class="so">${LF.sort === sk(k) ? (LF.dir > 0 ? '↑' : '↓') : '⇅'}</span></th>`).join('')}<th class="right" aria-label="Actions"></th></tr></thead>
       <tbody>${rows.slice(0, n).map(rowHtml).join('') || `<tr><td colspan="${show.length + 1}" class="mut">No leads match</td></tr>`}</tbody>`;
     if (reset === true && tb.parentElement) tb.parentElement.scrollTop = 0; // new sort / filter / search starts at the top
     $$('#ltb th[data-sort]').forEach(h => h.onclick = () => { const k = h.dataset.sort; LF.dir = LF.sort === k ? -LF.dir : (k === 'created' ? -1 : 1); LF.sort = k; draw(true); });
@@ -950,6 +951,7 @@ async function pgLeads() {
       { const h = $('[data-rmh]', tr); if (h) h.onclick = e => { e.stopPropagation(); remarkHist(l); }; }
       if (w && l.can_edit) $$('td[data-cb]', tr).forEach(td => td.onclick = () => callbackBox(l));
       $$('[data-a]', tr).forEach(b => b.onclick = e => { e.stopPropagation(); act(b.dataset.a, l, b); });
+      { const o = $('.lop', tr); if (o) o.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); o.click(); } }; }
     });
     bind([...tb.tBodies[0].rows]); shown = n;
     lazyMore(tb, step => { const body = tb.tBodies[0], from = body.rows.length, next = rows.slice(n, n + step);
@@ -968,7 +970,7 @@ async function pgLeads() {
     if (a === 'wa') waOpen({ name: l.name, phone: l.phone, lead_id: l.id });
     if (a === 'ds') discOpen({ lead_id: l.id });
     if (a === 'qv' && typeof qmShowQuote === 'function') qmShowQuote(String(l.q_ids || '').split(','), l.name);
-    if (a === 'vw' || a === 'ed') leadModal(l.id);
+    if (a === 'vw') leadModal(l.id);
     if (a === 'rm') return remarkBox(l);
     if (a === 'rh') return remarkHist(l);
     if (a === 'cb') return callbackBox(l);
@@ -991,13 +993,13 @@ async function pgLeads() {
   const closeMenu = () => { const m = $('#lmenu'); if (m) m.remove(); };
   const moreMenu = (l, btn) => {
     closeMenu();
-    const items = [l.phone && !BA() ? ['wa', 'whatsapp', 'WhatsApp'] : null, ['rm', 'note', 'Add remark'], ['rh', 'clock', 'Remark history'], ['cb', 'phone', l.callback_at ? 'Call back: ' + cbWhen(l.callback_at) : 'Call back reminder'], ['ed', 'pencil', 'Edit lead'], canW('survey') ? ['sv', 'pin', 'Add to site survey'] : null, l.customer_id ? ['oc', 'user', 'Open customer'] : ['cv', 'userplus', 'Convert to customer'], l.feas != null ? ['feas', 'check', 'On feasibility list'] : ['feas', 'clipboard', 'Add to feasibility'], canW('quotes') ? ['qt', 'receipt', 'Create quotation'] : null, l.q_ids && canR('quotes') ? ['qv', 'file', 'Show quotation'] : null, l.can_edit && !l.customer_id && l.status !== 'Lost' ? ['lost', 'x', 'Mark lost'] : null, l.can_edit && l.status === 'Lost' ? ['reopen', 'refresh', 'Reopen lead'] : null,
+    const items = !l.can_edit ? [['vw', 'eye', 'View lead']] : [['vw', 'eye', 'View / edit lead'], /\d{6}/.test(l.phone || '') ? ['call', 'phone', 'Call'] : null, l.phone && !BA() ? ['wa', 'whatsapp', 'WhatsApp'] : null, ['rm', 'note', 'Add remark'], ['rh', 'clock', 'Remark history'], ['cb', 'bell', l.callback_at ? 'Call back: ' + cbWhen(l.callback_at) : 'Call back reminder'], canW('survey') ? ['sv', 'pin', 'Add to site survey'] : null, l.customer_id ? ['oc', 'user', 'Open customer'] : ['cv', 'userplus', 'Convert to customer'], l.feas != null ? ['feas', 'check', 'On feasibility list'] : ['feas', 'clipboard', 'Add to feasibility'], canW('quotes') ? ['qt', 'receipt', 'Create quotation'] : null, l.q_ids && canR('quotes') ? ['qv', 'file', 'Show quotation'] : null, l.can_edit && !l.customer_id && l.status !== 'Lost' ? ['lost', 'x', 'Mark lost'] : null, l.can_edit && l.status === 'Lost' ? ['reopen', 'refresh', 'Reopen lead'] : null,
       l.assigned_to && (isAdm() || l.assigned_to == ME.id) && leadMovable(l) ? ['unlock', 'lock', l.assigned_to == ME.id ? 'Unclaim (release lead)' : 'Unclaim / unlock (admin)'] : null, canReassignLead(l) ? ['assign', 'users', l.assigned_to ? 'Reassign to…' : 'Assign to…'] : null].filter(Boolean);
     const m = document.createElement('div'); m.id = 'lmenu'; m.className = 'card menu';
-    m.innerHTML = items.map(([a, i, t]) => `<button data-m="${a}"><i class="i i-${i}"></i>${t}</button>`).join('');
+    m.innerHTML = items.map(([a, i, t]) => a === 'call' ? `<a href="tel:${esc(l.phone)}" data-m="call"><i class="i i-phone"></i>${t}</a>` : `<button data-m="${a}"><i class="i i-${i}"></i>${t}</button>`).join('');
     document.body.appendChild(m);
     const r = btn.getBoundingClientRect(), mh = m.offsetHeight;
-    m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px'; m.style.top = (r.bottom + mh + 8 > innerHeight ? r.top - mh - 6 : r.bottom + 6) + 'px';
+    m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px'; m.style.top = Math.max(8, r.bottom + mh + 8 <= innerHeight ? r.bottom + 6 : r.top - mh - 6 >= 8 ? Math.min(r.top - mh - 6, innerHeight - mh - 8) : innerHeight - mh - 8) + 'px'; /* no room above or below: as low as it fits */
     $$('[data-m]', m).forEach(b => b.onclick = () => act(b.dataset.m, l));
     setTimeout(() => document.addEventListener('click', function h(e) { if (!m.contains(e.target)) { closeMenu(); document.removeEventListener('click', h); } }), 0);
   };

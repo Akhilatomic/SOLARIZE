@@ -50,7 +50,7 @@ html.navy .nlp{background:#0b1f3b}html.navy .nlp-g{display:none}html.navy .nlp-p
 html.navy .nlp .btn:not(.sec){background:#f2f5f8;color:#0b1f3b;box-shadow:none}html.navy .nlp .btn:not(.sec) .i{background:#0b1f3b}
 
 /* call buttons: flat */
-html.navy .btn.call,html.navy #ltb td.lact .apcall{box-shadow:none}
+html.navy .btn.call{box-shadow:none}
 /* charts drawn with a fixed blue */
 html.navy main [stroke="#0071e3"]{stroke:#2f5d8c}html.navy main [stop-color="#0071e3"]{stop-color:#2f5d8c}html.navy main [stroke="#30a14e"],html.navy main [stroke="#34c759"]{stroke:#3a8257}
 html.navy main [stroke="#5e5ce6"]{stroke:#0b1f3b}html.navy main [stroke="#ececf0"]{stroke:#e3eaf2}
