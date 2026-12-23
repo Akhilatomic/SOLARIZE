@@ -731,6 +731,7 @@ function defaults() {
     'lead_target' => 1000, // leads per month (dashboard: Lead target)
     'customer_target' => 2000, // customers per year (dashboard: Customer target)
     'role_perms' => [],
+    'glass' => 1, // Settings › Company › Glass look (assets/glass.css): 1 = on, for everyone
     'mods_off' => [], // Settings › Modules: the parts switched off (MOD_SWITCHES)
     'ds_categories' => ['Solar Panel', 'On-Grid String Inverter', 'Micro Inverter', 'SolarEdge'],
     'login' => ['tagline' => 'Max speed CRM', 'tank' => 1], /* tank = the goldfish tank is in the sign-in rotation; the wallpapers are rows of login_walls (v94) */

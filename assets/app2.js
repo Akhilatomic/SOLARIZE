@@ -168,6 +168,7 @@ function stgIndex() {
   return [
     ['company', 'cocard', 'Company details', ['Company name', 'GSTIN', 'Quote number prefix', 'Phone', 'Email', 'Address', 'Default quotation terms']],
     ['company', 'stg-bank', 'Bank account', ['Bank details', 'Bank name', 'Account name', 'Account number', 'IFSC code']],
+    ['company', 'stg-glass', 'Glass look', ['Theme', 'Appearance', 'Colours', 'Background', 'Transparent panels']],
     ['company', 'stg-login', 'Sign-in screen', ['Login page', 'Sign-in wallpapers', 'Background image', 'Wallpaper', 'Goldfish tank', 'Tagline under the logo', 'Darkness']],
     ['rates', 'stg-rates', 'Rates & targets', ['Default GST %', 'Monthly lead target', 'Yearly customer target', 'Subsidy per kW', '3rd kW subsidy', 'Subsidy cap']],
     ...Object.keys(STG_LISTS).map(k => [STG_LISTS[k][3], 'stg-' + k, STG_LISTS[k][0], S[k] || []]),
@@ -330,6 +331,8 @@ function stgPanes(adm) {
        ${act('<button class="btn" id="s-co">Save company</button>')}</div>
       <div class="card" id="stg-bank"><h3>Bank account</h3><p class="stg-hint">Printed on quotations and tax bills, and used in payment reminders and the bank’s report. A quotation that is already saved keeps the account it was saved with.</p>
        <div id="stgbank"><p class="mut">Loading…</p></div></div>
+      <div class="card" id="stg-glass"><h3>Glass look</h3><p class="stg-hint">For everyone who uses the CRM. Quotations, bills and other printed papers do not change.</p>
+       <label class="stg-mod"><span><b>Use the glass look</b><small>See-through panels over a soft coloured background. Switch it off to go back to the plain look.</small></span><span class="sw"><input type="checkbox" role="switch" id="s-glass" ${S.glass ? 'checked' : ''} ${dis} aria-label="Use the glass look"><span class="swt"></span></span></label></div>
       <div class="card" id="stg-login"><div class="swp-hd"><div><h3>Sign-in screen</h3><p class="stg-hint">Wallpapers: each time the sign-in page opens, a device shows the next one that is on. Wide landscape photos work best (JPG, PNG or WebP); they are made lighter before they upload so the page opens fast on phones.</p></div>
         ${adm ? '<button class="btn sec" id="swpadd"><i class="i i-upload"></i> Add wallpapers</button>' : ''}</div>
        <div class="swp-bar" id="swpbar" role="status" aria-live="polite" hidden></div>
@@ -438,6 +441,8 @@ async function pgSettings() {
     $('#lgsv').onclick = async () => { await put('login', { tagline: $('#lgtag').value }); await done('Tagline saved'); $('#lgtag').value = (S.login || {}).tagline || ''; };
     /* the Company card itself — $('.card') is the hidden bell panel and once saved an empty record */
     $('#s-co').onclick = async () => { await put('company', collect($('#cocard'))); await done('Company details saved'); $$('#cocard [data-k]').forEach(e => e.value = S.company[e.dataset.k] ?? ''); };
+    $('#s-glass').onchange = async e => { const x = e.target, on = x.checked; x.disabled = true;
+      try { await put('glass', on ? 1 : 0); glassLook(on); await done(on ? 'Glass look is on' : 'Glass look is off'); } catch (err) { x.checked = !!S.glass; } x.disabled = false; };
     $('#s-rates').onclick = async () => { await put('gst_rate', +$('#s-gst').value); await put('lead_target', +$('#s-tgt').value || 1000); await put('customer_target', +$('#s-ctgt').value || 2000);
       await put('subsidy_rates', { per_kw_first2: +$('#s-r1').value, third_kw: +$('#s-r2').value, cap: +$('#s-r3').value }); await done('Rates and targets saved'); };
     $$('[data-sl]').forEach(b => b.onclick = async () => { await put(b.dataset.sl, arr(b.dataset.sl)); await done(STG_LISTS[b.dataset.sl][0] + ' saved'); });

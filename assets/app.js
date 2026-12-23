@@ -69,6 +69,15 @@ const LAZY_FN = { login: ['lgView'], cust: ['custImport'], mail: ['startMail', '
   svc: ['sdkProfileTab', 'sdkNewTicket', 'sdkWaHand', 'sdkClaimView'], audit: ['alogView'] };
 const LAZY_GOT = {}; /* group or address -> promise */
 const lazyUrls = g => [...document.querySelectorAll(`link[data-lazy="${g}"]`)].map(l => l.getAttribute('href'));
+/* Glass look (assets/glass.css; Settings › Company): a class on <html>. The choice is kept in this browser too, so the right look is there
+   from the first moment, before the settings have been read. From a menu tab it is set in the main window and every other tab as well. */
+const glassKept = () => { try { return localStorage.glass === '1'; } catch (e) { return false; } };
+function glassLook(on) {
+  try { localStorage.glass = on ? '1' : '0'; } catch (e) { }
+  const w = FRAME ? parent : window;
+  [w, ...[...w.document.querySelectorAll('.mt-f')].map(f => f.contentWindow)].forEach(x => { try { x.document.documentElement.classList.toggle('glass', !!on); } catch (e) { } });
+}
+if (typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.toggle('glass', glassKept());
 function lazyFile(u) {
   return LAZY_GOT[u] || (LAZY_GOT[u] = new Promise((ok, bad) => { const s = document.createElement('script'); s.src = u; s.async = false; /* run in the order they are added */
     s.onload = ok; s.onerror = () => { s.remove(); bad(new Error('This part of the CRM could not be loaded. Check the internet connection and reload the page.')); }; document.head.appendChild(s); }));
@@ -188,6 +197,7 @@ async function boot(pre) {
     loginView(s.setup, s.brand || {}); if (typeof idleSignedOut === 'function') idleSignedOut(); return; }
   if (!FRAME && s.settings) window.BOOT_ST = { at: Date.now(), s: JSON.stringify(s) };
   ME = s.user; S = s.settings || await api('settings', 'get');
+  if (!!S.glass !== glassKept() || !document.documentElement.classList.contains('glass') === !!S.glass) glassLook(!!S.glass);
   STAY = (+s.stay || 0) * 1000; /* a remembered device (7 days) or a phone signed in for the day: no sign-out for inactivity before this time (app38.js) */
   APP_INFO = s.app || {};
   if (APPLITE) { STAY = Date.now() + 3650 * 864e5; /* the app stays signed in until Sign out */
