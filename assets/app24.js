@@ -1517,7 +1517,7 @@ var KD = (function () {
      A clause number hangs in the margin; a heading never ends a page; the signatures stay together on the last page.
      {field} in the wording is filled from the document's fields; an empty one prints a blank line to fill by hand. */
   K.AGR = [
-    ['t', '', 'Agreement Between Applicant and the registered/empanelled Vendor for installation of rooftop solar system in residential house of the Applicant under simplified procedure of Rooftop Solar Programme PMSGMBY'],
+    ['t', '', 'Agreement between Consumer & Vendor for installation of grid connected rooftop solar (RTS) project under PM\u00A0–\u00A0Surya Ghar: Muft Bijli Yojana'],
     ['p', '', 'This agreement is executed on {date} for design, installation, commissioning and five years comprehensive maintenance of rooftop solar system to be installed under simplified procedure of Rooftop Solar Programme Ph-II.'],
     ['c', '', 'Between'],
     ['p', '', '{name} having residential electricity connection with consumer number {consumer_no} from DISCOM residing at {address} (hereinafter referred as Applicant).'],
