@@ -566,24 +566,10 @@ async function pgDashboard() {
   const gauge = gaugeOf(+d.leads_month || 0, +d.lead_target || 1000, 'leads in ' + mName, '#0071e3') + gaugeOf(+d.cust_year || 0, +d.customer_target || 2000, 'customers in ' + new Date().getFullYear(), '#5e5ce6');
   const lst = (arr, fn, empty) => arr.length ? `<div class="scroll">${arr.map(fn).join('')}</div>` : `<p class="mut">${empty}</p>`;
   const head = (t, extra = '') => `<div class="ch"><h3>${t}</h3>${extra}</div>`;
-  /* daily summary tiles: only the ones with something waiting (a tile with 0 is hidden; nothing at all → "all clear") */
-  const feeDue = k => (d.fees_due || []).filter(f => f.kind === k);
-  const sumTiles = [['<i class="i i-calendar"></i>', d.due_today, 'Follow-ups today', 'today'], ['<i class="i i-alert"></i>', d.overdue, 'Overdue', 'overdue'],
-    BA() ? ['<i class="i i-project"></i>', d.proj_active, 'Active projects', 'projects'] : ['<i class="i i-card"></i>', d.dues.length, 'Payments due', 'dues'],
-    ['<i class="i i-folder"></i>', d.kseb_pending.length, 'Docs pending', 'docs'],
-    ['<i class="i i-clipboard"></i>', feeDue('feasibility').length, 'Feasibility fee pending', 'fee-feasibility'], ['<i class="i i-receipt"></i>', feeDue('registration').length, 'Registration fee pending', 'fee-registration'],
-    /* Service desk (api/ops.php svc_dash_counts; only sent to people with Service desk access) */
-    ['<i class="i i-tool"></i>', d.svc_open, 'Open service tickets', 'svc'], ['<i class="i i-tool"></i>', d.svc_overdue, 'Service tickets overdue', 'svc-overdue'],
-    ['<i class="i i-tool"></i>', modOn('svc_amc') ? d.amc_due : 0, 'AMC visits due', 'svc-amc'], ['<i class="i i-tool"></i>', d.my_jobs_today, 'My service visits today', 'svc-jobs'],
-    /* Staff tasks (api/tasks.php tsk_dash_counts): mine, open */
-    ['<i class="i i-todo"></i>', d.tasks_today, 'My tasks today', 'tasks'], ['<i class="i i-todo"></i>', d.tasks_overdue, 'My tasks overdue', 'tasks-overdue']]
-    .filter(t => +t[1] > 0);
   $('#main').innerHTML =`<div class="dhead"><div><h2>Hello${noName ? '' : ', ' + esc(first)}!${noName ? ' <button class="btn sec sm dnm" id="dnm" type="button" title="The CRM greets you and signs your work with this name"><i class="i i-pencil"></i> Add your name</button>' : ''}</h2><div class="mut">${BA() ? 'Here’s how your leads and customers are doing today.' : 'Here’s how Jasper Solar is doing today.'}</div></div><div class="dhr">${QA.length ? `<div class="dqa">${QA.map(q => `<button class="btn sec sm" data-qa="${q[0]}"><i class="i i-plus"></i> ${q[1]}</button>`).join('')}</div>` : ''}<div class="dteam" id="dteam" role="button" tabindex="0" title="Who is online"></div><div class="mut dtime">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div></div>
   <div class="dg">
    <div class="s8" id="newleads"></div>
-   <div class="s4 card"><div style="display:flex;gap:12px;align-items:center"><div class="avatar"><i class="i i-calendar"></i></div><div><b style="font-size:16px">Today</b><div class="mut u-fs12">What is waiting for you</div></div></div>
-    ${sumTiles.length ? `<div class="grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">${sumTiles.map(([i, n, l, k], x) => `<div class="tile go" role="button" tabindex="0" data-dt="${k}" title="Open ${esc(l.toLowerCase())}"${x === sumTiles.length - 1 && x % 2 === 0 ? ' style="grid-column:1/-1"' : ''}><span>${i}</span><div><b>${n}</b><small>${l}</small></div><i class="i i-chev tgo"></i></div>`).join('')}</div>` : '<div class="mut" style="font-size:13px;margin-top:14px"><i class="i i-check"></i> Nothing pending — all clear</div>'}
-    ${d.overdue ? `<div class="warn"><span>${d.overdue + ' follow-up' + (d.overdue > 1 ? 's are' : ' is') + ' overdue'}</span><button class="btn sm" id="vod">View Overdue</button></div>` : ''}</div>
+   <div class="s4 card" id="cal"></div>
 
    ${card('<i class="i i-target"></i>', 'Active Leads', d.leads_total, d.leads_today, vs(d.leads_vs), '', '#/leads')}${card('<i class="i i-users"></i>', 'Customers', d.cust_total, d.cust_today, vs(d.cust_vs), '', '#/customers')}${card('<i class="i i-project"></i>', 'Active Projects', d.proj_active, d.proj_today, vs(d.proj_vs), '', '#/projects')}${card('<i class="i i-alert"></i>', 'Overdue Follow-ups', d.overdue, d.due_today, d.due_today + ' due today', '', '#/leads')}
 
@@ -600,10 +586,9 @@ async function pgDashboard() {
    <div class="${BA() ? 's4' : 's3'} card dtop">${head('Lead by Source')}${src}</div>
    <div class="s3 card dtop ${BA() ? 'hide' : ''}" style="text-align:center">${head('Targets')}<div class="tggs">${gauge}</div></div>
 
-   <div class="s4 card dtop">${head('Lead → Customer Conversion', `<b style="font-size:24px;color:var(--ok)">${conv}%</b>`)}<div class="mut" style="font-size:12px;margin-bottom:10px">${d.converted} of ${d.leads_all} leads converted</div><div class="prog" style="height:10px"><i style="width:${Math.min(100, conv)}%"></i></div>
+   <div class="s6 card dtop">${head('Lead → Customer Conversion', `<b style="font-size:24px;color:var(--ok)">${conv}%</b>`)}<div class="mut" style="font-size:12px;margin-bottom:10px">${d.converted} of ${d.leads_all} leads converted</div><div class="prog" style="height:10px"><i style="width:${Math.min(100, conv)}%"></i></div>
      <h3 class="u-mt20">Projects by stage</h3>${bars(d.stages.map(s => [s.stage, s.n]), S.project_stages)}</div>
-   <div class="s4 card" id="cal"></div>
-   <div class="s4 card">${head(BA() ? 'Your Recent Activity' : 'Recent Activity')}${lst(d.recent, r => `<div class="act"><b>${esc(r.name || r.user)}</b> ${esc(recentTxt(r))} <span class="mut">${esc(r.detail || '')}</span><br><small>${recentWhen(r.created)}</small></div>`, 'No recent activity')}</div>
+   <div class="s6 card">${head(BA() ? 'Your Recent Activity' : 'Recent Activity')}${lst(d.recent, r => `<div class="act"><b>${esc(r.name || r.user)}</b> ${esc(recentTxt(r))} <span class="mut">${esc(r.detail || '')}</span><br><small>${recentWhen(r.created)}</small></div>`, 'No recent activity')}</div>
 
   </div>`;
   if ($('#dfeas')) dashFeas($('#dfeas'));
@@ -618,54 +603,43 @@ async function pgDashboard() {
       const an = $('#acct .acn'); if (an && an.firstChild) an.firstChild.textContent = r.name; const ab = $('#acm .acmh b'); if (ab) ab.textContent = r.name; $$('#pwb .acav').forEach(e => e.innerHTML = avImg(ME.id, ME.avatar, ME.name)); } catch (e) { }
   };
   $$('[data-qa]').forEach(b => b.onclick = () => { const q = b.dataset.qa; if (q === 'new') leadModal(0); else if (q === 'quote') { sessionStorage.removeItem('lead2quote'); location.hash = '#/quotes/new'; } else if (q === 'cust') customerModal(0); else if (q === 'proj') startModal({}); });
-  if ($('#vod')) $('#vod').onclick = () => { LF.appt = 'overdue'; LF.active = 'active'; location.hash = '#/leads'; };
-  /* daily summary tiles: follow-ups open the leads filtered to them; payments due and docs pending open their list,
-     where a project opens its Payments (overview) or KSEB documents tab */
-  const dashList = (title, rows, row, empty) => {
-    const m = modal(`<div class="dlh"><h2>${title}</h2><span class="pill">${rows.length}</span><span class="sp"></span><button class="lvx" id="dlx" aria-label="Close"><i class="i i-x"></i></button></div>
-      ${rows.length ? `<div class="dll">${rows.map((p, i) => `<button class="dlr" data-i="${i}">${row(p)}<i class="i i-chev"></i></button>`).join('')}</div>` : `<p class="mut">${empty}</p>`}`);
-    $('#dlx', m).onclick = () => m.remove();
-    return m;
-  };
-  const tileGo = k => {
-    if (k === 'today' || k === 'overdue') { LF.appt = k; LF.active = 'active'; location.hash = '#/leads'; return; }
-    if (k === 'projects') { location.hash = '#/projects'; return; }
-    if (k === 'tasks' || k === 'tasks-overdue') { if (typeof TSKP !== 'undefined') { TSKP.tab = 'mine'; TSKP.q = ''; } location.hash = '#/tasks'; return; }
-    if (k.startsWith('svc')) { /* app62.js reads #/service/<tab> and #/service/overdue */
-      if (k === 'svc' && typeof SDK !== 'undefined') Object.assign(SDK.f, { status: 'active', overdue: 0 });
-      location.hash = { svc: '#/service/tickets', 'svc-overdue': '#/service/overdue', 'svc-amc': '#/service/amcdue', 'svc-jobs': '#/service/jobs' }[k]; return; }
-    if (k === 'dues') {
-      const m = dashList('Payments due', d.dues, p => `<span><b>${esc(p.customer || p.title)}</b><small class="mut">${esc(p.title)}</small></span><b class="over">${inr(p.due)}</b>`, 'No payments due');
-      $$('.dlr', m).forEach(b => b.onclick = () => { m.remove(); TAB.proj = 'overview'; location.hash = '#/projects/' + d.dues[+b.dataset.i].id; });
-    }
-    if (k === 'docs') {
-      const m = dashList('KSEB documents pending', d.kseb_pending, p => `<span><b>${esc(p.customer || p.title)}</b><small class="mut">${esc(p.title)}</small></span><span class="pill">${p.done}/${p.total} done</span>`, 'All KSEB documents are complete');
-      $$('.dlr', m).forEach(b => b.onclick = () => { m.remove(); TAB.proj = 'kseb'; location.hash = '#/projects/' + d.kseb_pending[+b.dataset.i].id; });
-    }
-    if (k.startsWith('fee-')) { /* unpaid KSEB fee → its Finance list, searched to that customer and showing every status */
-      const kind = k.slice(4), rows = feeDue(kind), title = kind === 'feasibility' ? 'Feasibility fee pending' : 'Registration fee pending';
-      const m = dashList(title, rows, f => `<span><b>${esc(f.customer)}</b><small class="mut">${esc(f.phone || '')}${+f.amount ? ' · ' + inr(f.amount) : ''}</small></span><span class="pill ${+f.demanded ? 'b' : ''}">${+f.demanded ? 'Demanded' : 'Not demanded'}</span>`, 'Nothing pending');
-      $$('.dlr', m).forEach(b => b.onclick = () => { m.remove(); if (typeof FEEQ !== 'undefined') { FEEQ.q = rows[+b.dataset.i].customer || ''; FEEQ.f[kind] = 'all'; } location.hash = '#/fees/' + kind; });
-    }
-  };
-  $$('[data-dt]').forEach(t => { t.onclick = () => tileGo(t.dataset.dt); t.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tileGo(t.dataset.dt); } }; });
   /* Who's online: names come with the next presence check (it asks for them while #dteam is on the page) */
   dashTeam(); if (typeof presBeat === 'function') presBeat();
-  // calendar with appointment dots
-  let cm = new Date(); cm.setDate(1); let sel = today();
-  const drawCal = () => {
-    const y = cm.getFullYear(), mo = cm.getMonth(), start = (new Date(y, mo, 1).getDay() + 6) % 7, dim = new Date(y, mo + 1, 0).getDate(), by = {};
-    d.appts.forEach(a => (by[a.d] = by[a.d] || []).push(a));
-    const cells = []; for (let i = 0; i < start; i++) cells.push(''); for (let i = 1; i <= dim; i++) cells.push(`${y}-${String(mo + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`);
-    const ev = by[sel] || [];
-    $('#cal').innerHTML = `<div class="calw"><div><div class="ch"><h3><a href="#/calendar" style="color:inherit">Calendar</a></h3><a class="btn sec sm" href="#/calendar">Open</a><span class="sp"></span><button class="btn sec sm" id="cp">‹</button><b class="u-fs13">${cm.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</b><button class="btn sec sm" id="cn">›</button></div>
-     <div class="cg">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(x => `<i class="mut">${x}</i>`).join('')}${cells.map(c => c ? `<button class="cd ${c === today() ? 'tdy' : ''} ${c === sel ? 'sel' : ''}" data-d="${c}">${+c.slice(8)}${by[c] ? '<u></u>' : ''}</button>` : '<span></span>').join('')}</div></div>
-     <div class="cev"><b>${new Date(sel + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}</b> <small class="mut">${ev.length} appointment${ev.length === 1 ? '' : 's'}</small>
-      ${ev.map(e => `<div class="act"><a href="#/leads">${esc(e.name)}</a><br><small>${esc(e.status)}</small></div>`).join('') || '<p class="mut u-fs13">No appointments scheduled.</p>'}</div></div>`;
-    $('#cp').onclick = () => { cm.setMonth(cm.getMonth() - 1); drawCal(); }; $('#cn').onclick = () => { cm.setMonth(cm.getMonth() + 1); drawCal(); };
-    $$('.cd').forEach(b => b.onclick = () => { sel = b.dataset.d; drawCal(); });
+  const odc = $('.dg a.sc .i-alert'); if (odc && d.overdue) odc.closest('a').onclick = () => { LF.appt = 'overdue'; LF.active = 'active'; }; /* the link opens Leads, on the overdue ones */
+  dashCal(d.appts); renderNewLeads();
+}
+/* dashboard calendar (owner 2026-12-23, in the place of the "Today" card): the month with a dot in the colour of each kind of entry, and the
+   chosen day under it. The same entries and windows as the Calendar page (app5.js); without access to it, the lead appointments only. */
+async function dashCal(appts) {
+  const box = $('#cal'), full = canR('calendar'), cm = pdate(today()); cm.setDate(1); let sel = today(), items = [], turn = 0;
+  const draw = () => {
+    const y = cm.getFullYear(), mo = cm.getMonth(), dim = new Date(y, mo + 1, 0).getDate(), td = today();
+    const on = c => items.filter(i => i.date <= c && i.endDate >= c), ev = on(sel);
+    const cells = [...Array((cm.getDay() + 6) % 7).fill(''), ...Array.from({ length: dim }, (_, i) => ymd(new Date(y, mo, i + 1)))];
+    box.innerHTML = `<div class="ch dcal-h"><h3>${full ? '<a href="#/calendar" title="Open the Calendar page">Calendar</a>' : 'Calendar'}</h3><button class="btn sec sm" id="cp" aria-label="Previous month">‹</button><b class="dcal-m">${cm.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}</b><button class="btn sec sm" id="cn" aria-label="Next month">›</button></div>
+     <div class="cg">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(x => `<i class="mut">${x}</i>`).join('')}${cells.map(c => { if (!c) return '<span></span>'; const n = on(c);
+      return `<button class="cd ${c === td ? 'tdy' : ''} ${c === sel ? 'sel' : ''}" data-d="${c}" aria-label="${pdate(c).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}, ${n.length} scheduled">${+c.slice(8)}${n.length ? `<span class="dcal-ds">${[...new Set(n.map(i => i.cls))].slice(0, 3).map(k => `<em class="t-${k}"></em>`).join('')}</span>` : ''}</button>`; }).join('')}</div>
+     <div class="cev"><div class="dcal-d"><b>${sel === td ? 'Today' : pdate(sel).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</b><small class="mut">${ev.length ? ev.length + ' scheduled' : ''}</small>${canW('calendar') && full ? '<button class="btn sec sm" id="cadd"><i class="i i-plus"></i> Add</button>' : ''}</div>
+      <div class="dcal-l">${ev.map(i => `<div class="sitem" role="button" tabindex="0" data-k="${i.kind}" data-id="${i.id}"><span class="sdot t-${i.cls}"></span><div><b class="${i.status === 'Done' ? 'done' : ''} ${i.status === 'Cancelled' ? 'cxl' : ''}">${esc(i.title)}</b><small>${i.time ? hm(i.time) + ' · ' : ''}${esc(i.type)}</small></div></div>`).join('') || '<p class="mut u-fs13">Nothing scheduled.</p>'}</div></div>`;
+    const go = n => { cm.setMonth(cm.getMonth() + n); const t = today(); sel = t.slice(0, 7) === ymd(cm).slice(0, 7) ? t : ymd(cm); load(); };
+    $('#cp', box).onclick = () => go(-1); $('#cn', box).onclick = () => go(1);
+    $$('.cd', box).forEach(b => b.onclick = () => { sel = b.dataset.d; draw(); });
+    if ($('#cadd', box)) $('#cadd', box).onclick = async () => { await need('cal'); evModal({ start: sel }); };
+    if (typeof bindItems === 'function' && full) bindItems(box); else $$('.sitem', box).forEach(e => e.onclick = () => leadModal(+e.dataset.id));
+    $$('.sitem', box).forEach(e => e.onkeydown = k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); e.click(); } });
   };
-  drawCal(); renderNewLeads();
+  const load = async () => {
+    const my = ++turn; items = full ? [] : appts.map(a => ({ kind: 'appt', id: a.id, title: a.name, type: 'Lead appointment', cls: 'appt', date: a.d, endDate: a.d, time: '', status: a.status }));
+    draw(); if (!full) return;
+    try {
+      const [r] = await Promise.all([api('calendar', 'list', undefined, `&from=${ymd(cm)}&to=${ymd(new Date(cm.getFullYear(), cm.getMonth() + 1, 0))}`), need('cal')]);
+      if (my !== turn || !box.isConnected) return;
+      const hide = CAL.hide; CAL.data = r; CAL.hide = new Set(); /* every kind here, whatever is switched off on the Calendar page */
+      try { items = calItems().map(i => ({ ...i, cls: CT[i.type] || 'oth' })); } finally { CAL.hide = hide; }
+      draw();
+    } catch (e) { } /* api() has said what went wrong */
+  };
+  load();
 }
 function bars(data, order) {
   const m = Object.fromEntries(data), max = Math.max(1, ...data.map(d => d[1]));

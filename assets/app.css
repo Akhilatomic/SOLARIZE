@@ -220,7 +220,12 @@ main.pg-dashboard{max-width:none;padding-left:28px;padding-right:28px}
 .dg .stat{padding:14px 16px}.dg .stat b{font-size:var(--fs-t1)}
 .dg .sc .line{background:var(--tx);opacity:.15}
 .dg .qa{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
-.dg #cal .cg{max-width:360px;margin:0 auto}.dg #cal .cd{max-height:44px;justify-self:center;width:100%;max-width:44px}
+.dg>#cal{display:flex;flex-direction:column}.dg #cal .ch{margin-bottom:6px}.dg #cal h3 a{color:inherit}.dcal-m{min-width:74px;text-align:center;font-size:var(--fs-c1)}
+.dg #cal .cd{aspect-ratio:auto;height:34px;width:34px;justify-self:center;padding:0 0 4px;border-radius:10px}
+.dcal-ds{position:absolute;left:0;right:0;bottom:4px;display:flex;justify-content:center;gap:2px}.dcal-ds em{width:5px;height:5px;border-radius:50%;background:var(--c)}.cd.sel .dcal-ds em{background:var(--white)}
+.dg #cal .cev{margin-top:8px;padding-top:8px;flex:1;min-height:0}.dcal-d{display:flex;align-items:center;gap:8px;min-height:30px}.dcal-d .btn{margin-left:auto}
+.dcal-l{max-height:138px;overflow-y:auto}.dcal-l p{margin:6px 0 0}
+@media(min-width:761px){.dg>#cal{height:470px}.dg #cal .cev{display:flex;flex-direction:column}.dcal-l{flex:1;min-height:0;max-height:none}.dg #newleads>.card{max-height:470px}} /* the two top cards are level, and stay so whichever day is chosen */
 @media(max-width:1400px){.dg .s2{grid-column:span 4}}
 @media(max-width:1200px){.dg .s3{grid-column:span 6}.dg .s6,.dg .s8{grid-column:span 12}.dg .s4{grid-column:span 6}}
 @media(max-width:760px){.dg .s2,.dg .s3{grid-column:span 6}.dg .s4{grid-column:span 12}main.pg-dashboard{padding-left:14px;padding-right:14px}.dhead{flex-direction:column;align-items:flex-start}}
