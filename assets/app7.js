@@ -150,7 +150,7 @@ async function templateModal(c) {
     await api('wa', 'send_template', { chat_id: c.id, name: t.name, lang: t.lang, params, preview: $('#tpv', m).textContent }); m.remove(); toast('Template sent'); WA.sig = ''; openChat(c.id); loadChats(true); };
 }
 async function datasheetPicker(c) {
-  const d = await api('folder', 'list');
+  const [d] = await Promise.all([api('folder', 'list'), need('folder')]); /* fmPathText (app4.js) */
   const m = modal(`<h2 class="u-mt0">Send a datasheet</h2><input id="dsq2" placeholder="Search…"><div class="dsp" id="dsl">${d.items.map(x => `<button class="dspi" data-d="${x.id}"><i class="i i-file"></i><span><b>${esc(x.title)}</b><small>${esc(fmPathText(d.folders, x.folder_id))}</small></span></button>`).join('') || '<p class="mut">No datasheets in Folder yet.</p>'}</div>
    <div class="bar u-mt10"><button class="btn sec" id="dsx">Close</button></div>`);
   $('#dsq2', m).oninput = e => { const t = e.target.value.toLowerCase(); $$('.dspi', m).forEach(b => b.style.display = b.innerText.toLowerCase().includes(t) ? '' : 'none'); };

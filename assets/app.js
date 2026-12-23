@@ -53,6 +53,37 @@ const PHONE_NOTES = {};
 })();
 /* Menu tabs (app43.js): true inside a tab's page-frame. The outer window keeps the side menu, the top bar and every alert. */
 let FRAME = false; try { FRAME = window !== window.parent && !!window.frameElement && window.frameElement.classList.contains('mt-f') && !!window.parent.TABS; } catch (e) { }
+/* Parts of the CRM that are loaded only when they are needed (owner 2026-12-23: "tune this crm at the max … speed"). index.html lists
+   them as <link data-lazy="group" href="…?v=">: need('docs') runs the group's scripts once, in that order, after the groups it uses.
+     login = the sign-in screen · docs = Quotation maker, KSEB / bank / MNRE papers, Accounts, warranty card and tax bill, reading of papers
+     svcr = the Service desk rules · svc = the Service desk · folder = Folder · audit = Audit log
+   route() loads what a page uses (LAZY_PAGE) before it draws it. Functions that are called from anywhere (LAZY_FN) have a stand-in here
+   that loads the group and then runs the real one, which has taken the stand-in's place by then. A NEW call from a file that is always
+   loaded into one of these groups needs the same: tests/lazy.test.js checks it. */
+const LAZY_USES = { svc: ['docs', 'svcr'] };
+const LAZY_PAGE = { quotes: ['docs'], kseb: ['docs'], bank: ['docs'], mnre: ['docs'], accounts: ['docs'], service: ['svc'], folder: ['folder'], auditlog: ['audit'] };
+const LAZY_ONE = { customers: ['docs', 'svcr'], projects: ['docs'] }; /* one customer / one project; their lists need nothing more */
+const LAZY_FN = { login: ['lgView'], docs: ['qmShowQuote', 'qmKeepLeadQuotes', 'qmOpenSettings', 'acMaterials', 'acTemplates', 'acTplEditor', 'svFormDownload'],
+  svc: ['sdkProfileTab', 'sdkNewTicket', 'sdkWaHand', 'sdkClaimView'], audit: ['alogView'] };
+const LAZY_GOT = {}; /* group or address -> promise */
+const lazyUrls = g => [...document.querySelectorAll(`link[data-lazy="${g}"]`)].map(l => l.getAttribute('href'));
+function lazyFile(u) {
+  return LAZY_GOT[u] || (LAZY_GOT[u] = new Promise((ok, bad) => { const s = document.createElement('script'); s.src = u; s.async = false; /* run in the order they are added */
+    s.onload = ok; s.onerror = () => { s.remove(); bad(new Error('This part of the CRM could not be loaded. Check the internet connection and reload the page.')); }; document.head.appendChild(s); }));
+}
+function need(...gs) {
+  return Promise.all(gs.map(g => LAZY_GOT[g] || (LAZY_GOT[g] = need(...(LAZY_USES[g] || [])).then(() => Promise.all(lazyUrls(g).map(lazyFile))))));
+}
+for (const g in LAZY_FN) for (const n of LAZY_FN[g]) {
+  const wait = window[n] = async (...a) => { try { await need(g); } catch (e) { sayBad(e.message); return; } if (window[n] !== wait) return window[n](...a); };
+}
+/* a while after the CRM has opened, the parts this person can use are fetched into the browser's cache (not run): they open at once later */
+function lazyAhead() {
+  if (FRAME || APPLITE || (navigator.connection && navigator.connection.saveData)) return;
+  const gs = [...(['quotes', 'checklist', 'loans', 'customers', 'accounts'].some(canR) ? ['docs'] : []), 'svcr', ...(canR('service') ? ['svc'] : []), ...(canR('folder') ? ['folder'] : [])];
+  setTimeout(() => gs.flatMap(lazyUrls).forEach(u => { if (LAZY_GOT[u]) return; const l = document.createElement('link'); l.rel = 'prefetch'; l.as = 'script'; l.href = u; document.head.appendChild(l); }), 4000);
+}
+const fdt = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 const MODS = [ // id, label, icon, perm
   ['dashboard', 'Dashboard', '<i class="i i-dashboard"></i>', 'dashboard'], ['calendar', 'Calendar', '<i class="i i-calendar"></i>', 'calendar'], ['tasks', 'Tasks', '<i class="i i-todo"></i>', 'tasks'], ['leads', 'Leads', '<i class="i i-target"></i>', 'leads'], ['survey', 'Site survey', '<i class="i i-pin"></i>', 'survey'], ['customers', 'Customers', '<i class="i i-users"></i>', 'customers'],
   ['projects', 'Project pipeline', '<i class="i i-project"></i>', 'projects'], ['folder', 'Folder', '<i class="i i-file"></i>', 'folder'], ['quotes', 'Quotations', '<i class="i i-receipt"></i>', 'quotes'], ['service', 'Service desk', '<i class="i i-tool"></i>', 'service'],
@@ -131,7 +162,7 @@ async function boot(pre) {
     if (typeof startIdle === 'function') startIdle(); shell(); mountBell(); startMeta(); startDisc(); if (typeof startPresence === 'function') startPresence(); route(); appCall('ready'); /* the app's opening screen may go */ return; }
   if (FRAME) return bootFrame();
   if (typeof startIdle === 'function' && startIdle()) return; /* not used for too long: signing out */
-  shell(); mountBell(); if (typeof startSideFeed === 'function') startSideFeed(); if (typeof startPresence === 'function') startPresence(); if (typeof startFeas === 'function') startFeas(); if (typeof startFeasPop === 'function') startFeasPop(); if (typeof incNoteCheck === 'function') incNoteCheck(); startMeta(); startCal(); startWa(); startHr(); startDisc(); if (typeof startMail === 'function') startMail(); route();
+  shell(); mountBell(); if (typeof startSideFeed === 'function') startSideFeed(); if (typeof startPresence === 'function') startPresence(); if (typeof startFeas === 'function') startFeas(); if (typeof startFeasPop === 'function') startFeasPop(); if (typeof incNoteCheck === 'function') incNoteCheck(); startMeta(); startCal(); startWa(); startHr(); startDisc(); if (typeof startMail === 'function') startMail(); route(); lazyAhead();
 }
 /* the sign-in screen: glass over the sunrise or the owner's login photo, with the sign-in animation (assets/app54.js, login.css) */
 function loginView(setup, brand) { return lgView(setup, brand); }
@@ -233,9 +264,11 @@ async function route() {
   $('#title').innerHTML = t ? `<span class="ft t-${t[0]}">${t[2]}</span><span class="ttl">${esc(t[1])}</span>` : '';
   const main = $('#main'); main.className = 'pg-' + mod; main.innerHTML = typeof moSkeleton === 'function' ? moSkeleton() : '<p class="mut">Loading…</p>';
   navTrack(); /* the Back button above every page */
-  const pages = { dashboard: pgDashboard, leads: pgLeads, customers: id ? pgCustomer : pgCustomers, projects: id ? pgProject : pgPipeline, quotes: id ? pgQuote : pgQuotes, service: id ? pgTicket : pgService, tasks: pgTasks, folder: pgFolder, recycle: pgRecycle, auditlog: pgAuditLog, email: pgEmail, fees: pgFees, calendar: pgCalendar, attendance: pgAttendance, leaves: pgLeaves, survey: id ? pgSurvey : pgSurveys, subsidy: pgSubsidy, kseb: pgKseb, bank: pgBank, mnre: pgMnre, comm: pgComm, referrals: pgReferrals, accounts: pgAccounts, whatsapp: pgWa, ads: pgAds, settings: pgSettings, admin: pgAdmin };
-  const fn = pages[mod] || pgDashboard;
+  const pages = { dashboard: () => pgDashboard, leads: () => pgLeads, customers: () => id ? pgCustomer : pgCustomers, projects: () => id ? pgProject : pgPipeline, quotes: () => id ? pgQuote : pgQuotes, service: () => id ? pgTicket : pgService, tasks: () => pgTasks, folder: () => pgFolder, recycle: () => pgRecycle, auditlog: () => pgAuditLog, email: () => pgEmail, fees: () => pgFees, calendar: () => pgCalendar, attendance: () => pgAttendance, leaves: () => pgLeaves, survey: () => id ? pgSurvey : pgSurveys, subsidy: () => pgSubsidy, kseb: () => pgKseb, bank: () => pgBank, mnre: () => pgMnre, comm: () => pgComm, referrals: () => pgReferrals, accounts: () => pgAccounts, whatsapp: () => pgWa, ads: () => pgAds, settings: () => pgSettings, admin: () => pgAdmin }; /* read only once the page's part is loaded */
   if (t && t[0] !== 'admin' && !canR(t[3])) { main.innerHTML = '<p>Not allowed.</p>'; return; }
+  const uses = [...(LAZY_PAGE[mod] || []), ...(id && LAZY_ONE[mod] || [])];
+  if (uses.length) { try { await need(...uses); } catch (e) { if (nav === ROUTE_N) { main.innerHTML = `<p class="over">${esc(e.message)}</p><button type="button" class="btn" id="lzr"><i class="i i-refresh"></i> Reload</button>`; $('#lzr').onclick = () => location.reload(); } return; } if (nav !== ROUTE_N) return; } /* another page was opened meanwhile */
+  const fn = (pages[mod] || pages.dashboard)();
   try { await fn(id && id !== 'new' ? +id : id); if (nav === ROUTE_N && typeof moPage === 'function') moPage(); } catch (e) { if (!e.error) { if (nav === ROUTE_N) main.innerHTML = `<p class="over">Error: ${esc(e.message || e)}</p>`; console.error(e); } }
 }
 
