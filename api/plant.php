@@ -93,6 +93,39 @@ function plant_serial_msg(array $c) {
   return 'Serial number ' . $c[0] . ' is already saved for ' . ($o ? $o['name'] . ' (' . $c[2] . ')' : 'another customer') . '. Check the serial number.';
 }
 
+/* Service desk › Duplicate serials (owner, 2026-12-23: "introduce to find duplicate serial number … for inverter and panels").
+   Every inverter and panel serial saved more than once: in two or more customers' plants (where 'customers'), or twice in one plant
+   (where 'plant'; saved before plant/save refused that). Serials compare as plant_sn (case, spaces and dashes ignored).
+   A copy in a customer the user may not see (a business associate's view) shows as "Another customer", with no details; a group with
+   no copy the user may see is left out. Returns ['groups' => [...], 'checked' => [plants, inverters, panels]]. */
+function plant_serial_dups(): array {
+  $all = []; $n = ['plants' => 0, 'inverters' => 0, 'panels' => 0];
+  foreach (rows('SELECT p.customer_id, p.data, p.updated, p.updated_by, c.name, c.phone, c.district FROM plant p JOIN customers c ON c.id=p.customer_id ORDER BY c.name COLLATE NOCASE, p.customer_id') as $r) {
+    $d = json_decode((string)$r['data'], true) ?: []; $any = false;
+    foreach (['inverters' => 'Inverter', 'panels' => 'Panel'] as $k => $l) foreach (array_values((array)($d[$k] ?? [])) as $i => $x) {
+      $s = trim((string)(is_array($x) ? ($x['serial'] ?? '') : '')); $sn = plant_sn($s); if ($sn === '') continue;
+      $n[$k]++; $any = true;
+      $what = $k === 'inverters' ? trim(($x['make'] ?? '') . ((float)($x['capacity'] ?? 0) > 0 ? ' · ' . (float)$x['capacity'] . ' kW' : ''), ' ·')
+        : trim(($x['make'] ?? '') . ((float)($x['wattage'] ?? 0) > 0 ? ' · ' . (float)$x['wattage'] . ' Wp' : ''), ' ·');
+      $all[$sn][] = ['customer_id' => (int)$r['customer_id'], 'name' => (string)$r['name'], 'phone' => (string)($r['phone'] ?? ''), 'district' => (string)($r['district'] ?? ''),
+        'item' => $l, 'no' => $i + 1, 'of' => count((array)$d[$k]), 'serial' => $s, 'detail' => $what, 'updated' => (string)($r['updated'] ?? ''), 'updated_by' => (string)($r['updated_by'] ?? '')];
+    }
+    if ($any) $n['plants']++;
+  }
+  $see = is_ba() ? array_flip(array_map('intval', array_column(rows('SELECT id FROM customers c WHERE ' . cust_scope('c')), 'id'))) : null;
+  $groups = [];
+  foreach ($all as $copies) {
+    if (count($copies) < 2) continue;
+    if ($see !== null && !array_filter($copies, fn($c) => isset($see[$c['customer_id']]))) continue;
+    $items = array_unique(array_column($copies, 'item')); $cids = array_unique(array_column($copies, 'customer_id'));
+    if ($see !== null) $copies = array_map(fn($c) => isset($see[$c['customer_id']]) ? $c : ['customer_id' => null, 'name' => 'Another customer', 'phone' => '', 'district' => '', 'item' => $c['item'], 'no' => $c['no'], 'of' => $c['of'], 'serial' => $c['serial'], 'detail' => '', 'updated' => '', 'updated_by' => ''], $copies);
+    $groups[] = ['serial' => $copies[0]['serial'], 'kind' => count($items) > 1 ? 'Inverter and panel' : $items[0], 'where' => count($cids) > 1 ? 'customers' : 'plant', 'customers' => count($cids), 'copies' => $copies];
+  }
+  /* most urgent first: across customers, inverters before panels, then by serial */
+  usort($groups, fn($a, $b) => [$a['where'] !== 'customers', $a['kind'] === 'Panel', strtolower($a['serial'])] <=> [$b['where'] !== 'customers', $b['kind'] === 'Panel', strtolower($b['serial'])]);
+  return ['groups' => $groups, 'checked' => $n];
+}
+
 /* merge a few keys into the stored plant JSON (panels / inverters untouched); returns the new plant data */
 function plant_patch(int $cid, array $kv): array {
   [$d, $r0] = plant_get($cid);
@@ -136,6 +169,10 @@ function handle_plant($a) {
       cap_from_plant($cid, $v);
       audit('plant', 'customers', $cid, count($d['panels']) . ' panels, ' . count($d['inverters']) . ' inverters');
       out(['ok' => true]);
+
+    case 'dups': // every inverter / panel serial saved more than once (Service desk › Duplicate serials)
+      need('customers');
+      out(plant_serial_dups());
 
     case 'serial': // find which customer has a panel / inverter serial number
       need('customers');

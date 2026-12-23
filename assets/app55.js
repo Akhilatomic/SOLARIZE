@@ -500,6 +500,18 @@ const SVC = (() => {
   /* the bell line of the visit reminder keeps the visit day as 20261214 (notifs.ref_id) → '2026-12-14' */
   const eveDay = n => { const s = String(+n || ''); return /^20\d{6}$/.test(s) ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6) : ''; };
 
-  return { repMonth, repHours, repPct, repDelta, eveDay, qr, qrSheet, QR_LABEL, visitLayout, visitPlan, vlSort, vlStop, vlRoute, vlDate, vlRange, vlMap, vlTel, WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
+  /* Duplicate serials (app73.js, server plant/dups): the groups to show for the kind chip ('' all, 'Inverter', 'Panel') and the search
+     (a serial typed with or without spaces / dashes, or a customer's name, phone or place). A mixed group shows under both kinds. */
+  const dupSn = s => String(s || '').toLowerCase().replace(/[\s-]+/g, '');
+  const dupFilter = (groups, f) => {
+    const kind = (f && f.kind) || '', q = String((f && f.q) || '').trim().toLowerCase(), qs = dupSn(q);
+    return (groups || []).filter(g => (!kind || g.kind === kind || g.kind === 'Inverter and panel')
+      && (!q || (qs && dupSn(g.serial).includes(qs)) || (g.copies || []).some(c => [c.name, c.phone, c.district].some(v => String(v || '').toLowerCase().includes(q)))));
+  };
+  /* the counts on the chips: every group, the inverter ones, the panel ones, and the ones across customers */
+  const dupCounts = groups => (groups || []).reduce((a, g) => { a.all++; if (g.kind !== 'Panel') a.Inverter++; if (g.kind !== 'Inverter') a.Panel++; if (g.where === 'customers') a.customers++; return a; },
+    { all: 0, Inverter: 0, Panel: 0, customers: 0 });
+
+  return { dupSn, dupFilter, dupCounts, repMonth, repHours, repPct, repDelta, eveDay, qr, qrSheet, QR_LABEL, visitLayout, visitPlan, vlSort, vlStop, vlRoute, vlDate, vlRange, vlMap, vlTel, WORKS, giveStart, giveVisits, DCR_PERIODS, MONTH_NAMES, dcrPeriod, monthsBetween, agoText, dcrYears, dcrMonths, dcrGroups, dcrCounts, dcrLatest, waTpl, waLang, waOnNoTemplate, CLAIM_STATUSES, CLAIM_ITEMS, CLAIM_FWD, CLAIM_BACK, claimPrev, claimMoves, claimIsBack, claimStep, spareLow, spareStock, feedbackStats, genBackwards, amcEnd, amcInterval, daysBetween, dueTone, billStatus, payNeedsRef, JOB_STATUSES, CHECK_STATES, jobMissing, jobChecklist, jobGroup, STATUSES, DONE, ACTIVE, PRIORITIES, SOURCES, DUE_HOURS, MOVES, WARRANTY_YEARS, canMove, isReopen, dueBy, isOverdue, ymd, addMonths, warranty, nextAmcVisit, lowGen, billTotals, waText };
 })();
 if (typeof module !== 'undefined') module.exports = SVC;

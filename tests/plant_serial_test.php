@@ -86,5 +86,38 @@ $x = call($admin, 'import', 'run', $file);
 chk(($x['rows'][0]['action'] ?? '') === 'skip' && ($x['rows'][1]['action'] ?? '') === 'new', 'the run does the same');
 if ($db) chk(!$db->query("SELECT 1 FROM customers WHERE name='IMPORT CLASH'")->fetchColumn(), 'no customer was made for the skipped record');
 
+echo "\nService desk › Duplicate serials (plant/dups)\n";
+$d0 = call($admin, 'plant', 'dups');
+chk($d0['_code'] === 200 && ($d0['groups'] ?? null) === [], 'no duplicates yet: an empty list');
+chk(($d0['checked']['inverters'] ?? 0) >= 3 && ($d0['checked']['plants'] ?? 0) >= 3, 'it says how many serials it checked');
+if ($db) {
+  /* duplicates saved before the check (written straight into the database, as plant/save now refuses them) */
+  $put = function ($cid, $mut) use ($db) { $row = $db->query('SELECT data FROM plant WHERE customer_id=' . (int)$cid)->fetchColumn(); $d = $row ? json_decode($row, true) : ['panels' => [], 'inverters' => []];
+    $mut($d); $db->prepare('INSERT INTO plant(customer_id,data,updated,updated_by) VALUES(?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(customer_id) DO UPDATE SET data=excluded.data')->execute([$cid, json_encode($d), 'Test']); };
+  $put($b, function (&$d) { $d['inverters'][0]['serial'] = 'st4323 test0001db'; });                                        // B holds A's inverter serial, typed differently
+  $put($b, function (&$d) { $d['panels'] = [['make' => 'P', 'wattage' => '550', 'serial' => 'PNL-B-1'], ['make' => 'P', 'wattage' => '550', 'serial' => 'PNL-B-1']]; }); // twice in B's plant
+  $put($c, function (&$d) { $d['panels'] = [['make' => 'P', 'wattage' => '550', 'serial' => 'PNL-A-1']]; });               // the BA's customer holds A's panel serial
+  $g = call($admin, 'plant', 'dups')['groups'] ?? [];
+  $by = []; foreach ($g as $x) $by[strtolower(str_replace([' ', '-'], '', $x['serial']))] = $x;
+  $iv = $by['st4323test0001db'] ?? null;
+  chk(count($g) === 3, 'three duplicates found: ' . implode(', ', array_column($g, 'serial')));
+  chk($iv && $iv['kind'] === 'Inverter' && $iv['where'] === 'customers' && $iv['customers'] === 2, 'the inverter serial saved for two customers');
+  chk($iv && array_column($iv['copies'], 'name') === ['SERIAL OWNER A', 'SERIAL OWNER B'] && array_column($iv['copies'], 'serial') === ['ST4323-TEST0001-DB', 'st4323 test0001db'], 'both copies, each as it was typed');
+  chk($iv && $iv['copies'][1]['item'] === 'Inverter' && $iv['copies'][1]['no'] === 1 && $iv['copies'][1]['detail'] === 'Solar Edge · 5 kW', "with the inverter's number, make and size");
+  chk(($by['pnlb1']['where'] ?? '') === 'plant' && count($by['pnlb1']['copies'] ?? []) === 2 && array_column($by['pnlb1']['copies'], 'no') === [1, 2], 'a panel serial typed twice in one plant');
+  chk(($by['pnla1']['kind'] ?? '') === 'Panel' && ($by['pnla1']['where'] ?? '') === 'customers', "a panel serial in two customers' plants");
+  chk(($g[0]['kind'] ?? '') === 'Inverter' && ($g[2]['where'] ?? '') === 'plant', 'across customers first, inverters before panels');
+  $bg = call($ba, 'plant', 'dups')['groups'] ?? [];
+  chk(count($bg) === 1 && ($bg[0]['serial'] ?? '') === 'PNL-A-1', "a business associate sees only the duplicates of their own customers");
+  $names = array_column($bg[0]['copies'] ?? [], 'name'); $ids = array_column($bg[0]['copies'] ?? [], 'customer_id');
+  chk(in_array('BA OWN CUSTOMER', $names, true) && in_array('Another customer', $names, true) && !in_array('SERIAL OWNER A', $names, true) && in_array(null, $ids, true), "and not whose the other copy is");
+  /* corrected: the list shrinks */
+  $put($b, function (&$d) { $d['inverters'][0]['serial'] = 'ST4323-TEST0002-DB'; $d['panels'][1]['serial'] = 'PNL-B-2'; });
+  $put($c, function (&$d) { $d['panels'][0]['serial'] = 'PNL-C-1'; });
+  chk((call($admin, 'plant', 'dups')['groups'] ?? null) === [], 'once corrected, the list is empty again');
+} else chk(true, 'skipped (no database path)');
+$ns = actor('nosession');
+chk(call($ns, 'plant', 'dups')['_code'] === 401, 'not signed in: refused');
+
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

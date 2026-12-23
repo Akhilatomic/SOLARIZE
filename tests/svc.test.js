@@ -503,3 +503,28 @@ test('visit reminder: the day kept on the bell line', () => {
   assert.strictEqual(SVC.eveDay(null), '');
   assert.strictEqual(SVC.eveDay(123), '');
 });
+
+/* Service desk › Duplicate serials (app73.js) */
+test('duplicate serials: search and kind filter, chip counts', () => {
+  const cp = (name, item, phone = '', district = '') => ({ customer_id: 1, name, phone, district, item, serial: 'x' });
+  const gs = [
+    { serial: 'ST4323-07506AAB6-DB', kind: 'Inverter', where: 'customers', copies: [cp('YOHANNAN A', 'Inverter', '9000000001', 'Kollam'), cp('SHERIFA BEEVI M', 'Inverter')] },
+    { serial: 'PNL 0001', kind: 'Panel', where: 'plant', copies: [cp('ANU', 'Panel'), cp('ANU', 'Panel')] },
+    { serial: 'MIX-1', kind: 'Inverter and panel', where: 'customers', copies: [cp('BINU', 'Inverter'), cp('CINU', 'Panel')] },
+  ];
+  assert.strictEqual(SVC.dupSn(' St4323 - 07506aab6-DB '), 'st432307506aab6db');
+  assert.deepStrictEqual(SVC.dupCounts(gs), { all: 3, Inverter: 2, Panel: 2, customers: 2 });
+  assert.deepStrictEqual(SVC.dupCounts([]), { all: 0, Inverter: 0, Panel: 0, customers: 0 });
+  const sns = f => SVC.dupFilter(gs, f).map(g => g.serial);
+  assert.deepStrictEqual(sns({}), ['ST4323-07506AAB6-DB', 'PNL 0001', 'MIX-1']);
+  assert.deepStrictEqual(sns({ kind: 'Inverter' }), ['ST4323-07506AAB6-DB', 'MIX-1'], 'a mixed group shows under both kinds');
+  assert.deepStrictEqual(sns({ kind: 'Panel' }), ['PNL 0001', 'MIX-1']);
+  assert.deepStrictEqual(sns({ q: 'st4323 07506' }), ['ST4323-07506AAB6-DB'], 'a serial typed with spaces instead of dashes');
+  assert.deepStrictEqual(sns({ q: 'pnl0001' }), ['PNL 0001'], 'a serial typed without its space');
+  assert.deepStrictEqual(sns({ q: 'sherifa' }), ['ST4323-07506AAB6-DB'], 'by customer name');
+  assert.deepStrictEqual(sns({ q: '9000000001' }), ['ST4323-07506AAB6-DB'], 'by phone');
+  assert.deepStrictEqual(sns({ q: 'kollam' }), ['ST4323-07506AAB6-DB'], 'by place');
+  assert.deepStrictEqual(sns({ q: 'binu', kind: 'Panel' }), ['MIX-1'], 'search and kind together');
+  assert.deepStrictEqual(sns({ q: 'nobody' }), []);
+  assert.deepStrictEqual(SVC.dupFilter(null, {}), []);
+});

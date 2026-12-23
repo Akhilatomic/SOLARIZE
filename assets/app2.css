@@ -2490,3 +2490,18 @@ table.stack.sdk-tbl tr.row{position:relative}
 .lmod .ltf-by{opacity:.8;white-space:nowrap}.lmod .ltf-by::before{content:'· '}
 /* Leads list: the appointment note as one grey line under the remark (owner 2026-12-13) */
 .rmh-c .rmtx{flex:1;min-width:0}#ltb .rmap{margin-top:2px;font-size:12px;color:var(--mut)}
+
+/* Service desk > Duplicate serials (app73.js): one band per serial (red when it is saved for two customers), one row per copy */
+.sds-kinds{display:inline-flex;gap:6px;flex-wrap:wrap}
+.sds-ck{margin:-4px 2px 10px}
+.sds-tbl code,.sds-sn{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+.sds-tbl tr.sds-grp .sds-sn{font-size:14px;font-weight:600;margin-right:4px}
+.sds-tbl tr.sds-grp.sds-x>th{box-shadow:inset 3px 0 0 var(--red)}
+.sds-tbl tr.sds-grp.sds-x .sdc-gh{color:var(--red-text)}
+.sds-tbl td small{display:block;font-size:12px;line-height:1.35}
+.sds-tbl .sds-c-sv{white-space:nowrap}
+.sds-tbl .sds-c-act{width:1%;white-space:nowrap;text-align:right}
+.sds-tbl tr.row[data-id]{cursor:pointer}
+.sds-tbl tr.sds-off>td{color:var(--muted)}
+table.stack.sds-tbl tr.sds-grp.sds-x{box-shadow:inset 3px 0 0 var(--red)}
+table.stack.sds-tbl tr.sds-grp.sds-x>th{box-shadow:none}
