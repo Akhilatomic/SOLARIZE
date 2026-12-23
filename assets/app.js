@@ -585,6 +585,8 @@ function bars(data, order) {
 }
 
 // ---------- Leads ----------
+/* a website enquiry (source Website): green row in the leads list and green lead window */
+const isWebSrc = v => String(v || '').trim().toLowerCase() === 'website';
 const LCOLS = [['date', 'Added'], ['name', 'Name'], ['phone', 'Phone'], ['status', 'Status'], ['city', 'Location'], ['owner', 'Claimed by'], ['remark', 'Remark'], ['appt', 'Appt'], ['cb', 'Call back']];
 const LW = { date: 92, phone: 112, status: 96, owner: 174, appt: 128, cb: 136 }; // fixed px; name/location/remark share the rest
 let LF = { q: '', status: '', active: 'active', city: '', appt: '', own: '', sort: 'created', dir: -1, edit: false };
@@ -834,7 +836,7 @@ async function pgLeads() {
     const loc = l => { const c = l.city || '', o = l.location || l.address || ''; return o && o.toLowerCase() !== c.toLowerCase() ? (c ? c + ' · ' + o : o) : c; };
     const cell = {
       date: l => `<td class="dt" title="${esc(dmy(l.created) + (l.added_by ? ' · added by ' + l.added_by : ''))}">${dshort(l.created)}<small>${esc(l.added_by || '')}</small></td>`,
-      name: l => ed(l, 'name', `<div class="nm">${l.notify ? '<span class="ndot" title="New lead — not contacted yet"></span>' : ''}<b>${esc(l.name)}</b>${BA() ? '' : ltBadge(l.lead_type || (l.meta_id || l.source === 'Meta Ads' ? 'meta' : 'office'))}${l.referrer_name ? `<span class="pill rfr-by" title="Referred by ${esc(l.referrer_name)}"><i class="i i-userplus"></i>${esc(l.referrer_name)}</span>` : ''}${l.feas != null && !l.customer_id ? '<span class="pill y" title="On Finance › Feasibility fee — becomes a customer when the feasibility is paid">Feasibility</span>' : ''}</div>`, l.name),
+      name: l => ed(l, 'name', `<div class="nm">${l.notify ? '<span class="ndot" title="New lead — not contacted yet"></span>' : ''}${isWebSrc(l.source) ? '<i class="i i-globe webi" role="img" aria-label="Website enquiry" title="Website enquiry"></i>' : ''}<b>${esc(l.name)}</b>${BA() ? '' : ltBadge(l.lead_type || (l.meta_id || l.source === 'Meta Ads' ? 'meta' : 'office'))}${l.referrer_name ? `<span class="pill rfr-by" title="Referred by ${esc(l.referrer_name)}"><i class="i i-userplus"></i>${esc(l.referrer_name)}</span>` : ''}${l.feas != null && !l.customer_id ? '<span class="pill y" title="On Finance › Feasibility fee — becomes a customer when the feasibility is paid">Feasibility</span>' : ''}</div>`, l.name),
       phone: l => ed(l, 'phone', `<span class="ph">${esc(l.phone)}</span>${l.dup ? dupTag(l.dup) : ''}`), /* Duplicate: under the number it is about */
       status: l => ed(l, 'status', pill(l.status, stageCls(l.status))),
       city: l => ed(l, 'city', `<span class="clip">${esc(loc(l))}</span>`, loc(l)),
@@ -850,7 +852,7 @@ async function pgLeads() {
       cb: l => `<td data-cb="1" class="cbc${w && l.can_edit ? ' qe' : ''}">${cbBadge(l)}</td>` };
     const acts = l => !l.can_edit ? `<button class="ib" title="View" data-a="vw"><i class="i i-eye"></i></button>`
       : `${discBtn(l.id, 1)}${l.phone ? '<a class="ib apcall" title="Call" href="tel:' + esc(l.phone) + '"><i class="i i-phone"></i></a>' : ''}${APPLITE && l.phone && !BA() ? '<a class="ib apwa" title="WhatsApp" href="https://wa.me/' + waNum(l.phone) + '"><i class="i i-whatsapp"></i></a>' : ''}${l.q_ids && canR('quotes') ? '<button class="ib" title="Show quotation" data-a="qv"><i class="i i-receipt"></i></button>' : ''}<button class="ib" title="View / edit" data-a="vw"><i class="i i-eye"></i></button><button class="ib" title="More actions" data-a="more"><i class="i i-dots"></i></button>`;
-    const rowHtml = l => `<tr data-id="${l.id}"${DISC.lsum[l.id] ? ' class="ldlive" title="Team discussion going on"' : ''}>${show.map(([k]) => cell[k](l)).join('')}<td class="lact">${acts(l)}</td></tr>`;
+    const rowHtml = l => `<tr data-id="${l.id}"${DISC.lsum[l.id] ? ' class="ldlive" title="Team discussion going on"' : isWebSrc(l.source) ? ' class="ldweb"' : ''}>${show.map(([k]) => cell[k](l)).join('')}<td class="lact">${acts(l)}</td></tr>`;
     const tb = $('#ltb'); let n = Math.min(rows.length, Math.max(LAZY_FIRST, reset === true ? 0 : shown));
     tb.innerHTML = `<colgroup>${show.map(([k]) => `<col${LW[k] ? ` style="width:${LW[k] + (k === 'owner' && TOUCH() ? 34 : 0)}px"` : ''}>`).join('')}<col style="width:${(TOUCH() ? 4 * IBW() + 16 : isAdm() ? 136 : 128) + (canR('quotes') && rows.some(x => x.q_ids) ? IBW() : 0)}px"></colgroup>
       <thead><tr>${show.map(([k, t]) => `<th data-sort="${sk(k)}">${t}<span class="so">${LF.sort === sk(k) ? (LF.dir > 0 ? '↑' : '↓') : '⇅'}</span></th>`).join('')}<th class="right">Actions</th></tr></thead>
@@ -1029,7 +1031,7 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   /* Refer & Earn: a lead someone referred opens in a green-tinted window with a Refer & Earn tag (app.css .lref), and the tint
      follows the Referred by box at once when a referrer is set or removed (onChange below) */
   let refOn = !!l.referrer, src = l.source; /* a website enquiry (source Website) gets the same green window with its own tag, following the Source box */
-  const tint = () => { const web = String(src || '').trim().toLowerCase() === 'website';
+  const tint = () => { const web = isWebSrc(src);
     m.classList.toggle('lref', refOn || web); $('.lrefp:not(.lwebp)', m).hidden = !refOn; $('.lwebp', m).hidden = !web; };
   const refTint = r => { refOn = !!r; tint(); };
   tint(); $('[data-k="source"]', m).addEventListener('change', e => { src = e.target.value; tint(); });
