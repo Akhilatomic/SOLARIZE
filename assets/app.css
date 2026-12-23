@@ -356,7 +356,8 @@ main.pg-calendar{padding-bottom:12px}
 .cd2:nth-child(7n){border-right:0}.cd2.out{background:var(--page)}.cd2.out .cdn{opacity:.45}
 .cdn{display:flex;justify-content:flex-start;margin-bottom:3px}.cdn span{font-size:var(--fs-c1);font-weight:600;width:24px;height:24px;display:grid;place-items:center;border-radius:50%}
 .cd2.tdy .cdn span{background:var(--pri);color:var(--white)}.cd2.sel{background:var(--fill-2)}.cd2.drop,.cwc.drop,.cwad.drop{background:var(--blue-tint)!important;outline:2px dashed var(--pri);outline-offset:-2px}
-.cevs{min-height:0;overflow:hidden}.cmore{background:none;border:0;font:inherit;font-size:var(--fs-c2);color:var(--pri);cursor:pointer;text-align:left;padding:0 4px}.cmore.hide{display:none}
+.cevs{min-height:0;overflow:hidden}.cmore{background:none;border:0;font:inherit;font-size:var(--fs-c2);color:var(--pri);cursor:pointer;text-align:left;padding:0 4px}.cmore.hide{display:none}.cmore{white-space:nowrap}@media(max-width:760px){.cmore{padding:0;font-size:11px}}
+.cside .ch{display:flex;align-items:center;gap:8px;margin-bottom:12px}.cside .ch h3{margin:0 auto 0 0;min-width:0}.cside .ch .btn{flex:none}
 /* week/day */
 .cview.week{display:block}
 .cwh,.cwa,.cwb{display:grid}.cwh{position:sticky;top:0;z-index:4;background:var(--card);border-bottom:1px solid var(--bd)}

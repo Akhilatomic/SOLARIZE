@@ -50,6 +50,20 @@ html.navy .dg #cal .cev{border-top-color:rgba(47,93,140,.18)}
 html.navy #cal .dcal-l .dcal-i,html.navy #cal .dcal-e{background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.48));box-shadow:inset 0 0 0 1px rgba(255,255,255,.75),0 2px 6px rgba(18,58,99,.07)}html.navy #cal .dcal-l .dcal-i:hover{background:rgba(255,255,255,.85)}
 html.navy #cal .dcal-d .pill{background:rgba(255,255,255,.7)!important}
 
+/* the Calendar page in the same light glass: the grid and the day panel; week and day headings stay solid, the hours scroll under them */
+html.navy main.pg-calendar :is(.cview,.cside.card.card.card){border:1px solid #c3d3e5;border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 1px rgba(255,255,255,.45),0 10px 28px rgba(18,58,99,.1);background:
+ radial-gradient(60% 55% at 100% 0,rgba(82,134,190,.40),transparent 70%),radial-gradient(50% 60% at 0 100%,rgba(74,140,146,.26),transparent 70%),radial-gradient(40% 40% at 8% 0,rgba(154,184,219,.42),transparent 70%),#e6eef7}
+html.navy main.pg-calendar .cview{--bd:rgba(47,93,140,.15)}html.navy main.pg-calendar :is(.cmh div,.cwh small,.cwt div,.cwa>div:first-child,.cagd small,.cagt,.cview .mut,.cside .mut,.sitem small){color:#3f556f}
+html.navy main.pg-calendar .cmh{background:rgba(255,255,255,.35)}html.navy main.pg-calendar .cmh div:nth-child(7),html.navy main.pg-calendar .cd2:nth-child(7n) .cdn span{color:var(--red-text)}
+html.navy main.pg-calendar .cd2{transition:background .15s}html.navy main.pg-calendar .cd2.out{background:rgba(47,93,140,.05)}html.navy main.pg-calendar .cd2:has(.ce){background:rgba(255,255,255,.42)}html.navy main.pg-calendar .cd2:hover{background:rgba(255,255,255,.6)}
+html.navy main.pg-calendar .cd2.sel{background:rgba(255,255,255,.78);box-shadow:inset 0 0 0 1.5px var(--pri)}
+html.navy main.pg-calendar .cd2.tdy .cdn span{border-radius:8px;width:28px;color:#fff;background:linear-gradient(180deg,#3d72a8,#2a5480);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 3px 8px rgba(47,93,140,.3)}
+html.navy main.pg-calendar .cview .ce{background:rgba(255,255,255,.82);box-shadow:0 1px 3px rgba(18,58,99,.1)}html.navy main.pg-calendar .cview .ce:hover{background:#fff}html.navy main.pg-calendar .cview .ce.cwe{background:rgba(255,255,255,.94);box-shadow:0 2px 8px rgba(18,58,99,.16)}
+html.navy main.pg-calendar :is(.cwh,.cwa){background:#dfe9f4}html.navy main.pg-calendar .cwc.tdy{background:rgba(255,255,255,.5)}html.navy main.pg-calendar .cwad{background:rgba(255,255,255,.3)}html.navy main.pg-calendar .cws{border-top-color:rgba(47,93,140,.1)}
+html.navy main.pg-calendar .cagi{background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.48));box-shadow:inset 0 0 0 1px rgba(255,255,255,.75),0 2px 6px rgba(18,58,99,.06);margin-bottom:6px}html.navy main.pg-calendar .cagi:hover{background:rgba(255,255,255,.88)}
+html.navy main.pg-calendar .cside .sitem{align-items:center;padding:8px 10px;margin-bottom:6px;background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.48));box-shadow:inset 0 0 0 1px rgba(255,255,255,.75),0 2px 6px rgba(18,58,99,.07)}html.navy main.pg-calendar .cside .sitem:hover{background:rgba(255,255,255,.88)}
+html.navy main.pg-calendar .cside .sdot{width:3px;height:auto;align-self:stretch;margin:0;border-radius:3px}html.navy main.pg-calendar .cside .sitem>div{min-width:0}
+
 /* new leads: flat navy, no glow and nothing moving */
 html.navy #newleads{--nlt-bg:#0b1f3b;--nlt-deep:11,31,59;--nlt-hi:201,214,229;--nlt-edge:201,214,229;--nlt-tx:#f2f5f8;--nlt-tx2:#dbe5f0;--nlt-mut:#c9d6e5;--nlt-pill:#f2f5f8;--nlt-bell:#2f5d8c;
   --nlt-sec:rgba(201,214,229,.12);--nlt-sec-h:rgba(201,214,229,.22);--nlt-sec-tx:#f2f5f8;--nlt-pri:#f2f5f8;--nlt-claim:#f2f5f8;--nlt-pri-tx:#0b1f3b;--nlt-row:#123a63;--nlt-row-h:#1a4876}
