@@ -757,7 +757,7 @@ test('agreement: the MNRE wording filled in, below the stamp, signatures togethe
   const v = KD.values('bag', LOAN, {});
   assert.deepEqual([v.capacity, v.module_make, v.module_model, v.module_wp, v.module_eff, v.inv_make, v.inv_kw, v.cost, v.pay1, v.pay2, v.pay3],
     ['3', 'ReNew', 'RPS2MH72BD550', '550', '21.29', 'Solar Edge', '3', 'Rs.2,22,223 + KSEB Charges.', '60', '30', '10']);
-  const r = KD.layout('bag', v, measure), text = r.ops.filter(o => o.t);
+  const r = KD.layout('bag', v, measure), text = r.ops.filter(o => o.t && !o.pn); /* pn: the page numbers, below the text */
   assert.equal(r.overflow, false);
   assert.ok(r.pages >= 5 && r.pages <= 7, r.pages + ' pages');
   /* page 1 is the Kerala e-Stamp paper: text only in its writing band, below the stamp block and above the QR footer */
@@ -765,7 +765,7 @@ test('agreement: the MNRE wording filled in, below the stamp, signatures togethe
   assert.equal(text.find(o => o.t === 'Whereas').p, 1, 'Whereas starts page 2');
   const long = KD.layout('bag', Object.assign({}, v, { address: 'PICHIMANGALATHU VEEDU PICHIMANGALAM VENJARAMOODU PULLAMPARA THIRUVANANTHAPURAM KERALA 695607 NEAR THE OLD TEMPLE ROAD JUNCTION' }), measure);
   assert.equal(long.overflow, false);
-  assert.ok(long.ops.filter(o => o.t && !o.p).every(o => o.y >= 540 && o.y <= 706), 'a long address still fits the band (smaller text)');
+  assert.ok(long.ops.filter(o => o.t && !o.p && !o.pn).every(o => o.y >= 540 && o.y <= 706), 'a long address still fits the band (smaller text)');
   for (const o of text) assert.ok(o.x >= 66 && o.x + measure(o.t, o.f, o.s) <= 529.5 && o.y <= 780, o.t);
   const all = text.map(o => o.t).join(' ');
   for (const t of ['executed on 10-11-2026', 'Sreelatha K having residential electricity connection with consumer number 1146530000001', 'minimum 3kWp', 'ReNew make, RPS2MH72BD550 model, 550Wp capacity each and 21.29% efficiency', 'Solar Edge make, 3 kW', 'Rs.2,22,223 + KSEB Charges.', '60% as an advance'])
@@ -788,10 +788,10 @@ test('MNRE Agreement: two versions - stamp paper (stamp part left empty) and pla
   /* stamp paper: the top of page 1 (the stamp) stays empty, the text starts in the writing band; the same layout as the bank page's agreement */
   const st = KD.layout('mas', vs, measure), bg = KD.layout('bag', b, measure);
   assert.deepEqual(st.ops, bg.ops); assert.equal(st.overflow, false);
-  assert.ok(st.ops.filter(o => o.t && !o.p).every(o => o.y >= 540 && o.y <= 706), 'nothing on page 1 above the writing band - the stamp part is empty');
+  assert.ok(st.ops.filter(o => o.t && !o.p && !o.pn).every(o => o.y >= 540 && o.y <= 706), 'nothing on page 1 above the writing band - the stamp part is empty');
   assert.equal(st.ops.find(o => o.t === 'Whereas').p, 1, 'Whereas starts page 2');
   /* plain paper: from the top, as the owner's PDF */
-  const r = KD.layout('mag', vp, measure), text = r.ops.filter(o => o.t), all = text.map(o => o.t).join(' ');
+  const r = KD.layout('mag', vp, measure), text = r.ops.filter(o => o.t && !o.pn), all = text.map(o => o.t).join(' ');
   assert.equal(r.overflow, false); assert.ok(r.pages >= 4 && r.pages <= 5, r.pages + ' pages (the owner\'s copy has 5)');
   assert.ok(text.filter(o => !o.p).some(o => o.y < 120), 'page 1 starts at the top of the sheet');
   assert.equal(text.find(o => o.t === 'Whereas').p || 0, 0, 'Whereas is on page 1, as in the owner\'s copy');
@@ -825,6 +825,28 @@ test('bank agreement: a paper switch - stamp paper unless set to plain, then pla
   assert.equal(KD.values('bag', LOAN, o).paper, 'plain');
   const out = await KD.buildPdf(PDFLib, fs.readFileSync(path.join(ROOT, 'assets/kseb/blank.pdf')), plain.ops);
   assert.equal((await PDFLib.PDFDocument.load(out)).getPageCount(), plain.pages);
+});
+
+test('agreements: "Page n of N" at the bottom middle of every page, below the text, page 1 of the stamp paper too', async () => {
+  const measure = await KD.measurer(PDFLib);
+  const v = KD.values('bag', LOAN, {});
+  for (const [doc, vals] of [['bag', v], ['bag', Object.assign({}, v, { paper: 'plain' })], ['mas', v], ['mag', v]]) {
+    const r = KD.layout(doc, vals, measure), nums = r.ops.filter(o => o.pn), label = doc + (vals.paper ? ' plain' : '');
+    assert.equal(nums.length, r.pages, label + ': one number per page');
+    nums.forEach((o, i) => {
+      assert.equal(o.t, `Page ${i + 1} of ${r.pages}`, label);
+      assert.equal(o.p || 0, i, label + ': on its own page');
+      assert.equal(o.y, 812, label + ': at the bottom');
+      assert.ok(Math.abs(o.x + measure(o.t, o.f, o.s) / 2 - 297.5) < 0.01, label + ': centred');
+    });
+    const lowest = Math.max(...r.ops.filter(o => o.t && !o.pn).map(o => o.y));
+    assert.ok(lowest <= 780 && lowest < 812 - 2 * nums[0].s, label + ': below the text');
+  }
+  /* the KSEB net metering agreement, Schedule pages included */
+  const a = KD.layout('agr', KD.values('agr', NET, {}), measure), an = a.ops.filter(o => o.pn);
+  assert.deepEqual(an.map(o => [o.t, o.p || 0]), Array.from({ length: a.pages }, (_, i) => [`Page ${i + 1} of ${a.pages}`, i]));
+  /* other papers are not numbered */
+  for (const d of ['wcr', 'bfr', 'cov']) assert.ok(!KD.layout(d, KD.values(d, d === 'bfr' ? LOAN : RAJ, {}), measure).ops.some(o => o.pn), d);
 });
 
 /* ---- KSEB Net Metering Agreement (Agreement tab): ₹200 e-Stamp paper, strike-outs, Schedule, profile fill ---- */
@@ -864,7 +886,7 @@ test('agreement: typed values for empty profile fields go to the profile', () =>
 test('agreement: stamp paper page 1, strike-outs, Schedule table, signatures together', async () => {
   const measure = await KD.measurer(PDFLib);
   const v = KD.values('agr', NET, {});
-  const r = KD.layout('agr', v, measure), text = r.ops.filter(o => o.t), all = text.map(o => o.t).join(' ');
+  const r = KD.layout('agr', v, measure), text = r.ops.filter(o => o.t && !o.pn), all = text.map(o => o.t).join(' ');
   assert.equal(r.overflow, false);
   assert.ok(r.pages >= 4 && r.pages <= 6, r.pages + ' pages');
   assert.ok(text.filter(o => !o.p).every(o => o.y >= 540 && o.y <= 706), 'page 1 inside the e-Stamp writing band');
@@ -910,7 +932,7 @@ test('agreement: stamp paper page 1, strike-outs, Schedule table, signatures tog
   /* a long address shrinks page 1 but stays in the band */
   const long = KD.layout('agr', Object.assign({}, v, { address: 'PICHIMANGALATHU VEEDU PICHIMANGALAM VENJARAMOODU PULLAMPARA THIRUVANANTHAPURAM KERALA 695607 NEAR THE OLD TEMPLE ROAD JUNCTION' }), measure);
   assert.equal(long.overflow, false);
-  assert.ok(long.ops.filter(o => o.t && !o.p).every(o => o.y >= 540 && o.y <= 706));
+  assert.ok(long.ops.filter(o => o.t && !o.p && !o.pn).every(o => o.y >= 540 && o.y <= 706));
 });
 
 /* the agreements are justified: every line of a paragraph but its last ends exactly at the right margin (word spacing ws) */

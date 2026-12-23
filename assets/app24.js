@@ -1622,6 +1622,18 @@ var KD = (function () {
      the two parties) inside y 500-706, at the largest size from 10.5 down to 8 pt that fits; "Whereas" starts page 2,
      which is plain A4 like the rest. */
   var FLOW = { x0: 66, x1: 529, top: 64, bottom: 780, first: 500, firstBottom: 706, num: 30, sub: 26, maxPages: 10 };
+  /* page numbers on the agreements (owner, 2026-12-23: "page number on all agreement pages, bottom middle"): "Page 2 of 6", centred
+     below the text (which ends at FLOW.bottom), on every page of the vendor-customer / MNRE agreements and the KSEB net metering
+     agreement. Page 1 of the e-Stamp paper too, at the same place (the owner's choice), where the stamp's footer runs. pn marks them. */
+  var PNUM = { y: 812, s: 9 };
+  var pageNums = function (r, measure) {
+    var n = r.pages || 1, mid = (FLOW.x0 + FLOW.x1) / 2;
+    for (var i = 0; i < n; i++) {
+      var t = 'Page ' + (i + 1) + ' of ' + n;
+      r.ops.push(Object.assign(op(t, mid - measure(t, 'T', PNUM.s) / 2, PNUM.y, 'T', PNUM.s), i ? { p: i } : {}, { pn: 1 }));
+    }
+    return r;
+  };
   var layoutBag = function (v, measure, plain) { /* plain: no stamp paper - the whole agreement flows from the top of page 1 (MNRE Agreement page) */
     var D = FLOW, F1 = 540 /* the MNRE stamp paper's "Please write or type below this line" sits at y ~540 (checked on a scan, 2026-11-18): the title used to print over the Vendor / Treasury code rows */, w = D.x1 - D.x0, ops = [], p = 0, y = F1, s = 10.5, lh = 1.3 * s, ok = true;
     var bottom = function () { return p === 0 && !plain ? D.firstBottom : D.bottom; };
@@ -1661,7 +1673,7 @@ var KD = (function () {
     if (plain) { /* the largest size (11 down to 10 pt) that keeps the agreement within 5 pages, as the owner's own copy */
       var sizes = [11, 10.75, 10.5, 10.25, 10], si;
       for (si = 0; si < sizes.length; si++) { ops = []; p = 0; y = 72; s = sizes[si]; lh = 1.3 * s; K.AGR.forEach(block); if (p + 1 <= 5) break; }
-      return { ops: ops, size: s, overflow: p + 1 > D.maxPages, pages: p + 1 };
+      return pageNums({ ops: ops, size: s, overflow: p + 1 > D.maxPages, pages: p + 1 }, measure);
     }
     var cut = K.AGR.findIndex(function (b) { return b[0] === 'h' && b[2] === 'Whereas'; });
     /* page 1: the opening at the largest size that stays inside the stamp paper's writing band */
@@ -1675,7 +1687,7 @@ var KD = (function () {
     /* page 2 onwards: the rest at 10.5 pt */
     p = 1; y = D.top; s = 10.5; lh = 1.3 * s;
     K.AGR.slice(cut).forEach(function (b, i) { if (i === 0 && b[0] === 'h') { para(b[2], D.x0, 'TB'); y += 0.15 * lh; return; } block(b); });
-    return { ops: ops, size: Math.max(s1, 8), overflow: !fit1 || p + 1 > D.maxPages, pages: p + 1 };
+    return pageNums({ ops: ops, size: Math.max(s1, 8), overflow: !fit1 || p + 1 > D.maxPages, pages: p + 1 }, measure);
   };
 
   /* ---- KSEB: Net Metering Agreement (the official wording, 200RS AGREEMENT.docx) ----
@@ -1846,7 +1858,7 @@ var KD = (function () {
     p = 1; y = D.top; s = 10.5; lh = 1.3 * s;
     K.KAGR.slice(cut).forEach(function (b) { if (b[0] !== 'sched') block(b); });
     var sc = agrSchedule(v, p + 1, measure);
-    return { ops: ops.concat(sc.ops), size: Math.max(s1, 8), overflow: !fit1 || !sc.fit, pages: sc.last + 1 };
+    return pageNums({ ops: ops.concat(sc.ops), size: Math.max(s1, 8), overflow: !fit1 || !sc.fit, pages: sc.last + 1 }, measure);
   };
 
   /* the Schedule from page `first`: the title, the table and the two parties' signatures, on one page at the largest size
