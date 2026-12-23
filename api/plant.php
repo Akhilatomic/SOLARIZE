@@ -64,6 +64,35 @@ function plant_get($cid) { $r = row('SELECT data, updated, updated_by FROM plant
   $kw = cap_get($cid); if ($kw > 0) $d['capacity'] = cap_txt($kw); /* the one capacity held for the customer (api/capacity.php) */
   return [$d, $r]; }
 
+/* A panel, inverter or meter serial belongs to one customer (owner, 2026-12-23, after one inverter serial was found saved for two
+   customers). Serials are compared without case, spaces or dashes. Only serials new to this customer's plant are checked, so a
+   duplicate saved before this check does not block other edits of either plant; it is fixed by correcting the wrong serial.
+   Callers: plant/save (refused), import (the customer is skipped), kseb_fill (the meter no. is not copied to the profile).
+   The service desk's serial swap has its own check (svc_serial_owner, api/service_more.php). */
+function plant_sn($s) { return strtolower(preg_replace('/[\s\-]+/u', '', (string)$s)); }
+/* the serials of a plant: [normalised => [as typed, 'Panel 3' / 'Inverter 1' / 'Meter']] */
+function plant_serials(array $d): array {
+  $out = [];
+  foreach (['panels' => 'Panel', 'inverters' => 'Inverter'] as $k => $l) foreach (array_values((array)($d[$k] ?? [])) as $i => $x) {
+    $n = plant_sn(is_array($x) ? ($x['serial'] ?? '') : ''); if ($n !== '' && !isset($out[$n])) $out[$n] = [trim((string)$x['serial']), $l . ' ' . ($i + 1)]; }
+  $n = plant_sn($d['meter_serial'] ?? ''); if ($n !== '' && !isset($out[$n])) $out[$n] = [trim((string)$d['meter_serial']), 'Meter'];
+  return $out;
+}
+/* the first serial of $new that is not in $old and is in another customer's plant: [serial, customer id, where] or null */
+function plant_serial_clash(int $cid, array $new, array $old) {
+  $fresh = array_diff_key(plant_serials($new), plant_serials($old)); if (!$fresh) return null;
+  foreach (rows('SELECT customer_id, data FROM plant WHERE customer_id<>? ORDER BY customer_id', [$cid]) as $r) {
+    $have = plant_serials(json_decode((string)$r['data'], true) ?: []);
+    foreach ($fresh as $n => $f) if (isset($have[$n])) return [$f[0], (int)$r['customer_id'], $have[$n][1]];
+  }
+  return null;
+}
+/* "Serial number X is already saved for NAME (Inverter 1)"; a customer the user may not see is not named */
+function plant_serial_msg(array $c) {
+  $o = row('SELECT c.name FROM customers c WHERE c.id=? AND ' . cust_scope('c'), [$c[1]]);
+  return 'Serial number ' . $c[0] . ' is already saved for ' . ($o ? $o['name'] . ' (' . $c[2] . ')' : 'another customer') . '. Check the serial number.';
+}
+
 /* merge a few keys into the stored plant JSON (panels / inverters untouched); returns the new plant data */
 function plant_patch(int $cid, array $kv): array {
   [$d, $r0] = plant_get($cid);
@@ -93,7 +122,7 @@ function handle_plant($a) {
     case 'save':
       need('customers', true);
       $cid = (int)($in['customer_id'] ?? 0); if (!row('SELECT 1 FROM customers WHERE id=?', [$cid])) fail('Customer not found', 404);
-      $v = (array)($in['data'] ?? []); [$d] = plant_get($cid);
+      $v = (array)($in['data'] ?? []); [$d] = plant_get($cid); $was = $d;
       foreach (PLANT_KEYS as $k) if (array_key_exists($k, $v)) $d[$k] = mb_substr(trim((string)$v[$k]), 0, 120);
       $clean = fn($list, $keys) => array_values(array_map(fn($x) => array_combine($keys, array_map(fn($k) => mb_substr(trim((string)($x[$k] ?? '')), 0, 80), $keys)), array_slice((array)$list, 0, 400)));
       if (array_key_exists('panels', $v)) $d['panels'] = $clean($v['panels'], ['make', 'wattage', 'serial']);
@@ -102,6 +131,7 @@ function handle_plant($a) {
       $serials = array_filter(array_merge(array_column($d['panels'], 'serial'), array_column($d['inverters'], 'serial')));
       $dup = array_keys(array_filter(array_count_values($serials), fn($c) => $c > 1));
       if ($dup) fail('Duplicate serial number: ' . implode(', ', array_slice($dup, 0, 3)));
+      if ($cl = plant_serial_clash($cid, $d, $was)) fail(plant_serial_msg($cl)); /* in another customer's plant */
       q('INSERT INTO plant(customer_id,data,updated,updated_by) VALUES(?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(customer_id) DO UPDATE SET data=excluded.data, updated=excluded.updated, updated_by=excluded.updated_by', [$cid, json_encode($d, JSON_UNESCAPED_UNICODE), $_SESSION['name'] ?? '']);
       cap_from_plant($cid, $v);
       audit('plant', 'customers', $cid, count($d['panels']) . ' panels, ' . count($d['inverters']) . ' inverters');

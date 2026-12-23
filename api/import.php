@@ -70,6 +70,11 @@ function imp_one(array $rec, bool $write, array &$seen) {
   if (isset($seen[$key])) { $res['action'] = 'skip'; $res['problems'][] = 'Same customer appears earlier in this file (' . $seen[$key] . ')'; return $res; }
   $seen[$key] = $c['name'];
   [$m, $why] = imp_match($c, $p, $pd);
+  /* the serials this record would add (lists only where the customer has none yet, the meter no. only where empty, as below):
+     one already saved for another customer skips the record (api/plant.php plant_serial_clash) */
+  $cid0 = $m ? (int)$m['id'] : 0; $old0 = $m ? plant_get($cid0)[0] : [];
+  $adds = ['panels' => empty($old0['panels']) ? $pn : [], 'inverters' => empty($old0['inverters']) ? $iv : [], 'meter_serial' => imp_empty($old0['meter_serial'] ?? '') ? ($pd['meter_serial'] ?? '') : ''];
+  if ($cl = plant_serial_clash($cid0, $adds, $old0)) { $res['action'] = 'skip'; $res['problems'][] = plant_serial_msg($cl); return $res; }
   $who = $_SESSION['name'] ?? '';
   if (!$m) {
     $res['action'] = 'new'; $res['project'] = 'create';

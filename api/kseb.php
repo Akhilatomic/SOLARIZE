@@ -73,6 +73,7 @@ function kseb_fill($cid, array $list): array {
       $cu[$col] = $col === 'sanctioned_load' ? (float)$v : $v;
     } else {
       if (isset($pu[$col]) || !kseb_fill_ok($col, $v) || $same($pl[$col] ?? '', $v)) continue;
+      if ($col === 'meter_serial' && plant_serial_clash((int)$cid, ['meter_serial' => $v], $pl)) continue; /* another customer's meter (api/plant.php): it stays in the document only */
       $pu[$col] = $v;
     }
     $done[] = $k;
