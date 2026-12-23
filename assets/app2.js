@@ -89,26 +89,7 @@ function printQuote(q, p, who, c) {
   <p class="u-fs12">*Subsidy is credited by the Government directly to the customer's bank account after commissioning.</p><h4>Terms &amp; conditions</h4><pre>${esc(p.terms)}</pre>`); /* the print box is opened by printWin: a script written into the new tab is not allowed to run */
 }
 
-// ---------- Subsidy / KSEB overview ----------
-// box: where the table goes (the KSEB documentation page shows it in its Checklist tab)
-async function pgOverview(kind, box = $('#main')) {
-  const rows = await api('checklist', 'list', undefined, '&kind=' + kind);
-  box.innerHTML = `<p class="mut">${kind === 'subsidy' ? 'PM Surya Ghar subsidy steps per project. Click a project to update steps.' : 'KSEB / Urjamithra document checklist per project. Click a project to upload and track documents.'}</p>` +
-    table([['Customer', p => `<b>${esc(p.customer || '—')}</b><br><small class="mut">${esc(p.title)}</small>`], ['Stage', p => pill(p.stage, stageCls(p.stage))], kind === 'subsidy' ? ['Application / status', p => `${esc(p.application_no) || '—'}<br>${pill(p.subsidy_status || 'Not applied', stageCls(p.subsidy_status))} ${p.subsidy_amount ? inr(p.subsidy_amount) : ''}`] : ['kW', p => p.kw, 'num'],
-      ['Progress', p => `<div class="prog"><i style="width:${p.total ? p.approved / p.total * 100 : 0}%"></i></div><small>${p.approved}/${p.total} done${p.submitted ? ' · ' + p.submitted + ' submitted' : ''}</small>`]], rows, id => { TAB.proj = kind; location.hash = '#/projects/' + id; });
-}
 
-// ---------- WhatsApp ----------
-async function pgWhatsapp() {
-  const [cs, ls, rec] = await Promise.all([list('customers'), list('leads'), api('whatsapp', 'recent')]);
-  const contacts = cs.map(c => ({ ...c, type: 'customer' })).concat(ls.filter(l => !l.customer_id && l.can_edit).map(l => ({ ...l, type: 'lead' })));
-  let q = '';
-  const draw = () => { const t = q.toLowerCase(); $('#wc').innerHTML = table([['Name', c => `<b>${esc(c.name)}</b>`], ['Type', c => pill(c.type, c.type === 'lead' ? 'b' : 'g')], ['Phone', c => esc(c.phone)], ['', c => c.phone ? `<button class="btn ok sm" data-w="${c.type}|${c.id}">Message</button>` : '']],
-    contacts.filter(c => !t || (c.name + ' ' + c.phone).toLowerCase().includes(t)).slice(0, 80), () => { }); $$('[data-w]').forEach(b => b.onclick = () => { const [ty, id] = b.dataset.w.split('|'); const c = contacts.find(x => x.type === ty && x.id == id); waOpen({ name: c.name, phone: c.phone, [ty === 'lead' ? 'lead_id' : 'customer_id']: c.id }); }); };
-  $('#main').innerHTML = `<div class="grid cols2"><div><div class="bar"><input id="wq" placeholder="Search contact…" style="max-width:none;flex:1"></div><div id="wc"></div></div>
-   <div class="card"><h3>Recent messages</h3>${rec.map(m => `<div class="act">${esc(m.text)}<br><small>→ ${esc(m.cname || m.lname || m.phone)} · ${esc(m.user)} · ${m.created}</small></div>`).join('') || '<p class="mut">No messages sent yet. Messages open in WhatsApp (click-to-chat) and are logged here.</p>'}</div></div>`;
-  $('#wq').oninput = e => { q = e.target.value; draw(); }; draw();
-}
 
 // ---------- Meta Ads ----------
 async function pgAds() {

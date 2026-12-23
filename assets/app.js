@@ -689,11 +689,6 @@ function apptBadge(l) {
   const od = l.appt < today() && isActiveLead(l), days = Math.round((new Date(today()) - new Date(l.appt)) / 864e5);
   return `<span class="pill ${od ? 'r' : 'g'}" title="${esc(dmy(l.appt) + (l.appt_time ? ', ' + cbT12(l.appt_time) : '') + (od ? ' — overdue by ' + days + ' day' + (days > 1 ? 's' : '') : '') + (l.appt_note ? '\n' + l.appt_note : ''))}">${od ? '<i class="i i-alert"></i> ' : '● '}${dshort(l.appt)}${l.appt_time && !od ? ' · ' + cbT12(l.appt_time) : ''}${od ? ' · ' + days + 'd' : ''}</span>`;
 }
-function apptBadgeOld(l) {
-  if (!l.appt) return '<span class="pill" style="color:var(--mut)">● Not Scheduled</span>';
-  const od = l.appt < today() && isActiveLead(l), days = Math.round((new Date(today()) - new Date(l.appt)) / 864e5);
-  return `<span class="pill g">● ${dmy(l.appt)}</span>${od ? `<br><span class="pill r" style="margin-top:3px"><i class="i i-alert"></i> OVERDUE · ${days}d</span>` : ''}`;
-}
 // ---- call-back reminders: "call me after a few days". Stored as local 'Y-m-d H:i'; the server sends a bell +
 // desktop notification to whoever set it and the lead's owner when it comes due (see callback_alerts in claims.php).
 const cbPad = n => String(n).padStart(2, '0');
@@ -1368,33 +1363,6 @@ function customerModal(id, c = {}) {
     const b = $('#sv', m); b.disabled = true;
     try { const r = await api('customers', 'save', body); if (r.referrer_error) sayBad('The customer is saved, but “Referred by” was not set: ' + r.referrer_error); m.remove(); location.hash = '#/customers/' + r.id; } catch (x) { b.disabled = false; } };
 }
-/* KSEB office: typing the consumer number (11 + section code + …) or picking the section office fills the electrical
-   sub division, division and circle (and an empty section). A field the user typed stays; one we filled follows the office.
-   The server applies the same rule on save (api/kseb_offices.php), so this is only the live preview of it. */
-let KSEB_SECS = null;
-function ksebOfficeFill(m) {
-  const inp = k => $(`[data-k="${k}"]`, m), sec = inp('kseb_section'), cno = inp('consumer_no');
-  if (!sec || !cno) return;
-  if (!$('#ksebsecs')) { const dl = document.createElement('datalist'); dl.id = 'ksebsecs'; document.body.appendChild(dl); }
-  sec.setAttribute('list', 'ksebsecs'); sec.setAttribute('autocomplete', 'off');
-  (KSEB_SECS = KSEB_SECS || api('kseb', 'offices').catch(() => [])).then(list => { const dl = $('#ksebsecs'); if (dl && !dl.options.length) dl.innerHTML = list.map(s => `<option value="${esc(s)}">`).join(''); });
-  const map = { kseb_subdivision: 'subdivision', kseb_division: 'division', kseb_circle: 'circle' };
-  Object.keys(map).forEach(k => { const el = inp(k); if (el) el.addEventListener('input', () => { delete el.dataset.auto; }); });
-  sec.addEventListener('input', () => { delete sec.dataset.auto; });
-  let seq = 0;
-  const office = async () => { try { return (await api('kseb', 'office', undefined, `&consumer_no=${encodeURIComponent(cno.value.trim())}&section=${encodeURIComponent(sec.value.trim())}`)).office; } catch (e) { return null; } };
-  /* on opening: values that already match the office count as filled by us, so a new consumer number updates them */
-  office().then(o => { if (o) Object.entries(Object.assign({ kseb_section: 'section' }, map)).forEach(([k, f]) => { const el = inp(k); if (el && el.value.trim() && el.value.trim() === o[f]) el.dataset.auto = '1'; }); });
-  const look = debounce(async () => {
-    const n = ++seq, o = await office();
-    if (n !== seq || !o) return;
-    const put = (el, v) => { if (el && v && (!el.value.trim() || el.dataset.auto) && el.value !== v) { el.value = v; el.dataset.auto = '1'; el.classList.add('kfill'); setTimeout(() => el.classList.remove('kfill'), 900); } };
-    if (!sec.value.trim() || sec.dataset.auto) put(sec, o.section);
-    Object.entries(map).forEach(([k, f]) => put(inp(k), o[f]));
-  }, 350);
-  [cno, sec].forEach(el => el.addEventListener('input', look));
-  sec.addEventListener('change', look);
-}
 // Customer → back to Leads. If a project or documents exist, list what will be deleted and ask to type REVERT.
 async function revertToLead(id, name, parent) {
   const why = await askText(`Revert "${name || 'this customer'}" back to Leads?\n\nThe lead is reopened (or created). Quotes, notes, WhatsApp log and team discussions move to the lead.\n\nReason (optional):`, '');
@@ -1420,20 +1388,6 @@ async function revertToLead(id, name, parent) {
 // pgCustomer (profile page) lives in app11.js
 
 // ---------- Projects ----------
-let PV = 'board';
-async function pgProjects() {
-  const ps = await list('projects'); CACHE.projects = ps;
-  const draw = () => {
-    if (PV === 'board') {
-      $('#pv').innerHTML = `<div class="board">${S.project_stages.map(s => { const cs = ps.filter(p => p.stage === s); return `<div class="col" data-s="${esc(s)}"><h4><span>${esc(s)}</span><span>${cs.length} · ${inr(cs.reduce((a, p) => a + p.cost, 0))}</span></h4>${cs.map(p => `<div class="k" draggable="true" data-id="${p.id}"><b>${esc(p.customer || '—')}</b><small>${esc(p.title)}</small><small>${p.kw} kW · ${inr(p.cost)}</small></div>`).join('')}</div>`; }).join('')}</div>`;
-      $$('.k').forEach(k => { k.ondragstart = e => e.dataTransfer.setData('id', k.dataset.id); k.onclick = () => location.hash = '#/projects/' + k.dataset.id; });
-      if (canW('projects')) $$('.col').forEach(c => { c.ondragover = e => e.preventDefault(); c.ondrop = async e => { e.preventDefault(); const p = ps.find(x => x.id == e.dataTransfer.getData('id')); if (p && p.stage !== c.dataset.s) { await api('projects', 'save', { ...p, stage: c.dataset.s }); route(); } }; });
-    } else $('#pv').innerHTML = table([['Customer', p => `<b>${esc(p.customer)}</b>`], ['Project', p => esc(p.title)], ['kW', p => p.kw, 'num'], ['Stage', p => pill(p.stage, stageCls(p.stage))], ['Value', p => inr(p.cost), 'num'], ['Balance', p => inr(p.cost - p.paid), 'num'], ['Engineer', p => esc(p.engineer)]], ps, id => location.hash = '#/projects/' + id);
-  };
-  $('#main').innerHTML = `<div class="bar"><div class="tabs u-m0"><button data-v="board" class="${PV === 'board' ? 'on' : ''}">Board</button><button data-v="list" class="${PV === 'list' ? 'on' : ''}">List</button></div><span class="sp"></span>${canW('projects') ? '<button class="btn" id="pn">+ New project</button>' : ''}</div><div id="pv"></div>`;
-  $$('[data-v]').forEach(b => b.onclick = () => { PV = b.dataset.v; route(); });
-  if ($('#pn')) $('#pn').onclick = () => projectModal(0, {}); draw();
-}
 async function projectModal(id, p = {}) {
   const cs = await list('customers');
   const F = [{ k: 'customer_id', l: 'Customer', opts: opt(cs.map(c => [c.id, c.name]), '— select —'), full: 1 }, { k: 'title', l: 'Project title', d: p.title || '3 kW rooftop solar', full: 1 }, { k: 'kw', l: 'System size (kW)', t: 'number' }, { k: 'loan', l: 'Loan taken?', opts: [['', 'Not decided'], 'Yes', 'No'] },

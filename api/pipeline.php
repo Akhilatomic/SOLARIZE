@@ -17,7 +17,6 @@ const SERVICE_TYPES = ['AMC visit', 'Panel cleaning', 'Periodic maintenance', 'I
 
 function pipe_labels() { return array_column(PIPE, 1); }
 function pipe_idx($label) { $i = array_search($label, pipe_labels(), true); return $i === false ? -1 : $i; }
-function pipe_key($label) { $i = pipe_idx($label); return $i < 0 ? '' : PIPE[$i][0]; }
 function has_receipt($pid, $key) { return (bool)row('SELECT 1 FROM stage_data WHERE project_id=? AND stage=? AND file_id IS NOT NULL', [$pid, $key]); }
 function receipts($pid) { $r = []; foreach (PIPE as $s) if ($s[3] === 'receipt') $r[$s[0]] = has_receipt($pid, $s[0]); return $r; }
 /* A payment step and its fee in Finance are one thing (2026-11-17): the step is paid once its receipt is uploaded OR the fee is marked

@@ -1,5 +1,4 @@
 // Customer profile: Warranty card and Tax bill (GST invoice) — edit on the left, live printable preview on the right.
-const GEN = {};
 const inr2 = n => '₹' + (+n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function inWords(n) { // Indian numbering: crore, lakh, thousand
   n = Math.round(+n || 0); if (!n) return 'Zero';
@@ -74,7 +73,6 @@ const DOC_CSS = `.tbg{display:grid;grid-template-columns:repeat(auto-fill,minmax
 .dpt{font-weight:700;text-transform:uppercase}.dpk{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.06em;color:#6e6e73;margin-bottom:1px}.dsub{white-space:pre-line;font-size:11px;color:#3a3a3c;margin-top:2px}` + TAXDOC_CSS;
 
 // ---------------- Warranty card ----------------
-const W_DEF = { panel_product: 12, panel_perf: 25, inverter: 5, workmanship: 5, structure: 10 };
 // Warranty card tab: handover status (manufacturer → office → customer), the uploaded card (kept forever), manufacturer form
 const WC_STEPS = [['req', 'Warranty card request submitted', 'Request sent to the manufacturer / distributor'], ['recv', 'Warranty card received', 'Card received from the manufacturer'],
   ['hand', 'Warranty card submitted to customer', 'Handed over to the customer'], ['wa', 'Sent to customer via WhatsApp', 'Card sent on WhatsApp'], ['mail', 'Sent to customer via email', 'Card sent by email']];

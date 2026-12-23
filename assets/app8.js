@@ -5,7 +5,6 @@ const hmAgo = t => t || '—';
 const hrsBetween = (a, b) => a && b ? Math.max(0, (+b.slice(0, 2) * 60 + +b.slice(3)) - (+a.slice(0, 2) * 60 + +a.slice(3))) / 60 : 0;
 const fmtH = h => h ? Math.floor(h) + 'h ' + String(Math.round((h % 1) * 60)).padStart(2, '0') + 'm' : '—';
 const placeCell = (lbl, place, lat, lng, acc) => lat ? `<div class="aplace"><small class="mut">${lbl}</small> <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" title="Open in Google Maps${acc ? ' · accuracy ±' + acc + ' m' : ''}">${esc(place || 'Open map')}</a></div>` : '';
-const mapLink = (lat, lng) => lat ? `<a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" title="Open location"><i class="i i-target"></i></a>` : '';
 const ATT = { Present: 'g', Late: 'y', 'Half day': 'y', Absent: 'r', 'On duty': 'b' };
 
 async function hrMe() {

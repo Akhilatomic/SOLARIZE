@@ -4,8 +4,6 @@
 
 const FEE_KINDS = ['feasibility' => 'Feasibility fee', 'registration' => 'Registration fee', 'stamp' => 'Stamp paper'];
 const FEE_DEFAULT = ['feasibility' => 1000, 'registration' => 3108, 'stamp' => 200];
-const FEAS_VALID_DAYS = 30;
-const FEAS_ALERT_DAYS = 3;
 
 function fee_kind($k) { if (!isset(FEE_KINDS[$k])) fail('Unknown list'); return $k; }
 function fee_date($d) { return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$d) && strtotime($d) ? $d : date('Y-m-d'); }

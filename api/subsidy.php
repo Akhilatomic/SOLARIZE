@@ -8,7 +8,6 @@ const SUBSIDY_FLOW = ['Netmeter installed', 'KSEB doc uploaded', 'DISCOM inspect
 const SUBSIDY_SIDE = ['Subsidy rejected', 'Reverify'];
 const SUBSIDY_STATUSES = [...SUBSIDY_FLOW, ...SUBSIDY_SIDE];
 const SUBSIDY_CLOSED = ['Subsidy disbursed', 'Subsidy rejected']; /* nothing more to follow up */
-const SUBSIDY_OLD_MAP = ['Under review' => 'Subsidy redeem stage', 'Approved' => 'Subsidy redeemed', 'Released' => 'Subsidy disbursed']; /* the old project status */
 const SUBSIDY_NOTE_MAX = 300;
 /* Owner (2026-12-06): remarks — follow-up notes added any time, apart from a status change (who said what, what is pending). The list
    shows the newest and its hover card the last few; the subsidy window has them all. The writer or the admin can delete one (Recycle bin). */

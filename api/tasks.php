@@ -9,7 +9,6 @@
 
 const TSK_REPEATS = ['', 'daily', 'weekly', 'monthly', 'yearly'];
 const TSK_PRIORITIES = ['High', 'Normal', 'Low'];
-const TSK_STATUSES = ['Open', 'Done', 'Cancelled'];
 const TSK_DEFAULT_TIME = '09:00';
 const TSK_GET = ['list', 'get', 'users']; /* every other action is a write: POST only */
 

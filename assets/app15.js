@@ -131,8 +131,6 @@ async function feeMenuRun(a, c) {
 
 // ---- feasibility at a glance on the Customers list ----
 const feasOf = id => (FEEMAP[id] || {})._feas || null;
-// sort key: expired first, then soonest to expire; then demanded, not paid, not on the list
-function feasRank(id) { const f = feasOf(id); if (!f) return 1e7; if (f.paid && f.days_left != null) return f.days_left; return f.demanded ? 5e6 : 6e6; }
 function feasText(f) {
   if (!f) return { t: 'Not on the feasibility list', c: 'n' };
   if (f.paid && f.days_left != null) return f.days_left < 0 ? { t: `Expired ${-f.days_left} day${f.days_left === -1 ? '' : 's'} ago`, c: 'r', d: `Paid ${fdate(f.paid_on)} · expired ${fdate(f.expires)}` }
