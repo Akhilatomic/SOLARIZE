@@ -56,14 +56,16 @@ let FRAME = false; try { FRAME = window !== window.parent && !!window.frameEleme
 /* Parts of the CRM that are loaded only when they are needed (owner 2026-12-23: "tune this crm at the max … speed"). index.html lists
    them as <link data-lazy="group" href="…?v=">: need('docs') runs the group's scripts once, in that order, after the groups it uses.
      login = the sign-in screen · docs = Quotation maker, KSEB / bank / MNRE papers, Accounts, warranty card and tax bill, reading of papers
+     set = quotation list, Meta Ads, Settings, Admin · cust = one customer's page · mail / wa / cal = Email, WhatsApp, Calendar (the main window also
+     runs their badges and reminders) · tasks = Staff tasks · survey = Site survey
      svcr = the Service desk rules · svc = the Service desk · folder = Folder · audit = Audit log
    route() loads what a page uses (LAZY_PAGE) before it draws it. Functions that are called from anywhere (LAZY_FN) have a stand-in here
    that loads the group and then runs the real one, which has taken the stand-in's place by then. A NEW call from a file that is always
    loaded into one of these groups needs the same: tests/lazy.test.js checks it. */
-const LAZY_USES = { svc: ['docs', 'svcr'] };
-const LAZY_PAGE = { quotes: ['docs'], kseb: ['docs'], bank: ['docs'], mnre: ['docs'], accounts: ['docs'], service: ['svc'], folder: ['folder'], auditlog: ['audit'] };
-const LAZY_ONE = { customers: ['docs', 'svcr'], projects: ['docs'] }; /* one customer / one project; their lists need nothing more */
-const LAZY_FN = { login: ['lgView'], docs: ['qmShowQuote', 'qmKeepLeadQuotes', 'qmOpenSettings', 'acMaterials', 'acTemplates', 'acTplEditor', 'svFormDownload'],
+const LAZY_USES = { svc: ['docs', 'svcr', 'survey'], docs: ['cust', 'mail'], set: ['mail'] };
+const LAZY_PAGE = { quotes: ['set', 'docs'], ads: ['set'], settings: ['set'], admin: ['set'], email: ['mail'], whatsapp: ['wa'], calendar: ['cal'], tasks: ['tasks'], survey: ['survey'], kseb: ['docs'], bank: ['docs'], mnre: ['docs'], accounts: ['docs'], service: ['svc'], folder: ['folder'], auditlog: ['audit'] };
+const LAZY_ONE = { customers: ['cust', 'docs', 'svcr'], projects: ['docs'] }; /* one customer / one project; their lists need nothing more */
+const LAZY_FN = { login: ['lgView'], cust: ['custImport'], mail: ['startMail', 'dashMail', 'emList'], wa: ['startWa'], cal: ['startCal'], tasks: ['tskLinkBox', 'tskOpen'], survey: ['svAddBox', 'svShrink'], docs: ['qmShowQuote', 'qmKeepLeadQuotes', 'qmOpenSettings', 'acMaterials', 'acTemplates', 'acTplEditor', 'svFormDownload'],
   svc: ['sdkProfileTab', 'sdkNewTicket', 'sdkWaHand', 'sdkClaimView'], audit: ['alogView'] };
 const LAZY_GOT = {}; /* group or address -> promise */
 const lazyUrls = g => [...document.querySelectorAll(`link[data-lazy="${g}"]`)].map(l => l.getAttribute('href'));
@@ -80,9 +82,33 @@ for (const g in LAZY_FN) for (const n of LAZY_FN[g]) {
 /* a while after the CRM has opened, the parts this person can use are fetched into the browser's cache (not run): they open at once later */
 function lazyAhead() {
   if (FRAME || APPLITE || (navigator.connection && navigator.connection.saveData)) return;
-  const gs = [...(['quotes', 'checklist', 'loans', 'customers', 'accounts'].some(canR) ? ['docs'] : []), 'svcr', ...(canR('service') ? ['svc'] : []), ...(canR('folder') ? ['folder'] : [])];
+  const gs = ['cust', 'mail', 'set', 'tasks', 'survey', 'cal', 'wa', ...(['quotes', 'checklist', 'loans', 'customers', 'accounts'].some(canR) ? ['docs'] : []), 'svcr', ...(canR('service') ? ['svc'] : []), ...(canR('folder') ? ['folder'] : [])];
   setTimeout(() => gs.flatMap(lazyUrls).forEach(u => { if (LAZY_GOT[u]) return; const l = document.createElement('link'); l.rel = 'prefetch'; l.as = 'script'; l.href = u; document.head.appendChild(l); }), 4000);
 }
+/* small things the always-loaded files share with the parts above */
+const pad2 = n => String(n).padStart(2, '0');
+let PFT_OPEN = null;
+const isMobile = () => matchMedia('(max-width:820px)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+function copyText(t, what) {
+  const ok = () => toast(`Copied${what ? ' ' + what : ''}`);
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t).then(ok, () => fallback());
+  fallback();
+  function fallback() { const a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); ok(); } catch (e) { } a.remove(); }
+}
+let PFT = 'overview', PFT_ID = 0;
+let WA = { tab: null, chat: null, f: '', q: '', on: null, info: true, timer: null, sig: '' };
+function waLaunch(phone, text) {
+  const n = waNum(phone), t = text ? encodeURIComponent(text) : '';
+  if (isMobile()) { window.open(`https://wa.me/${n}${t ? '?text=' + t : ''}`, '_blank'); return; }
+  const w = Math.min(620, Math.round(screen.availWidth * 0.42)), h = screen.availHeight;
+  const url = n ? `https://web.whatsapp.com/send?phone=${n}${t ? '&text=' + t : ''}` : t ? `https://wa.me/?text=${t}` : 'https://web.whatsapp.com/';
+  const win = window.open(url, 'jasperwa', `width=${w},height=${h},left=${screen.availWidth - w},top=0`);
+  if (!win) toast('Allow pop-ups for this site to open WhatsApp Web', true); else win.focus();
+}
+const ymd = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+const pdate = s => { const [y, m, d] = s.slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
+const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const hm = t => t ? (+t.slice(0, 2) % 12 || 12) + ':' + t.slice(3, 5) + (+t.slice(0, 2) < 12 ? ' am' : ' pm') : '';
 const fdt = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 const MODS = [ // id, label, icon, perm
   ['dashboard', 'Dashboard', '<i class="i i-dashboard"></i>', 'dashboard'], ['calendar', 'Calendar', '<i class="i i-calendar"></i>', 'calendar'], ['tasks', 'Tasks', '<i class="i i-todo"></i>', 'tasks'], ['leads', 'Leads', '<i class="i i-target"></i>', 'leads'], ['survey', 'Site survey', '<i class="i i-pin"></i>', 'survey'], ['customers', 'Customers', '<i class="i i-users"></i>', 'customers'],
@@ -147,6 +173,8 @@ const pill = (t, c = '') => `<span class="pill ${c}">${esc(t)}</span>`;
 const stageCls = s => (typeof SUBSIDY !== 'undefined' && SUBSIDY.CLS[s]) || ({ Won: 'g', Commissioned: 'g', Closed: 'g', Released: 'g', Approved: 'g', Lost: 'r', New: 'b', Survey: 'b', Submitted: 'y', Applied: 'y', 'Under review': 'y' }[s] || '');
 
 async function boot(pre) {
+  /* a tab opened together with the main window: the sign-in and settings the main window read a moment ago, not a second request */
+  if (FRAME && !pre) try { const b = parent.BOOT_ST; if (b && Date.now() - b.at < 10000) pre = JSON.parse(b.s); } catch (e) { }
   let s = pre && pre.auth ? pre : await api('auth', 'status', undefined, '&boot=1'); /* pre: the status that came with the sign-in answer */
   let out = false; try { out = sessionStorage.getItem('solOut') === '1'; sessionStorage.removeItem('solOut'); } catch (e) { }
   if (out && s.auth && !pre) { try { await api('auth', 'logout', {}); } catch (e) { } s = await api('auth', 'status', undefined, '&boot=1'); } /* just signed out, but the sign-out had not landed yet */
@@ -155,6 +183,7 @@ async function boot(pre) {
       if (ok) return boot(); appCall('clear'); } }
   if (!s.auth) { if (FRAME) { try { parent.TABS.signedOut(); } catch (e) { } return; } /* signed out while a tab was open: the whole window goes to the sign-in page */
     loginView(s.setup, s.brand || {}); if (typeof idleSignedOut === 'function') idleSignedOut(); return; }
+  if (!FRAME && s.settings) window.BOOT_ST = { at: Date.now(), s: JSON.stringify(s) };
   ME = s.user; S = s.settings || await api('settings', 'get');
   STAY = (+s.stay || 0) * 1000; /* a remembered device (7 days) or a phone signed in for the day: no sign-out for inactivity before this time (app38.js) */
   APP_INFO = s.app || {};
@@ -162,7 +191,8 @@ async function boot(pre) {
     if (typeof startIdle === 'function') startIdle(); shell(); mountBell(); startMeta(); startDisc(); if (typeof startPresence === 'function') startPresence(); route(); appCall('ready'); /* the app's opening screen may go */ return; }
   if (FRAME) return bootFrame();
   if (typeof startIdle === 'function' && startIdle()) return; /* not used for too long: signing out */
-  shell(); mountBell(); if (typeof startSideFeed === 'function') startSideFeed(); if (typeof startPresence === 'function') startPresence(); if (typeof startFeas === 'function') startFeas(); if (typeof startFeasPop === 'function') startFeasPop(); if (typeof incNoteCheck === 'function') incNoteCheck(); startMeta(); startCal(); startWa(); startHr(); startDisc(); if (typeof startMail === 'function') startMail(); route(); lazyAhead();
+  shell(); mountBell(); if (typeof startSideFeed === 'function') startSideFeed(); if (typeof startPresence === 'function') startPresence(); if (typeof startFeas === 'function') startFeas(); if (typeof startFeasPop === 'function') startFeasPop(); if (typeof incNoteCheck === 'function') incNoteCheck(); startMeta(); startHr(); startDisc(); route(); lazyAhead();
+  setTimeout(() => { if (canR('calendar')) startCal(); if (canR('whatsapp')) startWa(); if (canR('email')) startMail(); }, 1500); /* reminders and badges: after the page itself */
 }
 /* the sign-in screen: glass over the sunrise or the owner's login photo, with the sign-in animation (assets/app54.js, login.css) */
 function loginView(setup, brand) { return lgView(setup, brand); }

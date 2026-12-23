@@ -2,12 +2,7 @@
 // filters, reminders, Google Calendar link and .ics export.
 const CAL = { view: 'month', date: null, hide: new Set(), user: '', sel: null, data: null };
 const CT = { 'Site visit': 'site', 'Installation': 'inst', 'Follow-up': 'fu', 'Meeting': 'meet', 'KSEB inspection': 'kseb', 'Payment': 'pay', 'Other': 'oth', 'Lead appointment': 'appt', 'Project': 'proj', 'Service': 'svcj', 'Task': 'tskc' };
-const pad2 = n => String(n).padStart(2, '0');
-const ymd = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-const pdate = s => { const [y, m, d] = s.slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
-const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const monday = d => addD(d, -((d.getDay() + 6) % 7));
-const hm = t => t ? (+t.slice(0, 2) % 12 || 12) + ':' + t.slice(3, 5) + (+t.slice(0, 2) < 12 ? ' am' : ' pm') : '';
 const mins = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
 const DAY0 = 6, DAY1 = 22, HPX = 48; // week/day grid 6am–10pm
 

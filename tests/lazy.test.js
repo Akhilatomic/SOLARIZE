@@ -17,11 +17,9 @@ test('the groups named in app.js exist', () => {
   for (const k of [...Object.keys(U), ...Object.values(U).flat(), ...Object.values(obj('LAZY_PAGE')).flat(), ...Object.values(obj('LAZY_ONE')).flat(), ...Object.keys(obj('LAZY_FN'))]) assert.ok(g.has(k), k);
 });
 test('always-loaded files only use a lazy name where its part is loaded first', () => {
-  /* file -> names used only on a page route() loads the part for (LAZY_PAGE / LAZY_ONE), or behind need() / typeof */
-  const OK = { 'app.js': 'pgTicket pgService pgFolder pgAuditLog pgKseb pgBank pgMnre pgAccounts SDK ACC ksebDocsTab ksebDocsBind KB',
-    'app2.js': 'qsOf qsBadge qsAct qmKeepNote QSIGN qmShareQuote pgQuoteMaker KB', 'app6.js': 'KB', 'app7.js': 'fmPathText', 'app9.js': 'qsNotified',
-    'app11.js': 'KYC qsBind acLeaveOk acLeft renderWarranty renderMnre renderTax acProfileTab kycDownload ACC acReceipt acMarginReceipt acProjectFor acPayForm qsOf qsBtns QSIGN qsBadge',
-    'app12.js': 'SVC docOcr docRead OCR_GEO', 'app19.js': 'KB', 'app29.js': 'KD', 'app38.js': 'FMU', 'app43.js': 'FMU', 'app47.js': 'KB' };
+  /* (chip, drawCal, mins and KB are only local names or text there) file -> names used only on a page route() loads the part for (LAZY_PAGE / LAZY_ONE), or behind need() / typeof */
+  const OK = { 'app.js': 'pgTicket pgService pgFolder pgAuditLog pgKseb pgBank pgMnre pgAccounts pgCustomer pgQuote pgQuotes pgTasks pgEmail pgCalendar pgSurvey pgSurveys pgWa pgAds pgSettings pgAdmin SDK TSKP ACC ksebDocsTab ksebDocsBind KB chip drawCal', 'app8.js': 'mins',
+    'app6.js': 'KB', 'app9.js': 'qsNotified', 'app12.js': 'SVC docOcr docRead OCR_GEO PFP pfCtx pfNeed', 'app38.js': 'FMU', 'app43.js': 'FMU', 'app47.js': 'KB' };
   const stand = new Set(Object.values(obj('LAZY_FN')).flat()), names = new Map();
   const tops = s => [...s.matchAll(/^(?:async )?function (\w+)|^(?:const|let|var) (\w+)/gm)].map(m => m[1] || m[2]);
   const inCore = new Set(core.flatMap(f => tops(rd('assets/' + f))));

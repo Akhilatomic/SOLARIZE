@@ -1,15 +1,5 @@
 // WhatsApp: built-in inbox (WhatsApp Business Cloud API) + WhatsApp Web docked window + message log.
-let WA = { tab: null, chat: null, f: '', q: '', on: null, info: true, timer: null, sig: '' };
-const isMobile = () => matchMedia('(max-width:820px)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
 // open a chat in WhatsApp Web, reusing one docked window on the right of the screen (mobile: WhatsApp app)
-function waLaunch(phone, text) {
-  const n = waNum(phone), t = text ? encodeURIComponent(text) : '';
-  if (isMobile()) { window.open(`https://wa.me/${n}${t ? '?text=' + t : ''}`, '_blank'); return; }
-  const w = Math.min(620, Math.round(screen.availWidth * 0.42)), h = screen.availHeight;
-  const url = n ? `https://web.whatsapp.com/send?phone=${n}${t ? '&text=' + t : ''}` : t ? `https://wa.me/?text=${t}` : 'https://web.whatsapp.com/';
-  const win = window.open(url, 'jasperwa', `width=${w},height=${h},left=${screen.availWidth - w},top=0`);
-  if (!win) toast('Allow pop-ups for this site to open WhatsApp Web', true); else win.focus();
-}
 const waTime = s => { if (!s) return ''; const d = new Date(String(s).replace(' ', 'T') + (String(s).includes('T') || String(s).endsWith('Z') ? '' : 'Z')); const td = new Date(); return d.toDateString() === td.toDateString() ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }); };
 const initials = n => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase() || '#';
 const ticks = m => m.dir !== 'out' ? '' : m.status === 'failed' ? `<span class="tk fail" title="${esc(m.error || 'Failed')}">!</span>` : `<span class="tk ${m.status === 'read' ? 'rd' : ''}" title="${esc(m.status)}">${m.status === 'sent' ? '✓' : '✓✓'}</span>`;
