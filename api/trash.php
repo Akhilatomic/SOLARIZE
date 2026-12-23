@@ -184,6 +184,7 @@ function hk_jobs() {
   try { svc_alerts(true); } catch (Throwable $e) { error_log('service alerts: ' . $e->getMessage()); } /* Service desk: overdue tickets, AMC visits due / ending, expiry (api/service_amc.php) */
   try { tasks_alerts(); } catch (Throwable $e) { error_log('task alerts: ' . $e->getMessage()); } /* staff tasks due now (api/tasks.php) */
   try { svc_wa_run(); } catch (Throwable $e) { error_log('service WhatsApp: ' . $e->getMessage()); } /* automatic WhatsApp messages: retries of failed ones (api/service_wa.php) */
+  try { disc_autoend(); } catch (Throwable $e) { error_log('discussions auto end: ' . $e->getMessage()); } /* no message for 48 hours → ended (api/disc.php) */
   try { disc_reminders(true); } catch (Throwable $e) { }
   try { claim_release(); } catch (Throwable $e) { } /* claimed leads not converted in time → unlocked */
   try { lead_autolost(); } catch (Throwable $e) { } /* new leads nobody attended within 24 hours → Lost */

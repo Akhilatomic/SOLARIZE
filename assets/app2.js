@@ -364,7 +364,7 @@ function stgPanes(adm) {
     rules: () => `<div class="stg-cards stg-one"><div class="card" id="stg-rules"><div class="stg-grp">
        <div><h4>Documents</h4>${rn('doc_days', 'Uploaded documents are kept (days)')}${rn('gen_days', 'Papers made in the CRM are kept (days)')}${rn('trash_hours', 'Deleted items stay in the Recycle bin (hours)')}</div>
        <div><h4>New leads</h4>${rn('lead_lost_hours', 'Marked Lost if nobody attends within (hours)')}${rn('lead_remind_min', 'Reminder while leads wait, every (minutes)')}${rn('claim_hours', 'A claimed Meta / WhatsApp lead unlocks if not converted within (hours)')}</div>
-       <div><h4>Team discussions</h4>${rn('disc_remind_min', 'Remind about a discussion with unread messages, every (minutes) until office closes')}</div>
+       <div><h4>Team discussions</h4>${rn('disc_remind_min', 'Remind about a discussion with unread messages, every (minutes) until office closes')}${rn('disc_end_hours', 'A discussion ends by itself after this many hours without a new message')}</div>
        <div><h4>KSEB feasibility</h4>${rn('feas_valid_days', 'A feasibility payment is valid for (days)')}${rn('feas_alert_days', 'Warn this many days before it runs out')}</div>
        <div><h4>Customers list</h4>${rn('slow_days', 'Marked slow after more than this many days in one stage')}</div>
        <div><h4>Sign-in</h4>${rn('idle_min', 'Sign out after no activity for (minutes)')}</div></div>

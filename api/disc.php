@@ -85,10 +85,36 @@ function disc_reminders($force = false) {
   return $sent;
 }
 
+/* Owner's rule (2026-12-23): a discussion nobody has written in for rule('disc_end_hours') hours (48) ends by itself. The clock starts
+   again with every message. It is kept in the History like any other ended one (closed_by stays empty = automatic); the next message
+   starts a new discussion. Only people who still had unread messages in it get a bell line. Runs with the bell poll, the lists'
+   summary and the hourly housekeeping. */
+function disc_autoend() {
+  $h = rule('disc_end_hours'); $n = 0; $cut = gmdate('Y-m-d H:i:s', time() - $h * 3600);
+  $idle = "status='Open' AND COALESCE((SELECT MAX(created) FROM disc_msgs WHERE discussion_id=discussions.id AND kind='msg'), created) <= ?";
+  $note = 'No new message for ' . $h . ' hour' . ($h === 1 ? '' : 's');
+  foreach (rows("SELECT id, customer_id, lead_id FROM discussions WHERE $idle LIMIT 200", [$cut]) as $d) {
+    if (!q("UPDATE discussions SET status='Closed', closed_by=NULL, closed_at=CURRENT_TIMESTAMP, outcome=?, updated=CURRENT_TIMESTAMP WHERE id=? AND $idle", [$note, $d['id'], $cut])->rowCount()) continue; /* another run got it, or somebody just wrote */
+    q("INSERT INTO disc_msgs(discussion_id,user_id,body,kind) VALUES(?,0,?, 'end')", [$d['id'], $note]);
+    $lead = !empty($d['lead_id']); $ref = ['discussion_id' => $d['id'], 'customer_id' => $d['customer_id'], 'lead_id' => $d['lead_id']];
+    $name = (string)(row('SELECT name FROM ' . ($lead ? 'leads' : 'customers') . ' WHERE id=?', [$lead ? $d['lead_id'] : $d['customer_id']])['name'] ?? '');
+    q("UPDATE notifs SET seen=1 WHERE discussion_id=? AND kind='remind' AND seen=0", [$d['id']]);
+    foreach (disc_participants($d['id']) as $u) {
+      $un = (int)row("SELECT COUNT(*) n FROM disc_msgs WHERE discussion_id=? AND user_id<>? AND kind='msg' AND id > COALESCE((SELECT last_id FROM disc_reads WHERE user_id=? AND discussion_id=?), 0)", [$d['id'], $u, $u, $d['id']])['n'];
+      if ($un) notif_add($u, 'end', mb_substr('Discussion on ' . ($lead ? 'lead ' : '') . $name . ' ended automatically: ' . $note . ' (' . $un . ' unread)', 0, 200), $ref);
+    }
+    $was = $GLOBALS['ALOG_SYS'] ?? null; $GLOBALS['ALOG_SYS'] = 1; /* the System's line in the Audit log, not the person whose request ran it */
+    try { audit('disc_end', $lead ? 'leads' : 'customers', $lead ? $d['lead_id'] : $d['customer_id'], 'Automatic: ' . $note); } finally { if ($was === null) unset($GLOBALS['ALOG_SYS']); else $GLOBALS['ALOG_SYS'] = $was; }
+    $n++;
+  }
+  return $n;
+}
+
 function handle_disc($a) {
   $in = body(); $uid = uid();
   switch ($a) {
     case 'summary': // open discussions for the customers and leads lists
+      try { disc_autoend(); } catch (Throwable $e) { error_log('discussions auto end: ' . $e->getMessage()); }
       $sel = "SELECT d.customer_id, d.lead_id, d.id, d.topic, d.type, d.created_by, d.created, (SELECT name FROM users WHERE id=d.created_by) created_name, COUNT(m.id) msgs, MAX(m.created) last_at,
           SUM(CASE WHEN m.id > COALESCE((SELECT last_id FROM disc_reads r WHERE r.user_id=? AND r.discussion_id=d.id), 0) AND m.user_id<>? THEN 1 ELSE 0 END) unread";
       $cust = can('customers') ? rows("$sel, (SELECT name FROM customers WHERE id=d.customer_id) subject FROM discussions d LEFT JOIN disc_msgs m ON m.discussion_id=d.id WHERE d.status='Open' AND d.customer_id IS NOT NULL" . (is_ba() ? ' AND d.customer_id IN (SELECT id FROM customers c WHERE ' . cust_scope('c') . ')' : '') . " GROUP BY d.id", [$uid, $uid]) : [];
@@ -154,6 +180,7 @@ function handle_disc($a) {
       try { callback_alerts(); } catch (Throwable $e) { }
       try { svc_alerts(); } catch (Throwable $e) { error_log('service alerts: ' . $e->getMessage()); } /* overdue tickets every poll; the AMC part at most every 10 minutes */
       try { tasks_alerts(); } catch (Throwable $e) { error_log('task alerts: ' . $e->getMessage()); } /* staff tasks due now (api/tasks.php), once each */
+      try { disc_autoend(); } catch (Throwable $e) { error_log('discussions auto end: ' . $e->getMessage()); } /* quiet for 48 hours: ended, before anyone is reminded about it */
       try { disc_reminders(); } catch (Throwable $e) { error_log('discussion reminders: ' . $e->getMessage()); } /* hourly reminders about unread discussions while office is open */
       $r = rows('SELECT n.*, COALESCE(c.name, l.name) customer_name, u.name from_name, u.avatar from_av, qq.number quote_no, tk.no ticket_no, tsk.title task_title, dd.type disc_type FROM notifs n LEFT JOIN customers c ON c.id=n.customer_id LEFT JOIN leads l ON l.id=n.lead_id LEFT JOIN quotes qq ON qq.id=n.quote_id LEFT JOIN tickets tk ON tk.id=n.service_id LEFT JOIN tasks tsk ON tsk.id=n.task_id LEFT JOIN discussions dd ON dd.id=n.discussion_id LEFT JOIN users u ON u.id=n.from_id WHERE n.user_id=? AND n.seen=0 ORDER BY n.id DESC LIMIT 30', [$uid]);
       out(['rows' => $r, 'count' => (int)row('SELECT COUNT(*) c FROM notifs WHERE user_id=? AND seen=0', [$uid])['c']]);
