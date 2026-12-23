@@ -170,7 +170,7 @@ function svc_rating_check($jid) {
 
 /* ---------- alerts (from svc_alerts) ---------- */
 /* cheap, every call: spares at or below their minimum, once until the stock is fine again */
-function svc_more_alerts_fast() { svc_more_ready(); $n = 0;
+function svc_more_alerts_fast() { svc_more_ready(); $n = 0; if (!mod_on('svc_spares')) return ['spare_low' => 0];
   $low = rows('SELECT s.id, s.name, s.unit, s.min_qty, ROUND(COALESCE((SELECT SUM(m.qty) FROM spare_moves m WHERE m.spare_id=s.id),0),3) stock FROM spares s WHERE COALESCE(s.hidden,0)=0 AND COALESCE(s.low_alerted,0)=0');
   $mg = null;
   foreach ($low as $s) { if (!svc_spare_low($s['stock'], $s['min_qty'])) continue;
@@ -181,7 +181,7 @@ function svc_more_alerts_fast() { svc_more_ready(); $n = 0;
   return ['spare_low' => $n]; }
 /* with the AMC part (at most every 10 minutes): customers whose latest reading shows low generation, once per reading. A customer
    with an open Low generation ticket is marked without an alert (someone is on it already). */
-function svc_more_alerts_slow() { svc_more_ready(); $n = 0; $mg = null;
+function svc_more_alerts_slow() { svc_more_ready(); $n = 0; $mg = null; if (!mod_on('svc_gen')) return ['gen_low' => 0];
   foreach (svc_gen_rows(false, 0, true) as $g) { if (!$g['low'] || !$g['last_id'] || $g['last_alerted']) continue;
     if (!q('UPDATE gen_readings SET low_alerted=1 WHERE id=? AND COALESCE(low_alerted,0)=0', [$g['last_id']])->rowCount()) continue;
     if ($g['low_ticket']) continue;

@@ -176,6 +176,7 @@ async function sdkJobCard(jid, tid) {
      [!SVC.jobMissing({ checklist: [{ state: 'OK' }], has_sign: 1, works: g.works, work_done: g.work_done }).length, g.works.length ? g.works.join(', ') : g.work_done.trim() ? 'Written' : 'Required'], [!!sign || !!sheet.length || (g.no_sign_reason || '').trim().length >= 3, sign ? 'Signed' : sheet.length ? 'On the paper sheet' : (g.no_sign_reason || '').trim().length >= 3 ? 'Not signed, reason given' : 'Required'], [rating > 0, rating ? rating + ' of 5' : 'Not rated']]
       .forEach(([ok, text], i) => { const nv = $(`[data-sdjnv="${i + 1}"]`), st = $(`[data-sdjst="${i + 1}"]`); if (nv) { nv.textContent = text; nv.closest('button').classList.toggle('svdn', ok); } if (st) { st.textContent = ok ? (i === 4 && !d.spares_used.length ? 'None' : 'Done') : text; st.closest('.sv-sec').classList.toggle('svdn', ok); } }); };
   stat();
+  if (!modOn('svc_spares') && !d.spares_used.length) ['#sdjs5', '[data-sdjgo="5"]'].forEach(q => { const el = $(q); if (el) el.hidden = true; }); /* Spares is switched off (Settings › Modules) */
   $$('[data-sdjgo]').forEach(b => b.onclick = () => { const el = $('#sdjs' + b.dataset.sdjgo); if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); });
   let dirty = false; const touch = () => { dirty = true; const m = $('#sdjmsg'); if (m) m.textContent = 'Not saved yet'; stat(); };
   $$('#main [data-ckn], #main [data-rd], #sdjwd, #sdjsn, #sdjns, #sdjch, #sdjfb').forEach(i => i.addEventListener('input', touch));

@@ -136,7 +136,7 @@ function handle_wa($a) {
   $in = body();
   $adminOnly = ['config', 'save', 'test', 'register', 'delete_chat'];
   if (in_array($a, $adminOnly) && !is_admin()) fail('Admin only', 403);
-  if (!in_array($a, $adminOnly) && $a !== 'status') { need('whatsapp', !in_array($a, ['chats', 'thread', 'templates', 'media', 'unread'])); if (!wa_on()) fail('WhatsApp inbox is not connected yet', 409); }
+  if (!in_array($a, $adminOnly) && $a !== 'status') { mod_need('wainbox'); need('whatsapp', !in_array($a, ['chats', 'thread', 'templates', 'media', 'unread'])); if (!wa_on()) fail('WhatsApp inbox is not connected yet', 409); }
   switch ($a) {
     case 'status': need('whatsapp'); $c = wa_cfg(); out(['connected' => wa_on(), 'display' => $c['display']]);
     case 'config':

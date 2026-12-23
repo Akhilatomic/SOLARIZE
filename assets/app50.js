@@ -35,7 +35,7 @@ function qsOpen() {
 /* the menu pages that match (and the person may open) */
 function qsPages(q) {
   const t = q.trim().toLowerCase(); if (typeof MODS === 'undefined') return [];
-  return MODS.filter(x => (x[0] === 'admin' ? ME.role === 'admin' : canR(x[3])) && (!t || x[1].toLowerCase().includes(t) || x[0].includes(t)))
+  return MODS.filter(x => (x[0] === 'admin' ? ME.role === 'admin' : canR(x[3]) && pageOn(x[0])) && (!t || x[1].toLowerCase().includes(t) || x[0].includes(t)))
     .slice(0, t ? 5 : 8).map(x => ({ k: 'page', icon: (x[2].match(/i-([\w-]+)/) || [])[1] || 'file', title: x[1], sub: 'Page', go: '#/' + x[0] }));
 }
 async function qsRun(q) {

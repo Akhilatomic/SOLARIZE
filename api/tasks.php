@@ -82,6 +82,7 @@ function tsk_when($d, $t) { return $d === '' ? '' : ' · due ' . date('j M', str
 
 /* ---------- alerts: due now → the assignee, once (bell poll + hourly housekeeping) ---------- */
 function tasks_alerts() {
+  if (!mod_on('tasks')) return;
   $now = date('Y-m-d H:i');
   foreach (rows("SELECT id, title, assigned_to, due_date, due_time FROM tasks t WHERE t.remind_sent=0 AND t.status='Open' AND t.due_date<>'' AND t.due_date<=? AND " . tsk_due_sql('t') . "<=? ORDER BY t.id LIMIT 200", [substr($now, 0, 10), $now]) as $t) {
     if (!q('UPDATE tasks SET remind_sent=1 WHERE id=? AND remind_sent=0', [$t['id']])->rowCount()) continue; /* another poll sent it already */

@@ -153,9 +153,25 @@ const STG_TABS = [ /* id, name, icon, group (a gap separates groups), what is in
   ['users', 'Users', 'users', 4, 'Everyone who can sign in: their role, whether the login is on and what they hold. Add a person, reset a password, switch a login off or sign someone out.', 'adm'],
   ['access', 'User access', 'lock', 4, 'What each role can view and edit. Admin always has full access. Changes apply the next time the person loads a page.', 'adm'],
   ['hr', 'Attendance & leave', 'clock', 4, 'Office hours, weekly off, leave types and the holiday list.', 'adm'],
+  ['modules', 'Modules', 'gear', 5, 'Switch off the parts you don’t use, to keep the menu and the screens simple. Nothing is deleted: switch a part on again and everything in it is back.', 'adm'],
   ['rules', 'Rules', 'refresh', 5, 'The numbers the CRM works by: how long documents and deleted items are kept, and when it acts on its own.', 'adm'],
   ['connect', 'Connections', 'link', 5, 'Meta lead ads, the WhatsApp business number and email: whether each is connected, and where it is set up.', 'adm'],
   ['data', 'Data & backup', 'download', 5, 'What the CRM holds, database backups, the audit log and a total reset.', 'adm'],
+];
+/* Settings › Modules: key (MOD_SWITCHES in api/lib.php), name, what goes away while it is off. Saved as the list of what is off (S.mods_off) */
+const STG_MODS = [
+  ['Main menu', [
+    ['tasks', 'Tasks', 'The Tasks page, the task boxes on leads, customers and projects, and task reminders.'],
+    ['survey', 'Site survey', 'The Site survey page and “Add to site survey”. A new project still gets its survey entry, so the list is complete when you switch it on.'],
+    ['referral', 'Referrals', 'Finance › Referrals and “Referred by” on leads and customers. Rewards are still worked out, without an alert.'],
+    ['wainbox', 'WhatsApp page', 'The WhatsApp page: inbox, WhatsApp Web and message log. The WhatsApp buttons on leads and customers stay. Messages sent to your business number are still saved, but nobody sees them while this is off.'],
+    ['kseblogin', 'KSEB login', 'The KSEB login tab on a customer. Saved logins are kept.']]],
+  ['Service desk', [
+    ['svc_amc', 'AMC', 'The AMC tab, contracts and “Give service”. No AMC reminders, and no automatic AMC visits are made.'],
+    ['svc_claims', 'Warranty claims', 'The Warranty claims tab, and claims on a ticket and a customer.'],
+    ['svc_bills', 'Bills & payments', 'The Bills & payments tab, and service bills on a ticket and a customer.'],
+    ['svc_spares', 'Spares', 'The Spares tab, spares on the job card and low-stock alerts.'],
+    ['svc_gen', 'Generation', 'The Generation tab, readings on a customer and low-generation alerts.']]],
 ];
 const STG_LISTS = { /* settings key: title, hint, count words, section */
   lead_sources: ['Lead sources', 'One per line.', 'source|sources', 'leads'],
@@ -187,6 +203,7 @@ function stgIndex() {
     ['accounts', 'stg-accat', 'Expense categories and profit', ['Default profit %']],
     ['incentives', 'stgincs', 'Incentive schemes', ['New scheme', 'Own lead rate', 'Company lead rates', 'Incentive steps', 'Sign-in notice', 'Message to staff', 'Commission']],
     ['users', 'stgusers', 'Users', ['Add a user', 'New user', 'Reset a password', 'Disable a login', 'Sign out everywhere', 'Leads access', 'Profile photo', ...Object.values(S.role_names || {})]],
+    ['modules', 'stg-mods', 'Modules', ['Switch off a page', 'Hide a menu item', ...STG_MODS.flatMap(([, L]) => L.map(x => x[1]))]],
     ['rules', 'stg-rules', 'Rules', Object.values(S.rule_names || {}).concat(['Document expiry', 'Recycle bin time', 'Auto Lost', 'Lead reminder', 'Feasibility validity', 'Claim unlock', 'Idle sign out', 'Auto logout'])],
     ['connect', 'stgconn', 'Connections', ['Meta lead ads', 'Facebook page', 'WhatsApp Business', 'Email addresses', 'Mailboxes']],
     ['data', 'stgdata', 'Data & backup', ['Download database backup', 'Saved backups', 'Total reset', 'Audit log', 'Storage']],
@@ -346,6 +363,9 @@ function stgPanes(adm) {
        <div><h4>Sign-in</h4>${rn('idle_min', 'Sign out after no activity for (minutes)')}</div></div>
        <p class="stg-hint" style="margin:14px 0 0">Tax bills, warranty cards and the approved quotation are always kept until someone deletes them. A new keeping time applies to documents already uploaded; a paper made in the CRM keeps the time it was saved with.</p>
        ${act('<button class="btn" id="s-rules">Save rules</button><button class="btn sec" id="s-rulesd" type="button">Fill in the usual values</button>')}</div></div>`,
+    modules: () => `<div class="stg-cards stg-one"><div class="card" id="stg-mods">
+       ${STG_MODS.map(([h, L]) => `<h3 class="stg-mh">${h}</h3>${L.map(([k, n, d]) => `<label class="stg-mod"><span><b>${n}</b><small>${d}</small></span><span class="sw"><input type="checkbox" role="switch" data-modk="${k}" ${modOn(k) ? 'checked' : ''} aria-label="${esc(n)}"><span class="swt"></span></span></label>`).join('')}`).join('')}
+       ${act('<button class="btn" id="s-mods">Save modules</button>')}<p class="stg-hint" id="modsay" role="status" hidden></p></div></div>`,
     connect: () => `<div class="stg-cards" id="stgconn"><p class="mut">Loading…</p></div>`,
     data: () => `<div id="stgdata"><p class="mut">Loading…</p></div>`,
   };
@@ -423,6 +443,11 @@ async function pgSettings() {
     if ($('#stgtpl')) $('#stgtpl').onclick = () => acTplEditor();
     $('#s-kdef').onclick = async () => { const r = await api('kseb', 'defaults_save', { data: collect($('#stg-kdef')) }); S.kseb_defaults = r.defaults; toast('KSEB details saved'); };
     $('#s-rules').onclick = async () => { const v = {}; $$('[data-rule]').forEach(e => v[e.dataset.rule] = e.value.trim() === '' ? null : +e.value); await put('rules', v); await done('Rules saved'); $$('[data-rule]').forEach(e => e.value = RULE(e.dataset.rule)); };
+    $('#s-mods').onclick = async e => { const b = e.currentTarget; b.disabled = true;
+      try { await put('mods_off', $$('[data-modk]').filter(x => !x.checked).map(x => x.dataset.modk)); await done('Modules saved');
+        const say = $('#modsay'); say.hidden = false; say.innerHTML = 'Saved. The menu follows once the CRM is refreshed; everyone else gets it the next time they open or refresh it. Save any open work first. <button type="button" class="btn sec sm" id="modrl"><i class="i i-refresh"></i> Refresh now</button>';
+        $('#modrl').onclick = () => (FRAME ? parent : window).location.reload();
+      } catch (x) { } b.disabled = false; };
     $('#s-rulesd').onclick = () => { $$('[data-rule]').forEach(e => e.value = RULE_DEF[e.dataset.rule]); toast('The usual values are filled in. Press Save rules to keep them.'); };
     $('#s-wab').onclick = async () => { await put('wa_templates', arr('wa').map(l => { const [n, ...t] = l.split('::'); return { name: n.trim(), text: t.join('::').trim() }; })); await done('Message templates saved'); };
   }

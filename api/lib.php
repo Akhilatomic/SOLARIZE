@@ -89,7 +89,18 @@ function body() { static $b; if ($b === null) { $b = json_decode(file_get_conten
     if (!$b && !empty($_POST) && stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data') === 0) $b = $_POST; }
   return $b; }
 
+/* Settings › Modules (admin): parts of the CRM switched off for everyone. Off = hidden on every screen and silent (no reminders); nothing is
+   deleted and switching on brings it all back. The list is kept as what is OFF, so everything (also a part added later) starts on.
+   tasks and survey are permission modules too, so can() below refuses them. The others are checked where they work: wainbox (api/wa.php;
+   not the 'whatsapp' permission, which also logs messages sent with WhatsApp Web), referral (api/referral.php), kseblogin (api/profile.php).
+   svc_* only hides a Service desk part and stops its alerts: tickets keep reading their old bills and claims. Screens: modOn() in app.js. */
+const MOD_SWITCHES = ['tasks' => 'Tasks', 'survey' => 'Site survey', 'referral' => 'Referrals', 'wainbox' => 'WhatsApp page', 'kseblogin' => 'KSEB login',
+  'svc_amc' => 'AMC', 'svc_claims' => 'Warranty claims', 'svc_bills' => 'Service bills', 'svc_spares' => 'Spares', 'svc_gen' => 'Generation'];
+function mod_on($k) { if (!isset(MOD_SWITCHES[$k])) return true; try { return !in_array($k, (array)(settings()['mods_off'] ?? []), true); } catch (Throwable $e) { return true; } }
+function mod_need($k) { if (!mod_on($k)) fail(MOD_SWITCHES[$k] . ' is switched off (Settings › Modules)', 403); }
+
 function can($module, $write = false) {
+  if (!mod_on($module)) return false;
   $r = roles()[$_SESSION['role'] ?? ''] ?? null; if (!$r) return false;
   $list = $r[$write ? 1 : 0];
   if ($list === '*' || in_array($module, $list)) return true;
@@ -98,7 +109,7 @@ function can($module, $write = false) {
   return in_array($module, claim_grants($_SESSION['role'] ?? '')) && function_exists('can_claim') && can_claim();
 }
 const CLAIM_GRANTS = ['leads', 'whatsapp'];
-function need($module, $write = false) { if (!can($module, $write)) fail('Not allowed for your role', 403); }
+function need($module, $write = false) { mod_need($module); if (!can($module, $write)) fail('Not allowed for your role', 403); }
 
 function db() {
   static $db;
@@ -720,6 +731,7 @@ function defaults() {
     'lead_target' => 1000, // leads per month (dashboard: Lead target)
     'customer_target' => 2000, // customers per year (dashboard: Customer target)
     'role_perms' => [],
+    'mods_off' => [], // Settings › Modules: the parts switched off (MOD_SWITCHES)
     'ds_categories' => ['Solar Panel', 'On-Grid String Inverter', 'Micro Inverter', 'SolarEdge'],
     'login' => ['tagline' => 'Max speed CRM', 'tank' => 1], /* tank = the goldfish tank is in the sign-in rotation; the wallpapers are rows of login_walls (v94) */
     'lead_sources' => ['Meta Ads','Referral','Walk-in','Website','Google','Existing customer','Other'],

@@ -59,6 +59,7 @@ function profile_page_save($cid, $old) {
    staff who can edit customers, and every look is written to the audit log. kl_save: User ID and, when sent, the password
    (encrypted at rest with mail_enc); an empty User ID and password remove the row. The password is never put in the audit log. */
 function kseb_login_handle($a) {
+  mod_need('kseblogin');
   $in = body(); $cid = (int)($_GET['customer_id'] ?? ($in['customer_id'] ?? 0));
   if (!$cid || !row('SELECT 1 FROM customers WHERE id=?', [$cid])) fail('Customer not found', 404);
   $r = row('SELECT * FROM kseb_logins WHERE customer_id=?', [$cid]);

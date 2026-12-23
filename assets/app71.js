@@ -48,7 +48,7 @@ sdkTab('completed', {
     let d = null, shown = [];
     const sel = new Set(); /* ticked customers (only ones shown: a filter change drops the rest) */
     const bar = () => { const b = $('#sdcb', box), n = sel.size; if (!b) return; b.hidden = !n || !w;
-      if (n) b.innerHTML = `<b>${n} customer${n === 1 ? '' : 's'} ticked</b><span class="sp"></span>${n < shown.length ? `<button type="button" class="btn sec sm" id="sdcba">Tick all ${shown.length}</button>` : ''}<button type="button" class="btn sec sm" id="sdcbx">Clear</button><button type="button" class="btn sec sm" id="sdcbq"><i class="i i-qr"></i> QR stickers</button><button type="button" class="btn sm" id="sdcbg"><i class="i i-calendar"></i> Give service</button>`;
+      if (n) b.innerHTML = `<b>${n} customer${n === 1 ? '' : 's'} ticked</b><span class="sp"></span>${n < shown.length ? `<button type="button" class="btn sec sm" id="sdcba">Tick all ${shown.length}</button>` : ''}<button type="button" class="btn sec sm" id="sdcbx">Clear</button><button type="button" class="btn sec sm" id="sdcbq"><i class="i i-qr"></i> QR stickers</button>${modOn('svc_amc') ? '<button type="button" class="btn sm" id="sdcbg"><i class="i i-calendar"></i> Give service</button>' : ''}`;
       const all = $('#sdcall', box); if (all) { const k = shown.filter(r => sel.has(r.id)).length; all.checked = !!k && k === shown.length; all.indeterminate = !!k && k < shown.length; } };
     const draw = () => {
       if (ctx.stale() || !document.body.contains(box) || !d) return;

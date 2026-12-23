@@ -35,7 +35,7 @@ function handle_find($a) {
   /* Service desk: tickets by number (SRV-0001), title or customer; warranty claims by number (WCL-0001), old or new serial, or customer */
   if (can('service') && !is_ba()) {
     $res['tickets'] = rows("SELECT t.id, t.no, t.title, t.status, c.name customer FROM tickets t LEFT JOIN customers c ON c.id=t.customer_id WHERE " . cust_scope('c') . " AND " . $txt(['t.no', 't.title', 'c.name']) . " ORDER BY t.id DESC LIMIT " . FIND_PER, [':q' => $like]);
-    $res['claims'] = rows("SELECT w.id, w.no, w.item, w.make, w.serial, w.new_serial, w.status, w.ticket_id, c.name customer FROM warranty_claims w LEFT JOIN customers c ON c.id=w.customer_id WHERE " . cust_scope('c') . " AND " . $txt(['w.no', 'w.serial', 'w.new_serial', 'c.name']) . " ORDER BY w.id DESC LIMIT " . FIND_PER, [':q' => $like]);
+    if (mod_on('svc_claims')) $res['claims'] = rows("SELECT w.id, w.no, w.item, w.make, w.serial, w.new_serial, w.status, w.ticket_id, c.name customer FROM warranty_claims w LEFT JOIN customers c ON c.id=w.customer_id WHERE " . cust_scope('c') . " AND " . $txt(['w.no', 'w.serial', 'w.new_serial', 'c.name']) . " ORDER BY w.id DESC LIMIT " . FIND_PER, [':q' => $like]);
   }
   out($res);
 }

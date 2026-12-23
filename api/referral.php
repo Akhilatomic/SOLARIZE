@@ -79,6 +79,7 @@ function ref_for_customer($cid) {
 function ref_admins() { return array_map('intval', array_column(rows("SELECT id FROM users WHERE role='admin' AND active=1 AND COALESCE(deleted,0)=0"), 'id')); }
 /* the bell: a reward waits for approval → every admin ($skip = not this one), once per time it becomes Pending */
 function ref_notify($rw, $skip = 0) {
+  if (!mod_on('referral')) return;
   q("DELETE FROM notifs WHERE ref_id=? AND kind='ref_new' AND seen=0", [(int)$rw['id']]);
   $x = row('SELECT c.name customer, r.name referrer FROM referral_rewards w LEFT JOIN customers c ON c.id=w.customer_id LEFT JOIN referrers r ON r.id=w.referrer_id WHERE w.id=?', [(int)$rw['id']]);
   $txt = 'Referral reward to approve: ' . ($x['referrer'] ?? 'Someone') . ' referred ' . ($x['customer'] ?? 'a customer')
@@ -226,6 +227,7 @@ function ref_boot() { $admin = is_admin();
     'counts' => ['referrers' => (int)$n['referrers'], 'pending' => (int)$n['pending'], 'approved' => (int)$n['approved']], 'today' => date('Y-m-d')]; }
 
 function handle_referral($a) {
+  mod_need('referral');
   $in = body(); $uid = uid();
   if (!in_array($a, REF_GET, true) && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
   $adminOnly = function ($what) { if (!is_admin()) fail("Only the admin can $what", 403); };

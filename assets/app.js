@@ -115,9 +115,12 @@ const MODS = [ // id, label, icon, perm
   ['projects', 'Project pipeline', '<i class="i i-project"></i>', 'projects'], ['folder', 'Folder', '<i class="i i-file"></i>', 'folder'], ['quotes', 'Quotations', '<i class="i i-receipt"></i>', 'quotes'], ['service', 'Service desk', '<i class="i i-tool"></i>', 'service'],
   ['subsidy', 'Subsidy (PM Surya Ghar)', '<i class="i i-coin"></i>', 'checklist'], ['kseb', 'KSEB documentation', '<i class="i i-folder"></i>', 'checklist'], ['bank', 'Bank documentation', '<i class="i i-bank"></i>', 'loans'], ['mnre', 'MNRE Agreement', '<i class="i i-award"></i>', 'loans'],
   ['fees', 'Finance', '<i class="i i-wallet"></i>', 'fees'], ['accounts', 'Accounts', '<i class="i i-ledger"></i>', 'accounts'], ['whatsapp', 'WhatsApp', '<i class="i i-whatsapp"></i>', 'whatsapp'], ['email', 'Email', '<i class="i i-mail"></i>', 'email'], ['ads', 'Meta Ads', '<i class="i i-megaphone"></i>', 'ads'], ['attendance', 'Attendance', '<i class="i i-clock"></i>', 'attendance'], ['leaves', 'Leaves', '<i class="i i-leave"></i>', 'leaves'], ['settings', 'Settings', '<i class="i i-gear"></i>', 'settings'], ['auditlog', 'Audit log', '<i class="i i-history"></i>', 'auditlog'], ['recycle', 'Recycle bin', '<i class="i i-trash"></i>', 'recycle'], ['admin', 'Admin panel', '<i class="i i-shield"></i>', 'admin']];
-const canW = m => ME && (ME.write === '*' || ME.write.includes(m));
+/* Settings › Modules: a part the admin switched off is hidden everywhere (MOD_SWITCHES in api/lib.php). modOn(key); pageOn(menu page) */
+const modOn = k => !((S && S.mods_off) || []).includes(k);
+const MOD_PAGES = { tasks: 'tasks', survey: 'survey', referrals: 'referral', whatsapp: 'wainbox' }, pageOn = p => !MOD_PAGES[p] || modOn(MOD_PAGES[p]);
+const canW = m => ME && modOn(m) && (ME.write === '*' || ME.write.includes(m));
 const FIN = () => canR('finance');
-const canR = m => ME && (ME.read === '*' || ME.read.includes(m));
+const canR = m => ME && modOn(m) && (ME.read === '*' || ME.read.includes(m));
 /* Lead type (who brought the lead): Own = the staff member's own contact; Office and Meta = company leads. It decides the incentive (api/comm.php). */
 const LT_NAMES = { own: 'Own lead', office: 'Office', meta: 'Meta' }, LT_OPTS = [['', 'Choose…'], ['own', 'Own lead'], ['office', 'Office'], ['meta', 'Meta']];
 const ltBadge = t => LT_NAMES[t] ? `<span class="pill ltp lt-${t}" title="Lead type">${LT_NAMES[t]}</span>` : '';
@@ -192,12 +195,12 @@ async function boot(pre) {
   if (FRAME) return bootFrame();
   if (typeof startIdle === 'function' && startIdle()) return; /* not used for too long: signing out */
   shell(); mountBell(); if (typeof startSideFeed === 'function') startSideFeed(); if (typeof startPresence === 'function') startPresence(); if (typeof startFeas === 'function') startFeas(); if (typeof startFeasPop === 'function') startFeasPop(); if (typeof incNoteCheck === 'function') incNoteCheck(); startMeta(); startHr(); startDisc(); route(); lazyAhead();
-  setTimeout(() => { if (canR('calendar')) startCal(); if (canR('whatsapp')) startWa(); if (canR('email')) startMail(); }, 1500); /* reminders and badges: after the page itself */
+  setTimeout(() => { if (canR('calendar')) startCal(); if (canR('whatsapp') && modOn('wainbox')) startWa(); if (canR('email')) startMail(); }, 1500); /* reminders and badges: after the page itself */
 }
 /* the sign-in screen: glass over the sunrise or the owner's login photo, with the sign-in animation (assets/app54.js, login.css) */
 function loginView(setup, brand) { return lgView(setup, brand); }
 function shell() {
-  const items = MODS.filter(m => APPLITE ? m[0] === 'leads' : m[0] === 'admin' ? ME.role === 'admin' : m[0] === 'fees' ? feesNavItems().length > 0 : canR(m[3]));
+  const items = MODS.filter(m => APPLITE ? m[0] === 'leads' : m[0] === 'admin' ? ME.role === 'admin' : m[0] === 'fees' ? feesNavItems().length > 0 : canR(m[3]) && pageOn(m[0]));
   const sys1 = (items.find(m => ['settings', 'auditlog', 'recycle', 'admin'].includes(m[0])) || [])[0]; /* the System heading goes above the first of these the person has */
   app.innerHTML = `<div id="shell"><aside id="side"><h1 class="brand"><img src="assets/logo.png" alt="Jasper"><span class="bt">Solarize <span>CRM</span></span><button type="button" class="sbpin" id="sbpin" aria-pressed="false"><i class="i i-pin"></i></button></h1>
    ${items.map(m => `${m[0] === 'subsidy' ? '<div class="sep">Compliance</div>' : m[0] === 'whatsapp' ? '<div class="sep">Marketing</div>' : m[0] === 'attendance' ? '<div class="sep">Team</div>' : m[0] === sys1 ? '<div class="sep">System</div>' : ''}${m[0] === 'fees' ? feesNav() : `<a href="#/${m[0]}" data-m="${m[0]}" title="${m[1]}"><span class="ft t-${m[0]}">${m[2]}</span><span class="lbl">${m[1]}</span></a>`}`).join('')}
@@ -295,6 +298,7 @@ async function route() {
   const main = $('#main'); main.className = 'pg-' + mod; main.innerHTML = typeof moSkeleton === 'function' ? moSkeleton() : '<p class="mut">Loading…</p>';
   navTrack(); /* the Back button above every page */
   const pages = { dashboard: () => pgDashboard, leads: () => pgLeads, customers: () => id ? pgCustomer : pgCustomers, projects: () => id ? pgProject : pgPipeline, quotes: () => id ? pgQuote : pgQuotes, service: () => id ? pgTicket : pgService, tasks: () => pgTasks, folder: () => pgFolder, recycle: () => pgRecycle, auditlog: () => pgAuditLog, email: () => pgEmail, fees: () => pgFees, calendar: () => pgCalendar, attendance: () => pgAttendance, leaves: () => pgLeaves, survey: () => id ? pgSurvey : pgSurveys, subsidy: () => pgSubsidy, kseb: () => pgKseb, bank: () => pgBank, mnre: () => pgMnre, comm: () => pgComm, referrals: () => pgReferrals, accounts: () => pgAccounts, whatsapp: () => pgWa, ads: () => pgAds, settings: () => pgSettings, admin: () => pgAdmin }; /* read only once the page's part is loaded */
+  if (!pageOn(mod)) { main.innerHTML = `<div class="card"><h3>${esc(t ? t[1] : 'This page')} is switched off</h3><p class="mut">Nothing is deleted. ${ME.role === 'admin' ? 'Switch it on in <a href="#/settings/modules">Settings › Modules</a>.' : 'The admin can switch it on in Settings › Modules.'}</p></div>`; return; }
   if (t && t[0] !== 'admin' && !canR(t[3])) { main.innerHTML = '<p>Not allowed.</p>'; return; }
   const uses = [...(LAZY_PAGE[mod] || []), ...(id && LAZY_ONE[mod] || [])];
   if (uses.length) { try { await need(...uses); } catch (e) { if (nav === ROUTE_N) { main.innerHTML = `<p class="over">${esc(e.message)}</p><button type="button" class="btn" id="lzr"><i class="i i-refresh"></i> Reload</button>`; $('#lzr').onclick = () => location.reload(); } return; } if (nav !== ROUTE_N) return; } /* another page was opened meanwhile */
@@ -548,7 +552,7 @@ async function pgDashboard() {
     ['<i class="i i-clipboard"></i>', feeDue('feasibility').length, 'Feasibility fee pending', 'fee-feasibility'], ['<i class="i i-receipt"></i>', feeDue('registration').length, 'Registration fee pending', 'fee-registration'],
     /* Service desk (api/ops.php svc_dash_counts; only sent to people with Service desk access) */
     ['<i class="i i-tool"></i>', d.svc_open, 'Open service tickets', 'svc'], ['<i class="i i-tool"></i>', d.svc_overdue, 'Service tickets overdue', 'svc-overdue'],
-    ['<i class="i i-tool"></i>', d.amc_due, 'AMC visits due', 'svc-amc'], ['<i class="i i-tool"></i>', d.my_jobs_today, 'My service visits today', 'svc-jobs'],
+    ['<i class="i i-tool"></i>', modOn('svc_amc') ? d.amc_due : 0, 'AMC visits due', 'svc-amc'], ['<i class="i i-tool"></i>', d.my_jobs_today, 'My service visits today', 'svc-jobs'],
     /* Staff tasks (api/tasks.php tsk_dash_counts): mine, open */
     ['<i class="i i-todo"></i>', d.tasks_today, 'My tasks today', 'tasks'], ['<i class="i i-todo"></i>', d.tasks_overdue, 'My tasks overdue', 'tasks-overdue']]
     .filter(t => +t[1] > 0);
@@ -1083,8 +1087,8 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   if ((CACHE.camps || []).length) F.splice(4, 0, { k: 'campaign_id', l: 'Meta campaign', opts: opt(CACHE.camps.map(c => [c.id, c.name]), '— none —') });
   const w = canW('leads') && (!id || !!l.can_edit), ntop = !!id && !!String(l.notes || '').trim(); /* saved notes: shown in full at the top */
   const lock = id ? `<div class="lockbar">${ownerCell(l)}${l.assigned_to ? `<span class="mut">${l.assigned_to == ME.id ? 'This lead is locked to you.' : 'Locked — only the owner can work on it.'}${l.move_block ? ` <span class="lkwhy"><i class="i i-lock"></i>${esc(l.move_block)}.</span>` : ''}${l.claimed_at ? ' Claimed ' + agoStr(l.claimed_at) + '.' : ''}${claimLeft(l) ? ` Unlocks for everyone on ${claimLeft(l).when} unless it becomes a customer.` : ''}</span>${claimChip(l)}` : `<span class="mut">Not claimed yet. Claim it to see the full number and start working on it. ${ME.can_claim ? claimRule() : ''}</span>`}<span class="sp"></span>${l.assigned_to && (isAdm() || l.assigned_to == ME.id) && leadMovable(l) ? '<button class="btn sm sec" id="mul"><i class="i i-lock"></i> Unclaim</button>' : ''}${canReassignLead(l) ? `<button class="btn sm sec" id="mas"><i class="i i-users"></i> ${l.assigned_to ? 'Reassign' : 'Assign'}</button>` : ''}</div>${l.dup ? `<div class="dupbar"><i class="i i-copy"></i><span><b>Duplicate</b> · ${esc(dupTxt(l.dup))}</span></div>` : ''}` : '';
-  const m = modal(`<div class="lmh"><div class="lmt"><div><small class="mut">${id ? 'Lead' : 'New lead'}${id && l.source ? ' · ' + esc(l.source) : ''}<span class="lrefp"${l.referrer ? '' : ' hidden'}><i class="i i-userplus"></i>Refer &amp; Earn</span><span class="lrefp lwebp" hidden><i class="i i-globe"></i>Website enquiry</span></small><h2>${id ? esc(l.name || 'Lead') : 'Add a new lead'}</h2></div>${id && w && !l.customer_id && l.status !== 'Lost' ? '<button class="btn sec sm lmlost" id="llost" title="Take it off the Active leads list (it stays under Lost leads)"><i class="i i-x"></i> Mark lost</button>' : ''}${id && w && l.status === 'Lost' ? '<span class="pill r lmlostp">Lost</span><button class="btn sec sm lmlost" id="lreop" title="Back to the Active leads list"><i class="i i-refresh"></i> Reopen</button>' : ''}<button class="lvx" id="cx2" title="Close (Esc)"><i class="i i-x"></i></button></div>${lock}${leadTabs(l)}</div>
-   <div class="lmb"><div class="ltp ltp-d">${ntop ? leadNotesBox(l, w) : ''}<div class="two">${F.map(f => f.html || fld(f, l)).join('')}</div><label>Referred by</label><div id="lrefby"></div>${ntop ? '' : `<label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea>`}</div>${leadSitePane(l)}${leadPlantPane(l)}
+  const m = modal(`<div class="lmh"><div class="lmt"><div><small class="mut">${id ? 'Lead' : 'New lead'}${id && l.source ? ' · ' + esc(l.source) : ''}<span class="lrefp"${l.referrer && modOn('referral') ? '' : ' hidden'}><i class="i i-userplus"></i>Refer &amp; Earn</span><span class="lrefp lwebp" hidden><i class="i i-globe"></i>Website enquiry</span></small><h2>${id ? esc(l.name || 'Lead') : 'Add a new lead'}</h2></div>${id && w && !l.customer_id && l.status !== 'Lost' ? '<button class="btn sec sm lmlost" id="llost" title="Take it off the Active leads list (it stays under Lost leads)"><i class="i i-x"></i> Mark lost</button>' : ''}${id && w && l.status === 'Lost' ? '<span class="pill r lmlostp">Lost</span><button class="btn sec sm lmlost" id="lreop" title="Back to the Active leads list"><i class="i i-refresh"></i> Reopen</button>' : ''}<button class="lvx" id="cx2" title="Close (Esc)"><i class="i i-x"></i></button></div>${lock}${leadTabs(l)}</div>
+   <div class="lmb"><div class="ltp ltp-d">${ntop ? leadNotesBox(l, w) : ''}<div class="two">${F.map(f => f.html || fld(f, l)).join('')}</div>${modOn('referral') ? '<label>Referred by</label><div id="lrefby"></div>' : ''}${ntop ? '' : `<label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea>`}</div>${leadSitePane(l)}${leadPlantPane(l)}
    ${id ? `<div class="ltp-d"><p class="mut u-fs12">Added by ${esc(l.added_by || '—')} on ${dmy(l.created)}</p>` + (canR('tasks') ? '<div class="card u-mt10" id="ltsk"></div>' : '') + noteBox('leads', id, l.notes_log) + `<div class="card u-mt10"><h3>Messages sent</h3>${(l.messages || []).map(x => `<div class="act">${esc(x.text)}<br><small>${esc(x.user)} · ${x.created}</small></div>`).join('') || '<p class="mut">None</p>'}</div></div>` : ''}</div>
    <div class="lmf">${w ? '<button class="btn" id="sv">Save</button>' : ''}<button class="btn sec" id="cx">Close</button>${id && w ? `<button class="btn sec${l.callback_at && l.callback_at <= cbNow() ? ' cbdue' : ''}" id="lcbk">${cbBtnTxt(l)}</button>` : ''}
    ${id && l.can_edit !== 0 ? '<button class="btn sec" id="lds"><i class="i i-chat"></i> Discussion</button>' : ''}${id && w ? `<button class="btn sec${l.appt && l.appt < today() && isActiveLead(l) ? ' cbdue' : ''}" id="lappt" title="${esc(l.appt_note || '')}">${apBtnTxt(l)}</button>` : ''}${id && l.phone && w ? '<a class="btn call" href="tel:' + esc(l.phone) + '"><i class="i i-phone"></i> Call</a>' : ''}
@@ -1093,7 +1097,7 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   m.classList.add('lmod');
   /* Refer & Earn: a lead someone referred opens in a green-tinted window with a Refer & Earn tag (app.css .lref), and the tint
      follows the Referred by box at once when a referrer is set or removed (onChange below) */
-  let refOn = !!l.referrer, src = l.source; /* a website enquiry (source Website) gets the same green window with its own tag, following the Source box */
+  let refOn = !!l.referrer && modOn('referral'), src = l.source; /* a website enquiry (source Website) gets the same green window with its own tag, following the Source box */
   const tint = () => { const web = isWebSrc(src);
     m.classList.toggle('lref', refOn || web); $('.lrefp:not(.lwebp)', m).hidden = !refOn; $('.lwebp', m).hidden = !web; };
   const refTint = r => { refOn = !!r; tint(); };
@@ -1339,7 +1343,7 @@ const CF = [{ k: 'name', l: 'Consumer name (as on the KSEB bill)' }, { k: 'phone
 function customerModal(id, c = {}) {
   /* Meta only comes from a lead: a customer added here is Own lead or Office */
   const cf = CF.filter(f => !(f.k === 'lead_type' && BA())).map(f => f.k === 'lead_type' ? { ...f, opts: LT_OPTS.filter(o => o[0] !== 'meta') } : f);
-  const m = modal(`<h2 class="u-mt0">New customer</h2><div class="two">${cf.map(f => fld(f, c)).join('')}</div>${id ? '' : '<label>Referred by</label><div id="crefby"></div>'}<label>Notes</label><textarea data-k="notes" rows="2">${esc(c.notes || '')}</textarea>${id ? '' : onbHtml()}
+  const m = modal(`<h2 class="u-mt0">New customer</h2><div class="two">${cf.map(f => fld(f, c)).join('')}</div>${id || !modOn('referral') ? '' : '<label>Referred by</label><div id="crefby"></div>'}<label>Notes</label><textarea data-k="notes" rows="2">${esc(c.notes || '')}</textarea>${id ? '' : onbHtml()}
    <div class="bar u-mt14"><button class="btn" id="sv">Save</button><button class="btn sec" id="cx">Close</button></div>`);
   $('#cx', m).onclick = () => m.remove(); if (!id) onbBind(m);
   phoneSameWatch(m, { mod: 'customers', customer: id || 0 });
@@ -1434,7 +1438,7 @@ async function pgProject(id) {
   const p = await api('projects', 'get', undefined, '&id=' + id);
   const w = canW('projects'), wc = canW('checklist');
   const paid = p.payments.reduce((a, x) => a + x.amount, 0);
-  const tabs = [['overview', FIN() ? 'Overview & payments' : 'Overview'], ['subsidy', 'Subsidy'], ['kseb', 'KSEB documents'], ...(canR('files') ? [['files', 'Files']] : []), ['amc', 'AMC & service']];
+  const tabs = [['overview', FIN() ? 'Overview & payments' : 'Overview'], ['subsidy', 'Subsidy'], ['kseb', 'KSEB documents'], ...(canR('files') ? [['files', 'Files']] : []), ['amc', modOn('svc_amc') ? 'AMC & service' : 'Service']];
   const draw = () => {
     const t = TAB.proj || 'overview';
     let body = '';

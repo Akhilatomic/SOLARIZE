@@ -18,7 +18,7 @@ async function pgTicket(id) {
   const inv = [p.inverter_make, p.inverter_capacity ? p.inverter_capacity + ' kW' : ''].filter(Boolean).join(' ');
   const invSer = (p.inverters || []).map(x => x.serial).filter(Boolean);
   const moveLbl = to => to === 'Open' && done ? 'Reopen' : to === 'Cancelled' ? 'Cancel ticket' : to;
-  const parts = Object.entries(SDK_PARTS).sort((a, b) => a[1].order - b[1].order);
+  const parts = Object.entries(SDK_PARTS).filter(([k]) => modOn('svc_' + k)).sort((a, b) => a[1].order - b[1].order);
   $('#main').innerHTML = `<div class="card sdk-head">
      <a class="sv-back" href="#/service"><i class="i i-chev"></i> Service desk</a>
      <h2><span class="sdk-no">${esc(t.no)}</span> ${esc(t.title || t.category || '')}</h2>

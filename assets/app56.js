@@ -25,7 +25,7 @@ async function pgService() {
   const nav = ROUTE_N, stale = () => nav !== ROUTE_N || !/^#\/service\/?$/.test(location.hash.replace(/\?.*$/, '') || '');
   let b; try { b = await sdkBoot(); } catch (e) { return; }
   if (stale()) return;
-  const tabs = Object.entries(SDK_TABS).filter(([, t]) => t.show(b)).sort((x, y) => x[1].order - y[1].order);
+  const tabs = Object.entries(SDK_TABS).filter(([k, t]) => modOn('svc_' + k) && t.show(b)).sort((x, y) => x[1].order - y[1].order);
   if (!tabs.some(([k]) => k === SDK.tab)) SDK.tab = tabs.length ? tabs[0][0] : 'tickets';
   $('#main').innerHTML = `<div class="bar pghd"><div class="mut pghd-s" id="sdkcnt"></div><span class="sp"></span>
      ${b.can_write ? '<button class="btn" id="sdknew" type="button"><i class="i i-plus"></i> New ticket</button>' : ''}

@@ -5,7 +5,7 @@
 const REFP = { tab: 'referrers', q: '', st: 'all' };
 const REF_DASH = '<span class="mut">—</span>';
 /* who has the page: Leads or Customers "View", never a Business Associate (the same rule as ref_can_page in api/referral.php) */
-const refNavOk = () => !!ME && !BA() && (canR('leads') || canR('customers'));
+const refNavOk = () => !!ME && modOn('referral') && !BA() && (canR('leads') || canR('customers'));
 const refMoney = v => +v > 0 ? inr(v) : REF_DASH;
 function refUnhash() { if (/^#\/referrals\/\d+/.test(location.hash)) history.replaceState(null, '', REFP.tab === 'rewards' ? '#/referrals/rewards' : '#/referrals'); }
 

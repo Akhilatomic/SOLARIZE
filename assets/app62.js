@@ -42,7 +42,7 @@ async function sdkProfileTab(box, c, id) {
   const w = !!d.can_write, s = d.summary, reload = () => { if (box.isConnected && PFT === 'service') sdkProfileTab(box, c, id); };
   const sec = (k, title, n, btn) => `<section class="sdk-pfs" id="sdkpf-${k}"><div class="sv-ch"><h3>${esc(title)}</h3>${n ? `<span class="sv-n">${n}</span>` : ''}${btn || ''}</div><div data-sdkpf="${k}"></div></section>`;
   const nb = (key, label, icon = 'plus') => `<button type="button" class="btn sm sec" data-sdkpn="${key}"><i class="i i-${icon}"></i> ${esc(label)}</button>`;
-  const tiles = SDKX.summaryTiles(s, d.today).map(([k, l, v, sub, tone]) => `<button type="button" class="card sdk-stat${tone ? ' sdk-st-' + tone : ''}" data-sdkpgo="${k === 'warranty' ? 'claims' : k === 'gen' ? 'gen' : k}"><small>${esc(l)}</small><b>${esc(v)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`).join('');
+  const tiles = SDKX.summaryTiles(s, d.today).filter(([k]) => modOn('svc_' + k)).map(([k, l, v, sub, tone]) => `<button type="button" class="card sdk-stat${tone ? ' sdk-st-' + tone : ''}" data-sdkpgo="${k === 'warranty' ? 'claims' : k === 'gen' ? 'gen' : k}"><small>${esc(l)}</small><b>${esc(v)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`).join('');
   box.innerHTML = `<div class="sdk-pf">
     <div class="bar sdk-pfh"><span class="mut">Service desk — complaints, visits, AMC, warranty claims${d.fin ? ', bills' : ''} and meter readings for ${esc(d.customer.name)}</span><span class="sp"></span>
      ${w ? `<button type="button" class="btn sm" data-sdkpn="ticket"><i class="i i-plus"></i> New ticket</button>` : ''}<a class="btn sm sec" href="#/service"><i class="i i-tool"></i> Service desk</a></div>
@@ -53,6 +53,7 @@ async function sdkProfileTab(box, c, id) {
     ${sec('claims', 'Warranty claims', d.claims.length, w ? nb('claim', 'Raise claim', 'shield') : '')}
     ${d.fin && d.bills ? sec('bills', 'Bills', d.bills.length, d.bill_write ? nb('bill', 'New bill', 'receipt') : '') : ''}
     ${sec('gen', 'Generation readings', d.readings.length, (w ? nb('reading', 'Add reading', 'sun') : '') + (d.readings.length ? ' <button type="button" class="btn sm sec" data-sdkpn="genh">History</button>' : ''))}</div>`;
+  ['amc', 'claims', 'bills', 'gen'].forEach(k => { const el = $('#sdkpf-' + k, box); if (el && !modOn('svc_' + k)) el.hidden = true; }); /* Settings › Modules */
   const host = k => $(`[data-sdkpf="${k}"]`, box);
   const dt = v => v ? esc(dshort(String(v).slice(0, 10))) : '<span class="mut">—</span>';
   /* tickets: active first (server order) */

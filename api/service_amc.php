@@ -171,6 +171,7 @@ function svc_alerts($force = false) {
   foreach (rows("SELECT id, project_id FROM amc_contracts WHERE status='Active' AND end<>'' AND end<?", [$today]) as $c)
     if (q("UPDATE amc_contracts SET status='Expired', updated=CURRENT_TIMESTAMP WHERE id=? AND status='Active'", [(int)$c['id']])->rowCount()) { $n['expired']++; svc_amc_mirror($c['project_id']); }
   $mg = svc_managers();
+  if (mod_on('svc_amc')) { /* switched off: no reminders and no automatic visits */
   foreach (rows("SELECT a.id, a.customer_id, a.end, c.name, pl.name plan FROM amc_contracts a LEFT JOIN customers c ON c.id=a.customer_id LEFT JOIN amc_plans pl ON pl.id=a.plan_id
       WHERE a.status='Active' AND a.end<>'' AND a.end>=? AND a.end<=? AND COALESCE(a.end_alerted,0)=0", [$today, date('Y-m-d', strtotime('+' . SVC_AMC_END_DAYS . ' days'))]) as $c) {
     if (!q('UPDATE amc_contracts SET end_alerted=1 WHERE id=? AND COALESCE(end_alerted,0)=0', [(int)$c['id']])->rowCount()) continue;
@@ -189,6 +190,7 @@ function svc_alerts($force = false) {
     svc_wa_queue('amc_due', $c['customer_id'], ['date' => date('j M Y', strtotime($nx)), 'plan' => $c['plan_name'] ?: 'AMC'], 'amc_due:' . $c['id'] . ':' . $nx, $tid);
     foreach ($mg as $u) notif_add($u, 'amc_due', mb_substr(svc_plan_vtype($c['visit_type'] ?? '') . " due " . date('j M', strtotime($nx)) . ($nx < $today ? ' (overdue)' : '') . ': ' . ($c['customer_name'] ?? '') . " · $no" . ($to ? " — given to $tn" : ' — give it to a technician'), 0, 200), ['service_id' => $tid, 'customer_id' => (int)$c['customer_id']]);
     $n['amc_due']++; }
+  }
   $n += svc_more_alerts_slow(); /* low generation (api/service_more.php) */
   return $n; }
 

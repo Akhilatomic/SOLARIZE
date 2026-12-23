@@ -189,11 +189,12 @@ function handle_settings($a) {
         $clean[$rk] = (int)$x; }
       if ($clean['feas_alert_days'] >= $clean['feas_valid_days']) fail('The feasibility warning must come before the feasibility runs out');
       $val = $clean; }
+    if ($k === 'mods_off') $val = array_values(array_intersect(array_keys(MOD_SWITCHES), array_filter((array)$val, 'is_string')));
     if ($k === 'doc_types') { $clean = []; foreach ((array)$val as $x) { if (!is_scalar($x)) continue; $x = mb_substr(trim((string)$x), 0, 60); if ($x !== '' && !in_array($x, $clean, true)) $clean[] = $x; }
       if (!$clean) fail('Keep at least one document type'); $val = array_slice($clean, 0, 60); }
     if ($k === 'login') { $cur = (settings()['login'] ?: []) + defaults()['login']; $val = ['tagline' => mb_substr(trim((string)($val['tagline'] ?? '')), 0, 80), 'tank' => (int)$cur['tank'] ? 1 : 0]; } /* the tank switch has its own action (wall_set) */
     q('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', [$k, json_encode($val, JSON_UNESCAPED_UNICODE)]);
-    audit('settings', 'settings', null, $k); out(['ok' => true]);
+    audit('settings', 'settings', null, $k === 'mods_off' ? 'Modules switched off: ' . (implode(', ', array_map(fn($x) => MOD_SWITCHES[$x], $val)) ?: 'none') : $k); out(['ok' => true]);
   }
   fail('Unknown action', 404);
 }
