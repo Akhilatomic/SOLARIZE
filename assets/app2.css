@@ -1231,7 +1231,7 @@ html.touch .mt-x{opacity:1;width:28px;height:28px}
 html.applite #pnw,html.applite .a2h,html.applite .sbpin,html.applite #mtsw,html.applite #sbfeed{display:none!important}
 /* Android app: the Leads screen on a phone - search and one Filters button, the list scrolls with the page,
    big call / WhatsApp buttons on every lead, Add lead floats at the bottom */
-html.applite main.pg-leads #ledit,html.applite main.pg-leads #lex,html.applite main.pg-leads #lim,html.applite main.pg-leads>p.mut,html.applite main.pg-leads .lbar>div:not(.tabs),html.applite main.pg-leads .lbar>.sp{display:none!important}
+html.applite main.pg-leads #ledit,html.applite main.pg-leads>p.mut,html.applite main.pg-leads .lbar>div:not(.tabs),html.applite main.pg-leads .lbar>.sp{display:none!important}
 html.applite main.pg-leads .lbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 html.applite main.pg-leads .lbar #lq{flex:1 1 140px;min-width:0;max-width:none!important}
 html.applite main.pg-leads .lbar select{display:none;flex:1 1 44%;min-width:0;max-width:none}
@@ -2560,3 +2560,4 @@ main .card.tw>table td{font-variant-numeric:tabular-nums}
 #ltb .tel{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}#ltb .tel .i{width:13px;height:13px}
 #lmenu{max-height:calc(100vh - 16px);overflow-y:auto}
 .menu a{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:6px;font-size:var(--fs-c1);color:var(--tx);text-decoration:none}.menu a:hover{background:var(--blue);color:var(--white)}.menu a:hover .i{background:var(--white)}html.touch .menu a{padding:12px 14px}
+@media(min-width:821px){.lbar #la{min-width:158px}}
