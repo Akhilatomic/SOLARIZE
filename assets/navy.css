@@ -37,21 +37,18 @@ html.navy main .bar :is(select,input):focus{border-color:var(--pri);box-shadow:0
 html.navy .stg-find input{background:#fff;border-color:#c9d6e5}
 html.navy #ltb tr.ldweb:hover>td{background:#d9e9df}html.navy #ltb tr.ldweb>td.qe:hover{background:#fff}
 
-/* dashboard calendar: dark navy glass (owner 2026-12-24); see-through layers over a shaded card, no blur, so it costs nothing to scroll */
-html.navy .dg>#cal.card.card{color:#f2f5f8;border:1px solid rgba(201,214,229,.28)!important;background:
- radial-gradient(420px 300px at 100% 0,rgba(92,146,204,.55),transparent 70%),radial-gradient(380px 320px at 0 100%,rgba(74,140,146,.40),transparent 70%),linear-gradient(160deg,#123a63,#0b1f3b)!important;
- box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 28px rgba(11,31,59,.22)!important}
-html.navy #cal .dcal-h h3,html.navy #cal .dcal-d b,html.navy #cal .dcal-i b,html.navy #cal .dcal-e b{color:#fff!important}html.navy #cal .dcal-h h3 span,html.navy #cal .cg i,html.navy #cal .dcal-d small,html.navy #cal .dcal-i small,html.navy #cal .dcal-w{color:#d3e0ee!important}html.navy #cal .dcal-o{color:#d3e0ee!important;opacity:.45!important}
-html.navy #cal .dcal-t,html.navy #cal .dcal-e button{color:#cfe2f7!important}html.navy #cal .dcal-t:hover{background:rgba(255,255,255,.12)}
-html.navy #cal .dcal-n,html.navy #cal #cadd{background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.28)!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)!important}html.navy #cal .dcal-n button+button{border-left-color:rgba(255,255,255,.22)}html.navy #cal .dcal-n .i,html.navy #cal #cadd .i,html.navy #cal .dcal-e>.i{background:#fff!important}html.navy #cal .dcal-n button:hover{background:rgba(255,255,255,.14)}
-html.navy .dg #cal .cd{color:#f2f5f8}html.navy .dg #cal .cd.sun{color:#ffb4aa}html.navy .dg #cal .cd.has{background:rgba(255,255,255,.13);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}html.navy .dg #cal .cd:hover{background:rgba(255,255,255,.22)}
-html.navy .dg #cal .cd.sel{background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 1.5px #fff;color:#fff}html.navy .dg #cal .cd.tdy{background:#f2f5f8;color:#123a63;box-shadow:0 4px 12px rgba(0,0,0,.28)}html.navy .cd.tdy .dcal-ds em{background:#2f5d8c!important}
-html.navy #cal .t-site{--c:#8dbdf0}html.navy #cal .t-inst{--c:#7fd0d3}html.navy #cal .t-fu,html.navy #cal .t-appt{--c:#f2bd6b}html.navy #cal .t-kseb{--c:#86d6a4}html.navy #cal .t-pay{--c:#ff9d90}html.navy #cal .t-meet,html.navy #cal .t-tskc{--c:#c9b8ee}html.navy #cal .t-svcj,html.navy #cal .t-proj,html.navy #cal .t-oth{--c:#d3e0ee}
-html.navy .dg #cal .cev{border-top-color:rgba(255,255,255,.2)}
-html.navy #cal .dcal-l .dcal-i,html.navy #cal .dcal-e{background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.09));box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}html.navy #cal .dcal-l .dcal-i:hover{background:rgba(255,255,255,.22)}
-html.navy #cal .dcal-d .pill{background:rgba(255,255,255,.18)!important;color:#fff!important}
-html.navy .dg #cal :is(.cd,.dcal-n button,.dcal-i,.dcal-t):focus-visible{outline:2px solid #fff;outline-offset:1px}
-html.navy #cal .dcal-l{scrollbar-color:rgba(255,255,255,.35) transparent}
+/* dashboard calendar: light glass (owner 2026-12-24); see-through layers over a shaded card, no blur, so it costs nothing to scroll */
+html.navy .dg>#cal.card.card{border:1px solid #c3d3e5!important;background:
+ radial-gradient(420px 300px at 100% 0,rgba(82,134,190,.50),transparent 70%),radial-gradient(380px 320px at 0 100%,rgba(74,140,146,.34),transparent 70%),radial-gradient(300px 220px at 10% 0,rgba(154,184,219,.45),transparent 70%),#e6eef7!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 1px rgba(255,255,255,.45),0 10px 28px rgba(18,58,99,.12)!important}
+html.navy #cal .dcal-h h3 span,html.navy #cal .cg i,html.navy #cal .dcal-d small,html.navy #cal .dcal-i small{color:#3f556f!important}html.navy #cal .dcal-o{color:#3f556f!important;opacity:.55!important}
+html.navy #cal .dcal-n,html.navy #cal #cadd{background:rgba(255,255,255,.5)!important;border:1px solid rgba(255,255,255,.85)!important;box-shadow:inset 0 1px 0 #fff,0 2px 6px rgba(18,58,99,.08)!important}html.navy #cal .dcal-n button+button{border-left-color:rgba(47,93,140,.18)}
+html.navy .dg #cal .cd.has{background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.8),0 1px 4px rgba(18,58,99,.07)}html.navy .dg #cal .cd:hover{background:rgba(255,255,255,.75)}
+html.navy .dg #cal .cd.sel{background:rgba(255,255,255,.8);box-shadow:inset 0 0 0 1.5px var(--pri)}
+html.navy .dg #cal .cd.tdy{background:linear-gradient(180deg,#3d72a8,#2a5480);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 10px rgba(47,93,140,.35)}
+html.navy .dg #cal .cev{border-top-color:rgba(47,93,140,.18)}
+html.navy #cal .dcal-l .dcal-i,html.navy #cal .dcal-e{background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.48));box-shadow:inset 0 0 0 1px rgba(255,255,255,.75),0 2px 6px rgba(18,58,99,.07)}html.navy #cal .dcal-l .dcal-i:hover{background:rgba(255,255,255,.85)}
+html.navy #cal .dcal-d .pill{background:rgba(255,255,255,.7)!important}
 
 /* new leads: flat navy, no glow and nothing moving */
 html.navy #newleads{--nlt-bg:#0b1f3b;--nlt-deep:11,31,59;--nlt-hi:201,214,229;--nlt-edge:201,214,229;--nlt-tx:#f2f5f8;--nlt-tx2:#dbe5f0;--nlt-mut:#c9d6e5;--nlt-pill:#f2f5f8;--nlt-bell:#2f5d8c;
