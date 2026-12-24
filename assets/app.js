@@ -58,7 +58,7 @@ let FRAME = false; try { FRAME = window !== window.parent && !!window.frameEleme
      login = the sign-in screen · docs = Quotation maker, KSEB / bank / MNRE papers, Accounts, warranty card and tax bill, reading of papers
      set = quotation list, Meta Ads, Settings, Admin · cust = one customer's page · mail / wa / cal = Email, WhatsApp, Calendar (the main window also
      runs their badges and reminders) · tasks = Staff tasks · survey = Site survey
-     notfe = the NOT-Fe page · svcr = the Service desk rules · svc = the Service desk · folder = Folder · audit = Audit log
+     dash = the admin's dashboard · notfe = the NOT-Fe page · svcr = the Service desk rules · svc = the Service desk · folder = Folder · audit = Audit log
    route() loads what a page uses (LAZY_PAGE) before it draws it. Functions that are called from anywhere (LAZY_FN) have a stand-in here
    that loads the group and then runs the real one, which has taken the stand-in's place by then. A NEW call from a file that is always
    loaded into one of these groups needs the same: tests/lazy.test.js checks it. */
@@ -532,10 +532,19 @@ async function dashFeas(box) {
       : `<p class="mut">${rows.length ? 'No paid feasibility running.' : 'No customers on the feasibility list.'}</p>`}`;
   $$('[data-ff]', box).forEach(a => a.onclick = () => { if (typeof FEEQ !== 'undefined') { FEEQ.f.feasibility = a.dataset.ff; FEEQ.q = ''; } });
 }
+/* the admin's name, in place of "Admin" (the admin's dashboard, app78.js) */
+async function dashMyName() {
+  const n = await askText('What is your name?\n\nThe dashboard greets you with it, and it shows on the leads, notes and changes you make (in place of "Admin"). You can change it later on the Users page.');
+  if (n === null || !n.trim()) return;
+  try { const r = await api('user', 'myname', { name: n }); ME.name = r.name; toast('Hello, ' + r.name.split(' ')[0] + '!'); route();
+    /* the account chip (top right) and its menu show the new name and initials at once */
+    const an = $('#acct .acn'); if (an && an.firstChild) an.firstChild.textContent = r.name; const ab = $('#acm .acmh b'); if (ab) ab.textContent = r.name; $$('#pwb .acav').forEach(e => e.innerHTML = avImg(ME.id, ME.avatar, ME.name)); } catch (e) { }
+}
 async function pgDashboard() {
+  if (ME.role === 'admin') { await need('dash'); return pgBoss(); } /* the admin has a dashboard of their own (owner 2026-12-24, app78.js) */
   const d = await api('dashboard', 'get');
   DLC = [d.finance && 'dues', 'pipe', 'subsidy', canR('fees') && 'feas', typeof dashIncShow === 'function' && dashIncShow(ME) && 'inc', d.mail_acc > 0 && canR('email') && 'mail'].filter(Boolean);
-  const first = (ME.name || '').split(' ')[0], noName = ME.role === 'admin' && /^(admin|administrator)$/i.test((ME.name || '').trim()); /* the first admin account was made with the name "Admin" */
+  const first = (ME.name || '').split(' ')[0];
   const hr = new Date().getHours(), gm = hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening';
   const vs = n => `${n >= 0 ? '+' : '-'}${Math.abs(n)}% vs last month`;
   const card = (ic, label, val, tdy, v, col, go) => `<a class="s3 card sc" href="${go}"><div class="sch"><span class="ic ft t-${String(go).replace('#/', '').split('/')[0]}">${ic}</span>${label}</div><b>${val}</b><small>${tdy} today</small><div class="line"></div><small class="mut">${v}</small></a>`;
@@ -566,7 +575,7 @@ async function pgDashboard() {
   const gauge = gaugeOf(+d.leads_month || 0, +d.lead_target || 1000, 'leads in ' + mName, '#0071e3') + gaugeOf(+d.cust_year || 0, +d.customer_target || 2000, 'customers in ' + new Date().getFullYear(), '#5e5ce6');
   const lst = (arr, fn, empty) => arr.length ? `<div class="scroll">${arr.map(fn).join('')}</div>` : `<p class="mut">${empty}</p>`;
   const head = (t, extra = '') => `<div class="ch"><h3>${t}</h3>${extra}</div>`;
-  $('#main').innerHTML =`<div class="dhead"><div><h2>Hello${noName ? '' : ', ' + esc(first)}!${noName ? ' <button class="btn sec sm dnm" id="dnm" type="button" title="The CRM greets you and signs your work with this name"><i class="i i-pencil"></i> Add your name</button>' : ''}</h2><div class="mut">${BA() ? 'Here’s how your leads and customers are doing today.' : 'Here’s how Jasper Solar is doing today.'}</div></div><div class="dhr">${QA.length ? `<div class="dqa">${QA.map(q => `<button class="btn sec sm" data-qa="${q[0]}"><i class="i i-plus"></i> ${q[1]}</button>`).join('')}</div>` : ''}<div class="dteam" id="dteam" role="button" tabindex="0" title="Who is online"></div><div class="mut dtime">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div></div>
+  $('#main').innerHTML =`<div class="dhead"><div><h2>Hello, ${esc(first)}!</h2><div class="mut">${BA() ? 'Here’s how your leads and customers are doing today.' : 'Here’s how Jasper Solar is doing today.'}</div></div><div class="dhr">${QA.length ? `<div class="dqa">${QA.map(q => `<button class="btn sec sm" data-qa="${q[0]}"><i class="i i-plus"></i> ${q[1]}</button>`).join('')}</div>` : ''}<div class="dteam" id="dteam" role="button" tabindex="0" title="Who is online"></div><div class="mut dtime">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div></div>
   <div class="dg">
    <div class="s8" id="newleads"></div>
    <div class="s4 card" id="cal"></div>
@@ -595,13 +604,6 @@ async function pgDashboard() {
   if ($('#dinc')) dashInc($('#dinc'));
   if ($('#dmail')) dashMail($('#dmail'));
   dashPipeRun();
-  if ($('#dnm')) $('#dnm').onclick = async () => {
-    const n = await askText('What is your name?\n\nThe dashboard greets you with it, and it shows on the leads, notes and changes you make (in place of "Admin"). You can change it later on the Users page.');
-    if (n === null || !n.trim()) return;
-    try { const r = await api('user', 'myname', { name: n }); ME.name = r.name; toast('Hello, ' + r.name.split(' ')[0] + '!'); route();
-      /* the account chip (top right) and its menu show the new name and initials at once */
-      const an = $('#acct .acn'); if (an && an.firstChild) an.firstChild.textContent = r.name; const ab = $('#acm .acmh b'); if (ab) ab.textContent = r.name; $$('#pwb .acav').forEach(e => e.innerHTML = avImg(ME.id, ME.avatar, ME.name)); } catch (e) { }
-  };
   $$('[data-qa]').forEach(b => b.onclick = () => { const q = b.dataset.qa; if (q === 'new') leadModal(0); else if (q === 'quote') { sessionStorage.removeItem('lead2quote'); location.hash = '#/quotes/new'; } else if (q === 'cust') customerModal(0); else if (q === 'proj') startModal({}); });
   /* Who's online: names come with the next presence check (it asks for them while #dteam is on the page) */
   dashTeam(); if (typeof presBeat === 'function') presBeat();

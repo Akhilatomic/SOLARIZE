@@ -70,6 +70,67 @@ function handle_dashboard() {
     'customers' => (int)row("SELECT COUNT(*) c FROM customers WHERE 1=1$C")['c'], 'projects' => (int)row("SELECT COUNT(*) c FROM projects WHERE 1=1$P")['c']]);
 }
 
+/* The admin's dashboard (owner 2026-12-24: "build it, but this dashboard is only for admin"; assets/app78.js): what needs doing now, the
+   money and the running projects. Everybody else keeps handle_dashboard's page. Nothing here is a guess: a payment has no due date in the
+   CRM, so a balance shows the last payment, never "days late". */
+function handle_dash_boss() {
+  need('dashboard'); if (!is_admin()) fail('Only the admin has this dashboard', 403);
+  $td = date('Y-m-d'); $now = date('Y-m-d H:i'); $out = [];
+  /* follow-ups: open leads whose appointment day or call-back time has come; one line per lead, the newest due first */
+  $fu = [];
+  foreach (rows("SELECT l.id, l.name, l.phone, l.city, l.appt, l.appt_time, l.appt_note, l.callback_at, l.callback_note, COALESCE(u.name,'') owner FROM leads l LEFT JOIN users u ON u.id=l.assigned_to
+    WHERE l.status NOT IN ('Won','Lost') AND COALESCE(l.nofeas,0)=0 AND ((COALESCE(l.appt,'')<>'' AND l.appt<=?) OR (COALESCE(l.callback_at,'')<>'' AND l.callback_at<=?))", [$td, $now]) as $l) {
+    $cb = (string)$l['callback_at'] !== '' && $l['callback_at'] <= $now ? (string)$l['callback_at'] : ''; $ap = (string)$l['appt'] !== '' && $l['appt'] <= $td ? (string)$l['appt'] : '';
+    $isCb = $cb !== '' && substr($cb, 0, 10) >= $ap; $d = $isCb ? substr($cb, 0, 10) : $ap;
+    $fu[] = ['id' => (int)$l['id'], 'name' => $l['name'], 'phone' => (string)$l['phone'], 'city' => (string)$l['city'], 'owner' => $l['owner'], 'kind' => $isCb ? 'call' : 'appt', 'due' => $d,
+      'time' => $isCb ? substr($cb, 11, 5) : (string)$l['appt_time'], 'note' => (string)($isCb ? $l['callback_note'] : $l['appt_note']), 'late' => (int)round((strtotime($td) - strtotime($d)) / 86400)];
+  }
+  usort($fu, fn($a, $b) => strcmp($b['due'] . $b['time'], $a['due'] . $a['time']) ?: $b['id'] <=> $a['id']);
+  $out['follow'] = ['n' => count($fu), 'late' => count(array_filter($fu, fn($r) => $r['late'] > 0)), 'rows' => array_slice($fu, 0, 12)];
+
+  /* money: the same lists as Accounts. due = the Pending tab (projects past the early stages); early = the balance of projects still in them */
+  if (can('finance')) {
+    $all = acc_pending_rows(true, 0); $late = array_values(array_filter($all, fn($r) => !$r['early']));
+    $fy = (int)date('n') >= 4 ? (int)date('Y') : (int)date('Y') - 1;
+    $ask = array_values(array_filter($late, fn($r) => !$r['bank_only'] && $r['cust_due'] > 0));
+    $soon = gmdate('Y-m-d H:i:s', time() - 3 * 86400); /* reminded in the last 3 days: after the others */
+    usort($ask, fn($a, $b) => [($a['last_remind']['at'] ?? '') > $soon, -$a['cust_due']] <=> [($b['last_remind']['at'] ?? '') > $soon, -$b['cust_due']]);
+    $out['money'] = ['from' => "$fy-04-01", 'received' => round(array_sum(array_column(acc_received_rows("$fy-04-01", $td, false), 'amount')), 2), 'due' => round(array_sum(array_column($late, 'due')), 2), 'due_n' => count($late),
+      'early' => round(array_sum(array_column($all, 'due')) - array_sum(array_column($late, 'due')), 2), 'early_n' => count($all) - count($late)];
+    $out['dues'] = ['n' => count($ask), 'rows' => array_slice($ask, 0, 12)];
+    $bills = array_values(array_filter(acc_tax_rows('2000-01-01', date('Y-m-t', strtotime('first day of last month'))), fn($r) => $r['filed_at'] === ''));
+    $out['tax'] = ['n' => count($bills), 'first' => $bills ? min(array_column($bills, 'date')) : '', 'last' => $bills ? max(array_column($bills, 'date')) : ''];
+  }
+
+  /* projects: feasibility about to run out (or run out in the last 7 days) with the registration fee not paid; KSEB papers missing at the papers stage */
+  $days = rule('feas_valid_days'); $warn = rule('feas_alert_days'); $pj = [];
+  foreach (rows("SELECT f.customer_id, f.paid_on, c.name FROM fees f JOIN customers c ON c.id=f.customer_id WHERE f.kind='feasibility' AND f.paid=1 AND f.paid_on<>''
+    AND NOT EXISTS(SELECT 1 FROM fees r WHERE r.customer_id=f.customer_id AND r.kind='registration' AND r.paid=1)
+    AND NOT EXISTS(SELECT 1 FROM projects p WHERE p.customer_id=f.customer_id AND p.stage='Project completed')") as $r) {
+    $t = strtotime($r['paid_on'] . " +$days days"); if (!$t) continue;
+    $left = (int)round(($t - strtotime($td)) / 86400);
+    if ($left <= $warn && $left >= -7) $pj[] = ['k' => 'feas', 'id' => (int)$r['customer_id'], 'name' => $r['name'], 'left' => $left];
+  }
+  usort($pj, fn($a, $b) => $a['left'] <=> $b['left']);
+  $items = (array)settings()['kseb_items'];
+  foreach (rows("SELECT p.id, c.name, COALESCE(" . STAGE_SINCE . ", p.created) since FROM projects p JOIN customers c ON c.id=p.customer_id WHERE p.stage='KSEB documents submission' ORDER BY since") as $p) {
+    $ok = array_column(rows("SELECT item FROM checklist WHERE project_id=? AND kind='kseb' AND status IN ('Approved','NA')", [$p['id']]), 'item');
+    $miss = count(array_diff($items, $ok)); if ($miss) $pj[] = ['k' => 'kseb', 'id' => (int)$p['id'], 'name' => $p['name'], 'miss' => $miss, 'total' => count($items), 'since' => $p['since']];
+  }
+  $out['proj'] = ['n' => count($pj), 'rows' => array_slice($pj, 0, 12)];
+
+  /* running projects by step group, and those longer in one stage than Settings › Rules "slow" days (as on the Customers list) */
+  $stepOf = []; foreach (PIPE as $s) $stepOf[$s[1]] = $s[2];
+  $slow = rule('slow_days'); $steps = [1 => 0, 2 => 0, 3 => 0]; $L = [];
+  foreach (rows("SELECT p.id, c.name, p.stage, COALESCE(" . STAGE_SINCE . ", p.created) since FROM projects p LEFT JOIN customers c ON c.id=p.customer_id WHERE p.stage<>'Project completed'") as $p) {
+    $steps[$stepOf[$p['stage']] ?? 1]++;
+    $d = (int)floor((time() - strtotime($p['since'] . ' UTC')) / 86400); if ($d > $slow) $L[] = ['id' => (int)$p['id'], 'name' => (string)$p['name'], 'stage' => $p['stage'], 'days' => $d];
+  }
+  usort($L, fn($a, $b) => $b['days'] <=> $a['days']); $by = array_count_values(array_column($L, 'stage')); arsort($by);
+  $out['run'] = ['n' => array_sum($steps), 'steps' => array_values($steps), 'slow_days' => $slow, 'slow_n' => count($L), 'slow' => array_slice($L, 0, 50), 'by' => array_map(fn($k, $n) => [$k, $n], array_keys($by), array_values($by))];
+  out($out);
+}
+
 /* the dashboard's Service desk figures (api/service*.php): active tickets, overdue ones, AMC visits due within 7 days or overdue (the next
    visit by svc_next_visit, or the visit already planned — the same rule as the AMC tab), and my visits today still to do */
 function svc_dash_counts() {
