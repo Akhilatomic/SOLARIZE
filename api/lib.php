@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 105; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 106; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -640,6 +640,8 @@ function migrate($db) {
   /* v104: leads.appt_time ('H:i' or '') / appt_note = the time and note of the lead's appointment (leads.appt), set only through
      leads/appt (api/claims.php) so a lead saved from an older page cannot wipe them */
   foreach (['appt_time', 'appt_note'] as $c) if (!in_array($c, $lc)) { try { $db->exec("ALTER TABLE leads ADD COLUMN $c TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  /* v106: ds_folders.token = the folder's public link (api/folder.php folder_link), '' or NULL = not shared */
+  if (!in_array('token', array_column($db->query('PRAGMA table_info(ds_folders)')->fetchAll(), 'name'))) { try { $db->exec('ALTER TABLE ds_folders ADD COLUMN token TEXT'); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 

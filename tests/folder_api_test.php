@@ -37,7 +37,7 @@ function upload($who, $name, $bytes, $folderId) {
   $j['_code'] = $code; return $j;
 }
 /* reads a stored ZIP: [name => bytes]; fails the check if a CRC or offset is wrong */
-function zip_read($z) {
+function zip_parse($z) {
   $eo = strrpos($z, "PK\x05\x06"); if ($eo === false) return null;
   $e = unpack('vdisk/vcd_disk/vn_disk/vn/Vcd_size/Vcd_off', substr($z, $eo + 4, 18));
   $out = []; $p = $e['cd_off'];
@@ -148,7 +148,7 @@ call($sales, 'folder', 'delete', ['files' => [$c1id, $c2id], 'folders' => [$clas
 $zres = raw($eng, 'folder', 'zip', "&files=$loose&folders=$sp");
 chk($zres[0] === 200 && strpos($zres[2]['content-type'] ?? '', 'application/zip') === 0, 'zip downloads as application/zip');
 chk((int)($zres[2]['content-length'] ?? -1) === strlen($zres[1]), 'content-length matches the streamed bytes');
-$z = zip_read($zres[1]);
+$z = zip_parse($zres[1]);
 chk(is_array($z), 'zip parses: stored entries, CRCs and offsets are right');
 $entry = 'Solar panels/ReNew/550 Wp/ReNew 550 datasheet.pdf';
 chk(isset($z[$entry]) && isset($z['loose.pdf']), 'zip has the nested path and the loose file at the root');
@@ -163,16 +163,16 @@ chk(raw($eng, 'folder', 'zip', '&files=99999')[0] === 404, 'zip of unknown files
 chk(raw($anon, 'folder', 'zip', "&files=$loose")[0] === 401, 'anonymous zip is 401');
 chk(raw($ba, 'folder', 'zip', "&files=$loose")[0] === 403, 'BA zip is 403');
 $dup = upload($sales, 'loose.pdf', $pdf2, $sp); /* same name as the loose file, but inside the folder */
-$zd = zip_read(raw($eng, 'folder', 'zip', "&files=$loose," . (int)$dup['id'])[1]);
+$zd = zip_parse(raw($eng, 'folder', 'zip', "&files=$loose," . (int)$dup['id'])[1]);
 chk(isset($zd['loose.pdf']) && isset($zd['loose (2).pdf']), 'a repeated path gets (2) before the extension');
 
 /* ZIP names Windows refuses get _, the CRM keeps the real names; a file inside a selected folder is not repeated at the root */
 $od = call($sales, 'folder', 'folder_new', ['parent_id' => null, 'name' => 'Odd:name']); $odid = (int)$od['id'];
 upload($sales, 'what?.pdf', $pdf1, $odid);
-$zo = zip_read(raw($eng, 'folder', 'zip', "&folders=$odid")[1]);
+$zo = zip_parse(raw($eng, 'folder', 'zip', "&folders=$odid")[1]);
 chk(is_array($zo) && isset($zo['Odd_name/what_.pdf']), 'zip entry names replace : and ? with _');
 chk(fid(call($sales, 'folder', 'list'), 'Odd:name') === $odid, 'the CRM name keeps the colon');
-$zi = zip_read(raw($eng, 'folder', 'zip', "&files=$fid2&folders=$sp")[1]);
+$zi = zip_parse(raw($eng, 'folder', 'zip', "&files=$fid2&folders=$sp")[1]);
 chk(is_array($zi) && isset($zi[$entry]) && !isset($zi['ReNew 550 datasheet.pdf']) && !isset($zi['ReNew 550 datasheet (2).pdf']), 'a selected file inside a selected folder is not repeated at the zip root');
 $ma = call($sales, 'folder', 'folder_new', ['parent_id' => null, 'name' => 'MvA']); $maid = (int)$ma['id'];
 $mb = call($sales, 'folder', 'folder_new', ['parent_id' => null, 'name' => 'MvB']); $mbid = (int)$mb['id'];
@@ -232,6 +232,43 @@ $l = call($sales, 'folder', 'list');
 chk(fid($l, 'Solar panels') === $sp && fid($l, 'ReNew') === $renew && fid($l, '550 Wp') === $wp && in_array('ReNew 550 datasheet.pdf', names($l)), 'folders and files are all back');
 $g = raw($sales, 'folder', 'get', "&id=$fid2&dl=1");
 chk($g[0] === 200 && $g[1] === $pdf2, 'the restored file downloads again');
+
+/* links: a new version keeps the link that was sent; a folder link shows what is in the folder now, and nothing else */
+$item = function ($id) use ($sales) { foreach (call($sales, 'folder', 'list')['items'] as $x) if ((int)$x['id'] === (int)$id) return $x; return []; };
+$fold = function ($id) use ($sales) { foreach (call($sales, 'folder', 'list')['folders'] as $x) if ((int)$x['id'] === (int)$id) return $x; return []; };
+$sh = (int)call($sales, 'folder', 'folder_new', ['parent_id' => null, 'name' => 'Share <b>me'])['id'];
+$shIn = (int)call($sales, 'folder', 'folder_new', ['parent_id' => $sh, 'name' => 'Inside'])['id'];
+$s1 = (int)upload($sales, 'one.pdf', $pdf1, $sh)['id']; $tk = $item($s1)['token'];
+chk(raw($anon, 'share', '', "&t=$tk")[1] === $pdf1, 'a file link opens without a login');
+$s2 = upload($sales, 'ONE.pdf', $pdf2, $sh);
+chk(!empty($s2['replaced']) && $item($s2['id'])['token'] === $tk && raw($anon, 'share', '', "&t=$tk")[1] === $pdf2, 'after a new version the same link opens the new file');
+$old = 0; foreach (call($admin, 'trash', 'list')['rows'] as $t) if ($t['label'] === 'one.pdf (replaced by a new version)') $old = (int)$t['id'];
+chk(call($admin, 'trash', 'restore', ['id' => $old])['_code'] === 200 && $item($s1)['token'] !== $tk && raw($anon, 'share', '', "&t=$tk")[1] === $pdf2, 'the old version, restored, has a link of its own');
+call($sales, 'folder', 'delete', ['files' => [$s1], 'folders' => []]);
+chk((string)$fold($sh)['token'] === '', 'a new folder has no link');
+chk(raw($sales, 'folder', 'folder_link', "&id=$sh")[0] === 405, 'a folder link is not made by a GET');
+$lk = call($acc, 'folder', 'folder_link', ['id' => $sh]); $ft = (string)($lk['token'] ?? '');
+chk($lk['_code'] === 200 && preg_match('/^[a-f0-9]{24}$/', $ft) === 1, 'whoever can open the Folder page can share a folder');
+chk(call($sales, 'folder', 'folder_link', ['id' => $sh])['token'] === $ft && $fold($sh)['token'] === $ft, 'sharing it again gives the same link');
+chk(call($sales, 'folder', 'folder_link', ['id' => 99999])['_code'] === 404 && call($ba, 'folder', 'folder_link', ['id' => $sh])['_code'] === 403 && call($anon, 'folder', 'folder_link', ['id' => $sh])['_code'] === 401, 'unknown folder 404, BA 403, anonymous 401');
+$pg = raw($anon, 'share', '', "&f=$ft");
+chk($pg[0] === 200 && strpos($pg[2]['content-type'], 'text/html') === 0 && strpos($pg[1], 'ONE.pdf') !== false && strpos($pg[1], 'loose.pdf') === false, 'the folder page lists its files only');
+chk(strpos($pg[1], '<b>me') === false && strpos($pg[1], 'Share &lt;b&gt;me') !== false && strpos($pg[2]['content-security-policy'] ?? '', "default-src 'none'") === 0, 'names are escaped on the page');
+$late = (int)upload($sales, 'later.pdf', $pdf1, $shIn)['id'];
+$pg = raw($anon, 'share', '', "&f=$ft");
+chk(strpos($pg[1], 'later.pdf') !== false && strpos($pg[1], '<h2>Inside</h2>') !== false, 'a file added later in a sub-folder shows too');
+chk(raw($anon, 'share', '', "&f=$ft&i=$late")[1] === $pdf1 && raw($anon, 'share', '', "&f=$ft&i=$loose")[0] === 404, 'it opens; a file outside the folder does not');
+$zz = zip_parse(raw($anon, 'share', '', "&f=$ft&zip=1")[1]);
+chk(is_array($zz) && count($zz) === 2, 'Download all is a ZIP of the folder');
+chk(raw($anon, 'share', '', '&f=')[0] === 404 && raw($anon, 'share', '', '&f=' . str_repeat('0', 24))[0] === 404 && raw($anon, 'share', '', '&f[]=x')[0] === 404, 'empty, unknown and odd links are 404');
+chk(call($acc, 'folder', 'folder_unlink', ['id' => $sh])['_code'] === 403, 'read only cannot stop a link');
+call($sales, 'folder', 'delete', ['files' => [], 'folders' => [$sh]]);
+chk(raw($anon, 'share', '', "&f=$ft")[0] === 404, 'a deleted folder: the link is dead');
+$tid = 0; foreach (call($admin, 'trash', 'list')['rows'] as $t) if ($t['label'] === 'Share <b>me') $tid = (int)$t['id'];
+chk(call($admin, 'trash', 'restore', ['id' => $tid])['_code'] === 200 && raw($anon, 'share', '', "&f=$ft")[0] === 200, 'restored: it works again');
+chk(call($sales, 'folder', 'folder_unlink', ['id' => $sh])['_code'] === 200 && raw($anon, 'share', '', "&f=$ft")[0] === 404 && raw($anon, 'share', '', "&f=$ft&i=$late")[0] === 404, 'stopped: page and files are closed');
+chk(call($sales, 'folder', 'folder_link', ['id' => $sh])['token'] !== $ft, 'shared again: a new link');
+call($sales, 'folder', 'delete', ['files' => [], 'folders' => [$sh]]);
 
 /* mixed delete: a folder and a file inside it in one request is one entry, no error */
 $mx = call($sales, 'folder', 'folder_new', ['parent_id' => null, 'name' => 'Mixed']); $mxid = (int)$mx['id'];
