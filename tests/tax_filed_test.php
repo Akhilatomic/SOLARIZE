@@ -69,6 +69,22 @@ $r = call($admin, 'acc', 'tax_number', ['id' => $id, 'number' => ' 64 ']); [$m] 
 chk($r['_code'] === 200 && $r['number'] === '64' && isset($m['64']) && !isset($m['70']), 'the number is changed');
 chk($m['64']['changed'] === 1 && $m['64']['file_id'] === 0, 'a filed bill is flagged, and the PDF with the old number is not handed out');
 chk((json_decode((string)$db->query("SELECT data FROM plant WHERE customer_id={$cust[0]}")->fetch()['data'], true)['gst_invoice_no'] ?? '') === '64', 'Plant details has the new number');
+// Match old bills: numbers of bills made outside the CRM (customers now: One = 64, Two = 9, Three = 61)
+foreach ([['Mr. OLDBILL KUMAR P', '695004'], ['Oldbill Ravi', '695001']] as $i => [$n, $pin]) { call($admin, 'customers', 'save', ['name' => preg_replace('/^Mr\. /', '', $n), 'phone' => '900007720' . $i, 'pincode' => $pin, 'no_quote' => 1]);
+  $cust[] = (int)($db->query("SELECT id FROM customers WHERE phone='900007720$i'")->fetch()['id'] ?? 0); }
+$mt = fn($b) => call($admin, 'acc', 'tax_match', ['bills' => $b])['rows'] ?? [];
+$r = $mt([['number' => 'OLD-1', 'name' => 'Mr. P Oldbill Kumar', 'pin' => '695004'], ['number' => 'OLD-1', 'name' => 'OLDBILL KUMAR P', 'pin' => '690000'], ['number' => '9', 'name' => 'Taxfile One', 'pin' => ''], ['number' => 'x', 'name' => 'Nobody Here', 'pin' => '']]);
+chk(($r[0]['cand'][0]['id'] ?? 0) === $cust[3] && $r[0]['cand'][0]['sure'] === 1 && $r[0]['cand'][0]['bill'] === null, 'found by name, without Mr and in any word order');
+chk(($r[1]['cand'][0]['id'] ?? 0) === $cust[3] && $r[1]['cand'][0]['sure'] === 0, 'another PIN code: offered, but not sure');
+chk($r[2]['used'] === 'Taxfile Two' && $r[2]['cand'][0]['now'] === '64' && isset($r[2]['cand'][0]['bill']['total']), 'says who has the number, and the number and bill of the customer now');
+chk($r[3]['cand'] === [], 'an unknown name finds nobody');
+chk(call($s1, 'acc', 'tax_match', ['bills' => []])['_code'] === 403 && call($s1, 'acc', 'tax_match_save', ['rows' => [['customer_id' => $cust[0], 'number' => 'Z']]])['_code'] === 403, 'admin only');
+chk(call($admin, 'acc', 'tax_match_save', ['rows' => [['customer_id' => $cust[0], 'number' => 'A1'], ['customer_id' => $cust[0], 'number' => 'A2']]])['_code'] === 400, 'two bills for one customer are refused');
+$r = call($admin, 'acc', 'tax_match_save', ['rows' => [['customer_id' => $cust[0], 'number' => 'INV-FY25-000014'], ['customer_id' => $cust[3], 'number' => 'INV-FY25-000015'], ['customer_id' => $cust[4], 'number' => '9']]]);
+$pn = fn($c) => json_decode((string)($db->query("SELECT data FROM plant WHERE customer_id=$c")->fetch()['data'] ?? ''), true)['gst_invoice_no'] ?? ''; [$m] = $L('2025-05');
+chk(array_column($r['rows'], 'ok') === [1, 1, 0] && strpos($r['rows'][2]['error'], 'Taxfile Two') !== false && $pn($cust[4]) === '', 'a number in use is left out, the others are saved');
+chk(isset($m['INV-FY25-000014']) && $pn($cust[0]) === 'INV-FY25-000014' && $pn($cust[3]) === 'INV-FY25-000015', 'on the tax bill, or in Plant details when there is none');
+chk(call($admin, 'acc', 'tax_match_save', ['rows' => [['customer_id' => $cust[4], 'number' => 'inv-fy25-000015']]])['rows'][0]['ok'] === 0, 'a number kept only in Plant details counts as used');
 foreach ($cust as $c) call($admin, 'customers', 'delete', ['id' => $c, 'confirm' => 1]);
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

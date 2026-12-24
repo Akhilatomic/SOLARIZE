@@ -479,6 +479,30 @@ function acc_tax_calc($d) {
   return ['inter' => $inter ? 1 : 0, 'lines' => array_map(fn($x) => ['tv' => $r2($x['tv']), 't' => $r2($x['t'])] + $x, array_values($m)),
     'taxable' => isset($d['taxable']) ? $r2($d['taxable']) : $tx, 'tax' => isset($d['tax']) ? $r2($d['tax']) : $tt, 'grand' => isset($d['grand']) ? $r2($d['grand']) : round($tx + $tt)];
 }
+/* another number for a tax bill (row of gen_docs), checked by the caller to be free */
+function acc_tax_renumber($g, $no) {
+  q('UPDATE gen_docs SET number=?, updated=CURRENT_TIMESTAMP, updated_by=? WHERE id=?', [$no, $_SESSION['name'] ?? '', $g['id']]);
+  tax_no_to_plant((int)$g['customer_id'], $no); audit('tax_bill_number', 'customers', (int)$g['customer_id'], "{$g['number']} → $no");
+}
+/* customer id => the tax bill number they have now: from the bill, else from Plant details (a bill made outside the CRM) */
+function acc_tax_nos() {
+  $M = [];
+  foreach (rows('SELECT p.customer_id, p.data, c.name FROM plant p JOIN customers c ON c.id=p.customer_id') as $p) { $n = trim((string)((json_decode((string)$p['data'], true) ?: [])['gst_invoice_no'] ?? ''));
+    if ($n !== '') $M[(int)$p['customer_id']] = ['number' => $n, 'name' => $p['name'], 'bill' => null]; }
+  foreach (rows("SELECT g.*, c.name FROM gen_docs g JOIN customers c ON c.id=g.customer_id WHERE g.kind='tax'") as $g)
+    $M[(int)$g['customer_id']] = ['number' => (string)$g['number'], 'name' => $g['name'], 'bill' => ['date' => $g['issued_on'], 'total' => acc_tax_calc(json_decode((string)$g['data'], true) ?: [])['grand'], 'filed' => (string)$g['filed_at'] !== '' ? 1 : 0]];
+  return $M;
+}
+/* how alike two names are, 0 to 100, without Mr / Mrs and whatever the order of the words; 100 = the same name */
+function acc_name_score($a, $b) {
+  $w = function ($s) { $s = preg_replace('/^\s*((mr|mrs|ms|miss|dr|adv|smt|sri|shri)\b\.?\s*)+/i', '', (string)$s); $l = preg_split('/[^A-Z]+/', strtoupper($s), -1, PREG_SPLIT_NO_EMPTY); sort($l); return $l; };
+  $x = $w($a); $y = $w($b); if (!$x || !$y) return 0;
+  if ($x === $y || imp_letters(implode('', $x)) === imp_letters(implode('', $y))) return 100;
+  $long = fn($l) => array_values(array_filter($l, fn($t) => strlen($t) >= 4)); $p = $long($x); $q = $long($y);
+  if ($p && $q && (!array_diff($p, $q) || !array_diff($q, $p))) return 90;
+  similar_text(implode(' ', $x), implode(' ', $y), $pct); if ($pct >= 80) return (int)min(89, $pct);
+  return array_intersect($p, $q) ? 60 : 0;
+}
 /* file_id: the PDF copy in Documents, only when it carries the bill's present number; else 0 and the browser makes a new one */
 function acc_tax_rows($f, $t) {
   $L = array_map(function ($g) { $d = json_decode((string)$g['data'], true) ?: [];
@@ -948,9 +972,41 @@ function handle_acc($a) {
       if ($no === $g['number']) out(['ok' => true, 'number' => $no]);
       $o = row("SELECT c.name FROM gen_docs g LEFT JOIN customers c ON c.id=g.customer_id WHERE g.kind='tax' AND lower(trim(g.number))=lower(trim(?)) AND g.id<>?", [$no, $g['id']]);
       if ($o) fail("Bill number $no is already used" . ($o['name'] ? " on the bill of {$o['name']}" : ''), 409);
-      q('UPDATE gen_docs SET number=?, updated=CURRENT_TIMESTAMP, updated_by=? WHERE id=?', [$no, $_SESSION['name'] ?? '', $g['id']]);
-      tax_no_to_plant((int)$g['customer_id'], $no); audit('tax_bill_number', 'customers', (int)$g['customer_id'], "{$g['number']} → $no");
+      acc_tax_renumber($g, $no);
       out(['ok' => true, 'number' => $no]);
+    }
+
+    case 'tax_match': { /* POST {bills: [{number, name, pin}]}: the customers each old bill may belong to; nothing is changed */
+      need('finance'); if (!is_admin()) fail('Only an admin can match bill numbers', 403);
+      $bills = array_slice(array_values((array)($in['bills'] ?? [])), 0, 500); $M = acc_tax_nos(); $out = [];
+      $cs = rows('SELECT id, name, phone, pincode FROM customers');
+      foreach ($bills as $b) { $b = (array)$b; $no = mb_strtolower(trim((string)($b['number'] ?? ''))); $nm = (string)($b['name'] ?? ''); $pin = imp_digits($b['pin'] ?? ''); $L = [];
+        foreach ($cs as $c) { $s = acc_name_score($nm, (string)$c['name']); if ($s < 60) continue; $id = (int)$c['id']; $cp = imp_digits($c['pincode']);
+          $L[] = ['id' => $id, 'name' => $c['name'], 'phone' => $c['phone'], 'pincode' => $c['pincode'], 'score' => $s + ($pin !== '' && $pin === $cp ? 5 : 0),
+            'sure' => $s === 100 && ($pin === '' || $cp === '' || $pin === $cp) ? 1 : 0, 'now' => $M[$id]['number'] ?? '', 'bill' => $M[$id]['bill'] ?? null]; }
+        usort($L, fn($x, $y) => $y['score'] <=> $x['score']);
+        $used = ''; if ($no !== '') foreach ($M as $x) if (mb_strtolower(trim($x['number'])) === $no) { $used = $x['name']; break; }
+        $out[] = ['cand' => array_slice($L, 0, 8), 'used' => $used]; }
+      out(['rows' => $out]);
+    }
+
+    case 'tax_match_save': { /* POST {rows: [{customer_id, number}]}: each number goes on the customer's tax bill, or in Plant details when there is no bill */
+      need('accounts', true); need('finance'); if (!is_admin()) fail('Only an admin can match bill numbers', 403);
+      $R = array_slice(array_values((array)($in['rows'] ?? [])), 0, 500); if (!$R) fail('Nothing to save'); $out = []; $seenC = []; $seenN = [];
+      foreach ($R as $i => $r) { $r = (array)$r; $R[$i] = [$cid, $no] = [(int)($r['customer_id'] ?? 0), preg_replace('/\s+/', ' ', trim((string)($r['number'] ?? '')))];
+        if ($no === '' || mb_strlen($no) > 40) fail('A bill number is missing or too long'); $k = mb_strtolower($no);
+        if (isset($seenC[$cid]) || isset($seenN[$k])) fail('A customer or a bill number is in the list twice'); $seenC[$cid] = $seenN[$k] = 1; }
+      db()->beginTransaction();
+      try { foreach ($R as [$cid, $no]) { $c = row('SELECT id, name FROM customers WHERE id=?', [$cid]); if (!$c) { $out[] = ['ok' => 0, 'customer_id' => $cid, 'error' => "$no: customer not found"]; continue; }
+          $M = acc_tax_nos(); $used = ''; foreach ($M as $id => $x) if ($id !== $cid && mb_strtolower(trim($x['number'])) === mb_strtolower($no)) { $used = $x['name']; break; }
+          if ($used !== '') { $out[] = ['ok' => 0, 'customer_id' => $cid, 'used' => $used, 'error' => "$no is already used for $used"]; continue; }
+          $old = $M[$cid]['number'] ?? ''; $g = row("SELECT id, number, customer_id FROM gen_docs WHERE kind='tax' AND customer_id=?", [$cid]);
+          if ($g && $g['number'] !== $no) acc_tax_renumber($g, $no);
+          elseif (!$g && $old !== $no) { tax_no_to_plant($cid, $no); audit('tax_bill_number', 'customers', $cid, ($old !== '' ? "$old → " : '') . "$no (Plant details)"); }
+          $out[] = ['ok' => 1, 'customer_id' => $cid, 'bill' => $g ? 1 : 0]; }
+        db()->commit();
+      } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
+      out(['rows' => $out, 'next' => gen_next_no('tax', date('Y-m-d'), true)]);
     }
 
     case 'tax_zip': { /* GET period, ids=1,2,3: the PDF copies of these bills (as kept in the customers' Documents) in one ZIP */
