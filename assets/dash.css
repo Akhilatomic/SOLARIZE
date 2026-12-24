@@ -45,7 +45,22 @@
 .bd-ld{min-width:0;background:#143a66;box-shadow:inset 0 0 0 1px #2c5480;border-radius:12px;padding:13px 14px}.bd-ld small{display:block;color:#c3d3e5;font-size:var(--fs-c1);line-height:1.55;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:1.55em}.bd-ld .bd-ls{display:none}
 .bd-lt{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px}.bd-lt b{cursor:pointer;font-size:var(--fs-t3);font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.bd-lt span{font-size:var(--fs-c2);color:#c3d3e5;white-space:nowrap;flex:none}.bd-lt .nw{background:#fff;color:#0b1f3b;border-radius:99px;padding:1px 8px;font-weight:600}
 .bd-la{display:flex;gap:6px;margin-top:11px}
-.bd-lf{display:flex;gap:8px;margin-top:12px}.bd-lf.ph{display:none}.bdsh .bd-lf .btn{flex:1;background:transparent!important;font-weight:600}.bdsh .bd-lf .btn:hover{background:#143a66!important}
+.bd-lf{display:flex;gap:8px;margin-top:12px}.bd-lf.ph{display:none}.bdsh .bd-lf .btn{flex:1;font-weight:600}
+
+/* the new leads card as dark glass (owner 2026-12-24): light along the top edge, a slanted shine, and the picture of the day mirrored in its upper part (::before, upside down). Only still gradients, no blur, so it costs nothing while the picture moves */
+#newleads.bd-nl{position:relative;isolation:isolate;background:linear-gradient(180deg,#1b3f68 0,#112c4f 34%,#0b1f3b 78%,#10294a 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 0 0 1px rgba(255,255,255,.16),inset 0 -1px 0 rgba(160,200,240,.22),0 22px 44px -22px rgba(11,31,59,.6),0 4px 12px rgba(11,31,59,.14)}
+#newleads.bd-nl::before,#newleads.bd-nl::after{content:"";position:absolute;pointer-events:none;border-radius:inherit}
+#newleads.bd-nl::before{z-index:-2;left:1px;right:1px;top:1px;height:min(150px,calc(100% - 2px));background:center bottom/cover no-repeat;transform:scaleY(-1);opacity:.35;-webkit-mask:linear-gradient(transparent 8%,#000);mask:linear-gradient(transparent 8%,#000)}
+#newleads.bd-nl::after{z-index:-1;inset:1px;background:linear-gradient(112deg,rgba(255,255,255,.2) 0,rgba(255,255,255,.05) 17%,transparent 17.2%,transparent 58%,rgba(255,255,255,.1) 58.2%,rgba(255,255,255,.03) 71%,transparent 71.2%,transparent 74%,rgba(255,255,255,.07) 74.2%,rgba(255,255,255,.02) 78%,transparent 78.2%)}
+.b1~.bdsh #newleads.bd-nl::before{background-image:url(dash-bg1.svg?v=1800700000)}.b2~.bdsh #newleads.bd-nl::before{background-image:url(dash-bg2.svg?v=1800700000)}.b3~.bdsh #newleads.bd-nl::before{background-image:url(dash-bg3.svg?v=1800700000)}.b4~.bdsh #newleads.bd-nl::before{background-image:url(dash-bg4.svg?v=1800700000)}.b5~.bdsh #newleads.bd-nl::before{background-image:url(dash-bg5.svg?v=1800700000)}.b6~.bdsh #newleads.bd-nl::before{background-image:url(dash-bg6.svg?v=1800700000)}
+.bd-nl .bd-nh small{color:#d5e1ee}
+@media(min-width:601px){
+  .bd-nl .bd-ld{background:linear-gradient(118deg,rgba(255,255,255,.16) 0,rgba(255,255,255,.05) 30%,rgba(255,255,255,0) 30.3%),linear-gradient(180deg,rgba(38,84,134,.82),rgba(18,52,93,.86));box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 1px rgba(255,255,255,.15),0 10px 20px -12px rgba(3,12,28,.75);transition:transform .18s ease,box-shadow .18s ease}
+  .bd-nl .bd-ld small,.bd-nl .bd-lt span:not(.nw){color:#d5e1ee}
+}
+@media(min-width:601px) and (hover:hover) and (prefers-reduced-motion:no-preference){.bd-nl .bd-ld:hover{transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 0 0 1px rgba(255,255,255,.24),0 16px 26px -12px rgba(3,12,28,.85)}}
+#newleads.bd-nl .btn{background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.17)}#newleads.bd-nl .btn:hover{background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,.14))}
+#newleads.bd-nl .btn.claim{background:linear-gradient(180deg,#fff 0,#fff 48%,#e6eef7 100%);box-shadow:inset 0 -1px 0 rgba(11,31,59,.12),0 3px 8px rgba(3,12,28,.28)}#newleads.bd-nl .btn.claim:hover{background:#e2ebf5}
 
 /* do now */
 .bd-tb{display:flex;gap:2px;flex-wrap:wrap}.bd-tb button{border:0;background:none;font:inherit;font-size:var(--fs-c1);font-weight:550;color:var(--mut);padding:5px 11px;border-radius:8px;cursor:pointer}.bd-tb button:hover{background:var(--fill)}.bd-tb .on,.bd-tb .on:hover{background:#e2ebf5;color:#0b1f3b}
