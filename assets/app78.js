@@ -31,6 +31,15 @@ function bdSlowBy(by) {
   return top.join(', ') + (rest ? ` and ${rest} more` : '');
 }
 
+/* the picture behind the greeting: six calm ones, the next one every day, then from the first again (owner 2026-12-24). day = 'YYYY-MM-DD' */
+function bdPic(day) { return Math.floor(Date.parse(day + 'T00:00:00Z') / 864e5) % 6 + 1; }
+/* its mist, water, leaves and birds move slowly: the same file is put in the page as a drawing (dash.css, bp-*). Only on a computer: phones and tablets keep the still picture (owner 2026-12-24), and so does a device that asks for less movement, or when the file does not come */
+async function bdMove(el) {
+  const u = (getComputedStyle(el).backgroundImage.match(/url\("?([^")]+)/) || [])[1];
+  if (!u || innerWidth < 960 || /Android|iPhone|iPad/i.test(navigator.userAgent) || !matchMedia('(hover:hover) and (pointer:fine)').matches || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  try { const r = await fetch(u), t = r.ok ? await r.text() : ''; if (t.startsWith('<svg') && el.isConnected) el.innerHTML = t; } catch (e) { }
+}
+
 async function pgBoss() {
   const nav = ROUTE_N, [d, b] = await Promise.all([api('dashboard', 'get'), api('dashboard', 'boss')]);
   if (nav !== ROUTE_N) return; /* another page was opened meanwhile */
@@ -38,13 +47,14 @@ async function pgBoss() {
   const nm = (ME.name || '').trim(), noName = /^(admin|administrator)$/i.test(nm), hr = new Date().getHours();
   const QA = [['new', 'target', 'Lead', canW('leads')], ['quote', 'file', 'Quote', canW('quotes')], ['cust', 'user', 'Customer', canW('customers')], ['proj', 'project', 'Project', canW('projects')]].filter(q => q[3]);
   const M = b.money, card = (t, x, cls = '') => `<section class="card bd-c ${cls}">${t}${x}</section>`;
-  $('#main').innerHTML = `<div class="bdsh"><header class="bd-hd"><div class="bd-hi"><h2>Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}${noName || !nm ? '' : ', ' + esc(nm.split(' ')[0])}${noName ? ' <button class="btn sec sm" id="dnm" type="button" title="The CRM greets you and signs your work with this name"><i class="i i-pencil"></i> Add your name</button>' : ''}</h2><p id="bdsay"></p></div>
+  $('#main').innerHTML = `<div class="bd-bg b${bdPic(today())}" aria-hidden="true"></div><div class="bdsh"><header class="bd-hd"><div class="bd-hi"><h2>Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}${noName || !nm ? '' : ', ' + esc(nm.split(' ')[0])}${noName ? ' <button class="btn sec sm" id="dnm" type="button" title="The CRM greets you and signs your work with this name"><i class="i i-pencil"></i> Add your name</button>' : ''}</h2><p id="bdsay"></p></div>
     <div class="dteam" id="dteam" role="button" tabindex="0" title="Who is online"></div><button type="button" class="btn sec" id="bdfind"><i class="i i-search"></i> Find a customer</button>${QA.length ? '<button type="button" class="btn" id="bdnew" aria-haspopup="menu"><i class="i i-plus"></i> New</button>' : ''}</header>
    ${canR('leads') ? '<div id="newleads" class="bd-nl"></div>' : ''}
    <div class="bd-g"><section class="card bd-c" id="bddo"></section><section class="card bd-c" id="bdday"></section></div>
    <div class="bd-g bd-g2${M ? '' : ' one'}">${M ? card(`<div class="bd-ch"><h3>Money</h3></div>`, bdMoneyHtml(M)) : ''}<section class="card bd-c" id="bdrun"></section></div>
    ${card('', bdGoals(d), 'bd-goals')}
    <button type="button" class="bd-more" id="bdmore" aria-expanded="false">More: lead sources, ads, subsidy, feasibility, activity <i class="i i-chev"></i></button><div id="bdmx" hidden></div></div>`;
+  bdMove($('.bd-bg'));
   const nl = $('#newleads'); if (nl) nl.draw = () => bdLeads(nl); /* renderNewLeads (app3.js) draws the card with this */
   bdDo(); bdRun(); bdDay(); if (nl) renderNewLeads(); else bdHello();
   dashTeam(); if (typeof presBeat === 'function') presBeat();
@@ -190,4 +200,4 @@ function bdMore(box) {
    ${sec('Recent activity', lst(d.recent, r => `<div class="act"><b>${esc(r.name || r.user)}</b> ${esc(recentTxt(r))} <span class="mut">${esc(r.detail || '')}</span><br><small>${recentWhen(r.created)}</small></div>`, 'No recent activity'))}</div>`;
   if ($('#dfeas')) dashFeas($('#dfeas')); if ($('#dinc')) { $('#dinc').classList.add('dinc'); dashInc($('#dinc')); } if ($('#dmail')) { $('#dmail').classList.add('dmail'); dashMail($('#dmail')); }
 }
-if (typeof module !== 'undefined') module.exports = { bdMoney, bdSay, bdMix, bdSlowBy, bdN };
+if (typeof module !== 'undefined') module.exports = { bdMoney, bdSay, bdMix, bdSlowBy, bdN, bdPic };
