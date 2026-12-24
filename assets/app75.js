@@ -13,7 +13,7 @@ async function notfeBox(l) {
   l = l || {}; if (l.id && !l.nofeas && !('kseb_section' in l)) l = { ...(await api('leads', 'get', undefined, '&id=' + l.id)), ...l };
   const isNew = !l.id, here = !!l.nofeas;
   return new Promise(res => {
-    const m = modal(`<h2 class="u-mt0">${isNew ? 'Add to NOT-Fe' : here ? 'Edit details' : 'Move to NOT-Fe'}</h2>${here ? '' : `<p class="mut u-mtn6">${isNew ? 'A customer with no transformer capacity.' : 'The transformer has no capacity. The lead leaves the Active leads list and waits on the NOT-Fe page.'}</p>`}
+    const m = modal(`<h2 class="u-mt0">${isNew ? 'Add to NOT-Fe' : here ? 'Edit details' : 'Move to NOT-Fe'}</h2>${here ? '' : `<p class="mut u-mtn6">${isNew ? 'A customer with no transformer capacity.' : 'The transformer has no capacity. The lead leaves the Leads list and waits on the NOT-Fe page.'}</p>`}
       <div class="two">${NF_F.map(f => fld(f, { ...l, location: nfPlace(l) })).join('')}${isNew && !BA() ? fld({ k: 'lead_type', l: 'Lead type', opts: LT_OPTS }) : ''}</div>
       <div class="bar u-mt14"><button class="btn" id="nfsv">${isNew ? 'Add' : here ? 'Save' : 'Move to NOT-Fe'}</button><button class="btn sec" id="nfx">Cancel</button></div>`);
     let done = false; const end = v => { if (!done) { done = true; res(v); } };
