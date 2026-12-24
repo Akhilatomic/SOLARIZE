@@ -28,7 +28,7 @@ ACCT_TABS.tax = async (box, P) => {
   let d = await load(); if (!box.isConnected) return;
   box.innerHTML = `<div class="acx-view"><div class="acx-tiles" data-tx-tiles></div>
     <div class="bar acx-fbar"><div class="tabs" data-tx-st></div><input type="search" data-tx-q placeholder="Search bill no., customer, GSTIN…" value="${esc(ACTX.q)}" autocomplete="off" aria-label="Search tax bills"><button type="button" class="btn sec sm acx-txs" data-tx-ord></button><span class="sp"></span>
-      ${w ? '<button type="button" class="btn sec sm" data-tx-till><i class="i i-check"></i> Mark filed till…</button>' : ''}<button type="button" class="btn sm" data-tx-dl aria-haspopup="menu"><i class="i i-download"></i> Download</button></div>
+      ${w ? '<button type="button" class="btn sec sm" data-tx-till><i class="i i-check"></i> Mark filed till…</button>' : ''}${adm ? '<button type="button" class="btn sec sm" data-tx-match><i class="i i-users"></i> Match old bills</button>' : ''}<button type="button" class="btn sm" data-tx-dl aria-haspopup="menu"><i class="i i-download"></i> Download</button></div>
     <div class="card tw"><table class="acx-tx" data-min="1040"><thead><tr><th data-tx-th><button type="button" class="acx-txo" data-tx-ord>Bill no.</button></th><th>Date</th><th>Customer</th><th class="num">Taxable value</th><th class="num">GST</th><th class="num">Bill total</th><th>GST filing</th><th><span class="acx-sr">Actions</span></th></tr></thead><tbody></tbody></table></div>
     <p class="acx-note">Final tax bills dated in ${esc(P.label)}; drafts are not listed. Download gives the bills shown here. Confirm the figures with your accountant before filing.</p></div>`;
   const tb = $('table', box), sum = (L, k) => ACC.r2(L.reduce((s, r) => s + (+r[k] || 0), 0));
@@ -73,6 +73,7 @@ ACCT_TABS.tax = async (box, P) => {
     const cnt = () => { const n = d.open.filter(x => x <= $('#txd', m).value).length; $('#txn', m).textContent = n ? `${acPl(n, 'bill')} will be marked as filed.` : 'No bill up to this day is waiting.'; $('#txs', m).disabled = !n; };
     $('#txd', m).oninput = cnt; cnt(); $('#txx', m).onclick = () => m.remove();
     $('#txs', m).onclick = async e => { const b = e.currentTarget; b.disabled = true; try { const r = await api('acc', 'tax_filed', { till: $('#txd', m).value }); m.remove(); toast(`${acPl(r.n, 'tax bill')} marked as filed`); reload(); } catch (x) { b.disabled = false; } }; };
+  if (adm) $('[data-tx-match]', box).onclick = () => txmOpen(reload); /* app77.js */
   const dl = $('[data-tx-dl]', box);
   dl.onclick = () => { const L = list(); if (!L.length) return toast('There is no bill to download here', true);
     popMenu(dl, [['bills', 'receipt', 'Bill list (Excel)'], ['rates', 'file', 'Bills by HSN and GST rate (Excel)'], ['hsn', 'file', 'HSN summary (Excel)'], pdf ? ['zip', 'download', 'All bills as PDF (ZIP)'] : null], async k => {
