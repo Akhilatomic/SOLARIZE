@@ -25,8 +25,8 @@ async function manualSync(btn) {
   try {
     const r = await fetch('api.php?m=meta&a=sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manual: true }) }).then(x => x.json());
     await refreshFeed();
-    const msg = r.error ? 'Sync failed: ' + r.error : r.skipped ? 'Already up to date (' + r.skipped.toLowerCase() + ')' : r.new ? r.new + ' new lead' + (r.new > 1 ? 's' : '') + ' from Meta' : 'No new leads';
-    toast(msg, !!r.error);
+    const msg = r.error ? 'Sync failed: ' + r.error : /running/i.test(r.skipped || '') ? 'Already checking for new leads. A new one will show here by itself.' : r.skipped ? 'Leads are up to date, checked a moment ago.' : r.new ? r.new + ' new lead' + (r.new > 1 ? 's' : '') + ' from Meta' : 'No new leads right now.';
+    toast(msg, !!r.error, false, { key: 'sync' });
   } finally { if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.t; } if (location.hash.startsWith('#/ads')) renderMetaCard(); }
 }
 async function refreshFeed(first) {
@@ -37,9 +37,7 @@ async function refreshFeed(first) {
   if (APPLITE && f.leads.length) appCall('seenLead', String(Math.max(...f.leads.map(l => +l.id || 0)))); /* Android app: shown here, so its background check does not announce them again */
   FEED = f; drawBell(); renderNewLeads(); if (location.hash.startsWith('#/ads') && $('#metasync')) renderMetaCard(true);
 }
-function leadBeep() {
-  if (SOUND) try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.type = 'sine'; o.frequency.value = 880; g.gain.setValueAtTime(.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(.15, a.currentTime + .02); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .5); o.start(); o.stop(a.currentTime + .5); } catch (e) { }
-}
+function leadBeep() { dropSound(false, .22); } /* a new lead: the same water drop, louder */
 /* the last lead alert, shared by every open tab so a reminder comes once per 15 minutes, not once per tab */
 const remindAt = () => { try { return +localStorage.leadRemindAt || 0; } catch (e) { return 0; } };
 const remindMark = () => { try { localStorage.leadRemindAt = String(Date.now()); } catch (e) { } };
@@ -89,12 +87,54 @@ async function leadRemind() {
     }
   } catch (e) { }
 }
-function toast(msg, bad, click) {
-  let box = $('#toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
-  const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.innerHTML = `<i class="i i-${bad ? 'alert' : 'bell'}"></i><span>${esc(msg)}</span>`;
-  if (click) { t.style.cursor = 'pointer'; t.onclick = () => { location.hash = '#/dashboard'; t.remove(); }; }
-  if (bad) { t.setAttribute('role', 'alert'); if (!click) { t.style.cursor = 'pointer'; t.title = 'Close'; t.onclick = () => t.remove(); } }
-  box.appendChild(t); setTimeout(() => t.remove(), bad ? Math.max(7000, Math.min(20000, String(msg).length * 90)) : 9000); /* a long error stays long enough to read */
+/* The notes at the bottom right (owner 2026-12-24): dark glass like the new leads card, with a round sign (tick = done, bell = news, red = a problem),
+   a close button and a line that shows the time left; pointing at a note keeps it open. The same note again does not pile up: the old one
+   goes and the new one counts (x2). o.key = a newer note of the same thing takes the place of the older one; o.kind = 'ok' | 'info'.
+   click = true: a click opens the dashboard; a function: a click does that. The newest is always the last in #toasts (discTyToast and discQsToast use that). */
+function toastKind(msg, bad) {
+  const m = String(msg == null ? '' : msg);
+  return bad ? 'bad' : m.length < 90 && /\b(saved|added|updated|copied|changed|deleted|removed|restored|recorded|created|uploaded|downloaded|converted|accepted|enabled|emptied|claimed|marked|moved to|back online)\b/i.test(m) && !/\b(not|could not|cannot|unclaimed)\b/i.test(m) ? 'ok' : 'info';
+}
+function toastBox() { let box = $('#toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); } return box; }
+function toastBye(t) { if (t.classList.contains('bye')) return; t.classList.add('bye'); setTimeout(() => t.remove(), 200); }
+function toast(msg, bad, click, o = {}) {
+  const box = toastBox(), kind = o.kind || toastKind(msg, bad), id = kind + '|' + msg, live = [...box.children].filter(x => !x.classList.contains('bye'));
+  const same = live.find(x => x.dataset.m === id), n = same ? +same.dataset.n + 1 : 1, t = document.createElement('div');
+  live.filter(x => x === same || (o.key && x.dataset.k === o.key)).forEach(x => x.remove());
+  t.className = 'toast ' + kind; t.dataset.m = id; t.dataset.n = n; if (o.key) t.dataset.k = o.key;
+  t.innerHTML = `<div class="tst-i"><i class="i i-${{ ok: 'check', bad: 'alert' }[kind] || 'bell'}"></i></div><span>${esc(msg)}</span>${n > 1 ? `<b class="tst-n">×${n}</b>` : ''}<button type="button" class="tst-x" title="Close" aria-label="Close"><i class="i i-x"></i></button><div class="tst-b"></div>`;
+  if (click) { t.style.cursor = 'pointer'; t.onclick = () => { if (typeof click === 'function') click(); else location.hash = '#/dashboard'; t.remove(); }; }
+  if (bad) t.setAttribute('role', 'alert');
+  t.querySelector('.tst-x').addEventListener('click', e => { e.stopPropagation(); toastBye(t); });
+  /* a long error stays long enough to read; "Saved" goes sooner */
+  let left = bad ? Math.max(7000, Math.min(20000, String(msg).length * 90)) : kind === 'ok' ? 5000 : 9000, at = Date.now(), tm = 0;
+  const run = () => { at = Date.now(); tm = setTimeout(() => toastBye(t), left); };
+  t.style.setProperty('--t', left + 'ms');
+  t.addEventListener('mouseenter', () => { clearTimeout(tm); left = Math.max(1200, left - (Date.now() - at)); }); t.addEventListener('mouseleave', run); run();
+  box.appendChild(t);
+  const old = [...box.children].filter(x => !x.classList.contains('bye') && !x.classList.contains('bad') && !x.classList.contains('pipo')); if (old.length > 4) toastBye(old[0]);
+  if (!document.hidden) dropSound(bad);
+}
+/* The sound of a water drop (owner 2026-12-24), made here, no sound file: a short tone that slides up, a smaller drop after it and a faint
+   echo; a problem = two low drops. Follows the bell's Sound switch; several notes at once make one sound. a = an audio context, at = when */
+function dropPlay(a, at, bad, vol) {
+  const out = a.createGain(), wet = a.createGain(), echo = a.createDelay(1), back = a.createGain();
+  out.gain.value = vol; echo.delayTime.value = .11; wet.gain.value = .3; back.gain.value = .32;
+  out.connect(a.destination); out.connect(echo); echo.connect(back); back.connect(echo); echo.connect(wet); wet.connect(a.destination);
+  (bad ? [[0, 330, 700, .17, 1], [.17, 280, 600, .2, .85]] : [[0, 480, 1450, .15, 1], [.12, 900, 2100, .1, .38]]).forEach(([d, f, to, len, v]) => {
+    const o = a.createOscillator(), g = a.createGain(), t = at + d; o.type = 'sine'; o.connect(g); g.connect(out);
+    o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + len * .55);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.start(t); o.stop(t + len + .02); });
+}
+let DROP_A = null, DROP_AT = 0;
+function dropSound(bad, vol = .13) {
+  let on = SOUND; try { on = localStorage.metaSound !== '0'; } catch (e) { } /* read again: the switch may have been changed in another menu tab */
+  if (!on || Date.now() - DROP_AT < 400) return;
+  try {
+    const a = DROP_A || (DROP_A = new (window.AudioContext || window.webkitAudioContext)()), t = DROP_AT = Date.now();
+    /* a browser gives no sound before the first click on the page; then it stays silent instead of playing late */
+    if (a.state === 'running') dropPlay(a, a.currentTime + .01, bad, vol); else a.resume().then(() => { if (Date.now() - t < 700) dropPlay(a, a.currentTime + .01, bad, vol); }).catch(() => { });
+  } catch (e) { }
 }
 function drawBell() {
   const lv = typeof HR !== 'undefined' && HR.pend ? HR.pend.length : 0, dn = typeof DISC !== 'undefined' ? DISC.count : 0, n = FEED.count + lv + dn;

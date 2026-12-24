@@ -23,7 +23,7 @@ async function hrPending() {
   const ids = HR.pend.map(x => x.id);
   if (HR.pendSeen) { const fresh = HR.pend.filter(x => !HR.pendSeen.includes(x.id));
     fresh.slice(0, 3).forEach(x => toast(`Leave request from ${x.user_name}: ${x.type} · ${lvRange(x)}`));
-    if (fresh.length && typeof SOUND !== 'undefined' && SOUND) try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 740; g.gain.setValueAtTime(.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(.12, a.currentTime + .02); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .5); o.start(); o.stop(a.currentTime + .5); } catch (e) { }
+    if (fresh.length) dropSound();
     if (fresh.length && 'Notification' in window && Notification.permission === 'granted' && document.hidden) try { new Notification('Leave request', { body: fresh.map(x => x.user_name + ' · ' + x.type + ' · ' + lvRange(x)).join('\n') }); } catch (e) { } }
   HR.pendSeen = ids;
   if (typeof drawBell === 'function') drawBell();

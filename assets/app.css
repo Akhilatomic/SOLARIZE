@@ -166,8 +166,8 @@ aside h1.brand{display:flex;align-items:center;gap:8px;margin:0 2px 16px}aside h
 .nl{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--bd)}.nl:last-child{border-bottom:0}
 .nla{display:flex;gap:6px;flex-shrink:0}.nlc.hot{border-color:rgba(229,52,43,.35);box-shadow:0 0 0 3px rgba(229,52,43,.07),var(--shadow)}
 .ndot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:6px;vertical-align:1px}
-#toasts{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;flex-direction:column;gap:8px}
-.toast{display:flex;gap:10px;align-items:center;background:var(--text);color:var(--white);padding:12px 16px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.28);font-size:var(--fs-b);animation:lgin .3s ease;max-width:340px}.toast.bad{background:var(--red-text)}.toast .i{flex-shrink:0}
+#toasts{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none}
+
 @media(max-width:520px){.nl{flex-direction:column;align-items:stretch}.nla{justify-content:flex-start}}
 
 .i-file{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.8'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D%22M14%202H6a2%202%200%200%200-2%202v16a2%202%200%200%200%202%202h12a2%202%200%200%200%202-2V8z%22%2F%3E%3Cpath%20d%3D%22M14%202v6h6M8%2013h8M8%2017h8M8%209h2%22%2F%3E%3C%2Fsvg%3E")}
@@ -608,8 +608,6 @@ button.ac:not([disabled]){cursor:pointer}button.ac:not([disabled]):hover{outline
 .xdnot.dty{background:linear-gradient(90deg,var(--dtt),transparent 70%);box-shadow:inset 3px 0 0 var(--dtc)}.xdnot.dty:hover{background:var(--dtt)}
 .xdnot.dty .xdav{box-shadow:0 0 0 2px var(--white),0 0 0 4px var(--dtc)}.xdnot .xdtp{margin-left:2px}
 /* toasts (light glass, app2.css): a coloured edge, tint, icon and label */
-.toast.dty{background:linear-gradient(90deg,var(--dtt),rgba(250,250,252,.92) 60%);box-shadow:inset 4px 0 0 var(--dtc),0 0 0 .5px rgba(0,0,0,.12),0 12px 32px rgba(0,0,0,.18);cursor:pointer}.toast.dty>.i{background:var(--dtc)}
-.toast .dtl{display:block;font-size:var(--fs-f);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--dtx);margin-bottom:1px}
 
 .i-trash{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.8'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D'M4%207h16M10%2011v6M14%2011v6M5%207l1%2012a2%202%200%200%200%202%202h8a2%202%200%200%200%202-2l1-12M9%207V4h6v3'%2F%3E%3C%2Fsvg%3E")}
 .i-undo{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.8'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D'M9%2014%204%209l5-5'%2F%3E%3Cpath%20d%3D'M4%209h10.5a5.5%205.5%200%200%201%200%2011H11'%2F%3E%3C%2Fsvg%3E")}

@@ -102,8 +102,7 @@ table.stack td[data-label]:not([data-label=""])::before{text-transform:none;lett
 .menu button:hover{background:var(--blue);color:var(--white)}.menu button:hover .i{background:var(--white)}
 
 /* ---------- notifications (toasts) like macOS banners ---------- */
-.toast{background:rgba(250,250,252,.88);color:var(--text);backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 12px 32px rgba(0,0,0,.18);border-radius:14px;font-weight:500}
-.toast .i{background:var(--blue)}
+
 
 /* ---------- dashboard: tiles on stat cards & quick actions ---------- */
 .sc .ic.ft{width:30px;height:30px;border-radius:8px}.sc .ic.ft .i{width:17px!important;height:17px!important}
@@ -1311,13 +1310,27 @@ html.mt-frame body{padding:0}
 .phsame{display:flex;gap:10px;align-items:flex-start;background:var(--orange-tint);color:var(--orange-text);border-radius:10px;padding:9px 12px;font-size:var(--fs-c1);line-height:1.4;margin:2px 0 6px;grid-column:1/-1}
 .phsame[hidden]{display:none}.phsame>.i{flex:none;margin-top:2px}.phsame>div{flex:1;min-width:0}
 .phsame .phs-r{display:flex;gap:10px;align-items:center;justify-content:space-between}.phsame .phs-r+.phs-r{margin-top:6px}.phsame .phs-r .btn{flex:none}
+/* the notes at the bottom right (toast in app3.js; owner 2026-12-24): dark glass in both looks, readable on any page */
+.toast{--k:#4b9be6;position:relative;display:flex;align-items:center;gap:12px;box-sizing:border-box;width:max-content;min-width:min(300px,100%);max-width:min(420px,calc(100vw - 32px));padding:13px 12px 14px 14px;border-radius:16px;overflow:hidden;pointer-events:auto;color:#fff;font-size:15px;font-weight:500;line-height:1.4;
+  background:linear-gradient(112deg,rgba(255,255,255,.2) 0,rgba(255,255,255,.05) 34%,transparent 34.3%,transparent 72%,rgba(255,255,255,.08) 72.3%,rgba(255,255,255,.02) 84%,transparent 84.3%),linear-gradient(180deg,rgba(29,66,108,.93),rgba(11,31,59,.95));-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 0 0 1px rgba(255,255,255,.17),0 18px 40px -10px rgba(6,18,38,.55),0 4px 12px rgba(6,18,38,.22)}
+.toast.ok{--k:#3fae78}.toast.bad{--k:#fff;background:linear-gradient(112deg,rgba(255,255,255,.2) 0,rgba(255,255,255,.05) 34%,transparent 34.3%),linear-gradient(180deg,rgba(176,48,42,.96),rgba(122,27,24,.97))}
+.tst-i{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.75),transparent 46%),var(--k);box-shadow:inset 0 -3px 6px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.25)}.tst-i .i{width:17px;height:17px;background:#fff}.toast.bad .tst-i{box-shadow:0 2px 8px rgba(0,0,0,.25)}.toast.bad .tst-i .i{background:#b0302a}
+.toast>span{flex:1;min-width:0;overflow-wrap:anywhere}.tst-n{flex:none;padding:1px 8px;border-radius:99px;background:rgba(255,255,255,.2);font-size:12.5px;font-weight:650}
+.tst-x{flex:none;display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:9px;background:none;cursor:pointer}.tst-x .i{width:14px;height:14px;background:#fff;opacity:.75}.tst-x:hover{background:rgba(255,255,255,.18)}.tst-x:hover .i{opacity:1}.tst-x:focus-visible{outline:2px solid #fff}
+.tst-b{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--k);opacity:.85;transform-origin:left;animation:tstLeft var(--t,9s) linear forwards}.toast:hover .tst-b{animation-play-state:paused}
+@keyframes tstLeft{to{transform:scaleX(0)}}
+#toasts .toast.bye{opacity:0;transform:translateX(24px);transition:opacity .18s,transform .18s}
+/* a discussion note: its type's colour on the edge and the sign, the type's name above the text (discTyToast in app9.js) */
+.toast.dty{--k:var(--dtc);cursor:pointer}.toast.dty::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--dtc)}.toast .dtl{display:block;margin-bottom:1px;font-size:var(--fs-f);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#d5e1ee}
+@media(max-width:600px){#toasts{left:12px;right:12px;align-items:stretch}.toast{width:auto;max-width:none}.tst-x{width:38px;height:38px}}
+@media(prefers-reduced-motion:reduce){.tst-b{display:none}}
 /* "Move to the next step?" note (pipeOffer in app6.js) */
-.toast.pipo{max-width:440px;flex-wrap:wrap}.toast.pipo>span{flex:1 1 180px}.toast.pipo .btn{flex:none}.toast.pipo .ib{flex:none}
+.toast.pipo{max-width:min(460px,calc(100vw - 24px));flex-wrap:wrap}.toast.pipo>span{flex:1 1 180px}.toast.pipo .btn{flex:none;background:#fff;color:#0b1f3b;box-shadow:none}
 /* error notes may carry line breaks; the offline banner (netBanner in app.js) */
 .toast>span{white-space:pre-line}
 #netoff{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:70;display:flex;gap:8px;align-items:center;background:var(--text);color:var(--white);font-size:var(--fs-c1);font-weight:500;padding:8px 14px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:calc(100vw - 24px)}
 #netoff .i{flex:none;background:#ffd60a}
-.toast.bad{color:var(--white)}.toast.bad .i{background:var(--white)}
 /* remark history button with the number of entries */
 .rmh-b.n{width:auto;min-width:24px;display:inline-flex;align-items:center;justify-content:center;gap:3px;padding:0 5px}
 .rmh-b.n b{font-size:var(--fs-f);font-weight:600;line-height:1;font-variant-numeric:tabular-nums}

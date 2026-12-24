@@ -211,10 +211,10 @@ async function pipeOffer(of, key) {
   if (!qs || typeof canW !== 'function' || !canW('projects')) return;
   let o; try { o = await fetch(`api.php?m=pipeline&a=next${qs}&key=${encodeURIComponent(key)}`).then(r => r.json()); } catch (e) { return; }
   if (!o || !o.id || o.error) return;
-  let box = $('#toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
-  const t = document.createElement('div'); t.className = 'toast pipo';
-  t.innerHTML = `<i class="i i-bell"></i><span><b>${esc(o.customer || o.title || 'Project')}</b>: ${esc(o.from)} is done.</span><button type="button" class="btn sm" data-go>Move to ${esc(o.to)}</button><button type="button" class="ib" data-no title="Not now" aria-label="Not now"><i class="i i-x"></i></button>`;
-  box.appendChild(t); const tm = setTimeout(() => t.remove(), 20000);
+  const box = toastBox();
+  const t = document.createElement('div'); t.className = 'toast info pipo';
+  t.innerHTML = `<div class="tst-i"><i class="i i-bell"></i></div><span><b>${esc(o.customer || o.title || 'Project')}</b>: ${esc(o.from)} is done.</span><button type="button" class="btn sm" data-go>Move to ${esc(o.to)}</button><button type="button" class="tst-x" data-no title="Not now" aria-label="Not now"><i class="i i-x"></i></button>`;
+  box.appendChild(t); dropSound(); const tm = setTimeout(() => t.remove(), 20000);
   $('[data-no]', t).onclick = () => { clearTimeout(tm); t.remove(); };
   $('[data-go]', t).onclick = async () => { clearTimeout(tm); t.remove(); await moveTo({ id: o.id, stage: o.from, customer: o.customer }, o.to); };
 }
