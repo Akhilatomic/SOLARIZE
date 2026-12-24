@@ -2139,9 +2139,7 @@ tr.adt-x>td{background:var(--fill-2)!important;padding-top:8px;padding-bottom:12
 .own.exo .i{width:13px;height:13px}
 #ltb td .pill.dupt{display:flex;width:max-content;margin-top:3px;font-size:var(--fs-f);padding:1px 7px}
 /* Lead popup header: Mark lost / Reopen next to the close button (the footer is full) */
-.lmt .lmlost{flex:none;margin:6px 44px 0 0}
-.lmt .lmlostp{flex:none;margin-top:10px}
-.lmt .lmlostp+.lmlost{margin-left:-2px}
+.lmt .lmlostp{flex:none;margin:10px 8px 0 0}
 /* Dashboard greeting: the admin adds their own name (the first admin account was named "Admin") */
 .dhead h2 .dnm{vertical-align:middle;margin-left:10px;font-size:var(--fs-c1);font-weight:600}
 /* "New leads to contact": with Claim first, Call is a round icon button */
@@ -2592,3 +2590,16 @@ main .card.tw>table td{font-variant-numeric:tabular-nums}
 .nf-cn span{color:var(--muted);font-size:var(--fs-c1)}.nf-cn b{font-weight:600;letter-spacing:.02em}.nf-cn em{margin-left:auto;font-style:normal;display:inline-flex;align-items:center;gap:6px;color:var(--blue-text);font-size:var(--fs-c1)}
 button.nf-cn{cursor:pointer}button.nf-cn:hover{border-color:var(--blue)}.nf-cn .btn{margin-left:auto}
 .ltf .ltf-nf{margin-left:6px}@media(max-width:560px){.nf-ck{grid-template-columns:1fr}.nf-bar #nfq,.nf-bar #nfs{max-width:none;width:100%}}
+/* The lead window, calm (owner 2026-12-24): one quiet line under the name, notes without a box, everything else in More */
+.lmod .lockbar{background:none;padding:0;margin:0 0 12px;gap:8px 12px;min-height:30px}
+.lmod .lockbar .clmt{margin-left:0}
+.lki{width:20px;height:20px;padding:0;border:1px solid var(--line);border-radius:50%;background:none;color:var(--muted);font:600 var(--fs-c2)/1 inherit;font-family:inherit;cursor:pointer}.lki:hover{color:var(--text);border-color:currentColor}
+#lplan{display:contents}.lpl{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--text);font:inherit;font-size:var(--fs-c1);cursor:pointer}
+.lpl:hover{border-color:var(--blue)}.lpl .i{width:13px;height:13px}.lpl.due{color:var(--red-text);border-color:currentColor}
+.lmod .lnv{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0 0 14px}
+.lmod .lnv-q b{font-size:var(--fs-b)}
+.lmod .ltf-todo{display:none}.lmod .two>[hidden]{display:none}
+#pmenu [data-m="ldel"]{color:var(--red-text)}#pmenu [data-m="ldel"] .i{color:inherit}
+#pmenu [data-m="ldel"]:hover{color:var(--white)}
+@media(max-width:600px){.lmh .lockbar{flex-wrap:wrap;padding:0}.lmh .lockbar>span.mut{display:inline}.lmod .lmf #lmore{margin-left:auto}}
+.lmf .btn{display:inline-flex;align-items:center;gap:5px}
