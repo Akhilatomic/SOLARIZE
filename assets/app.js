@@ -58,15 +58,15 @@ let FRAME = false; try { FRAME = window !== window.parent && !!window.frameEleme
      login = the sign-in screen · docs = Quotation maker, KSEB / bank / MNRE papers, Accounts, warranty card and tax bill, reading of papers
      set = quotation list, Meta Ads, Settings, Admin · cust = one customer's page · mail / wa / cal = Email, WhatsApp, Calendar (the main window also
      runs their badges and reminders) · tasks = Staff tasks · survey = Site survey
-     svcr = the Service desk rules · svc = the Service desk · folder = Folder · audit = Audit log
+     notfe = the NOT-Fe page · svcr = the Service desk rules · svc = the Service desk · folder = Folder · audit = Audit log
    route() loads what a page uses (LAZY_PAGE) before it draws it. Functions that are called from anywhere (LAZY_FN) have a stand-in here
    that loads the group and then runs the real one, which has taken the stand-in's place by then. A NEW call from a file that is always
    loaded into one of these groups needs the same: tests/lazy.test.js checks it. */
 const LAZY_USES = { svc: ['docs', 'svcr', 'survey'], docs: ['cust', 'mail'], set: ['mail'] };
-const LAZY_PAGE = { quotes: ['set', 'docs'], ads: ['set'], settings: ['set'], admin: ['set'], email: ['mail'], whatsapp: ['wa'], calendar: ['cal'], tasks: ['tasks'], survey: ['survey'], kseb: ['docs'], bank: ['docs'], mnre: ['docs'], accounts: ['docs'], service: ['svc'], folder: ['folder'], auditlog: ['audit'] };
+const LAZY_PAGE = { quotes: ['set', 'docs'], ads: ['set'], settings: ['set'], admin: ['set'], email: ['mail'], whatsapp: ['wa'], calendar: ['cal'], tasks: ['tasks'], survey: ['survey'], kseb: ['docs'], bank: ['docs'], mnre: ['docs'], accounts: ['docs'], service: ['svc'], folder: ['folder'], auditlog: ['audit'], notfe: ['notfe'] };
 const LAZY_ONE = { customers: ['cust', 'docs', 'svcr'], projects: ['docs'] }; /* one customer / one project; their lists need nothing more */
 const LAZY_FN = { login: ['lgView'], cust: ['custImport'], mail: ['startMail', 'dashMail', 'emList'], wa: ['startWa'], cal: ['startCal'], tasks: ['tskLinkBox', 'tskOpen'], survey: ['svAddBox', 'svShrink'], docs: ['qmShowQuote', 'qmKeepLeadQuotes', 'qmOpenSettings', 'acMaterials', 'acTemplates', 'acTplEditor', 'svFormDownload'],
-  svc: ['sdkProfileTab', 'sdkNewTicket', 'sdkWaHand', 'sdkClaimView'], audit: ['alogView'] };
+  svc: ['sdkProfileTab', 'sdkNewTicket', 'sdkWaHand', 'sdkClaimView'], audit: ['alogView'], notfe: ['notfeBox'] };
 const LAZY_GOT = {}; /* group or address -> promise */
 const lazyUrls = g => [...document.querySelectorAll(`link[data-lazy="${g}"]`)].map(l => l.getAttribute('href'));
 /* Navy look (assets/navy.css; Settings › Company): a class on <html>. The choice is kept in this browser too, so the right look is there
@@ -120,7 +120,7 @@ const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); retu
 const hm = t => t ? (+t.slice(0, 2) % 12 || 12) + ':' + t.slice(3, 5) + (+t.slice(0, 2) < 12 ? ' am' : ' pm') : '';
 const fdt = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 const MODS = [ // id, label, icon, perm
-  ['dashboard', 'Dashboard', '<i class="i i-dashboard"></i>', 'dashboard'], ['calendar', 'Calendar', '<i class="i i-calendar"></i>', 'calendar'], ['tasks', 'Tasks', '<i class="i i-todo"></i>', 'tasks'], ['leads', 'Leads', '<i class="i i-target"></i>', 'leads'], ['survey', 'Site survey', '<i class="i i-pin"></i>', 'survey'], ['customers', 'Customers', '<i class="i i-users"></i>', 'customers'],
+  ['dashboard', 'Dashboard', '<i class="i i-dashboard"></i>', 'dashboard'], ['calendar', 'Calendar', '<i class="i i-calendar"></i>', 'calendar'], ['tasks', 'Tasks', '<i class="i i-todo"></i>', 'tasks'], ['leads', 'Leads', '<i class="i i-target"></i>', 'leads'], ['notfe', 'NOT-Fe', '<i class="i i-bolt"></i>', 'leads'], ['survey', 'Site survey', '<i class="i i-pin"></i>', 'survey'], ['customers', 'Customers', '<i class="i i-users"></i>', 'customers'],
   ['projects', 'Project pipeline', '<i class="i i-project"></i>', 'projects'], ['folder', 'Folder', '<i class="i i-file"></i>', 'folder'], ['quotes', 'Quotations', '<i class="i i-receipt"></i>', 'quotes'], ['service', 'Service desk', '<i class="i i-tool"></i>', 'service'],
   ['subsidy', 'Subsidy (PM Surya Ghar)', '<i class="i i-coin"></i>', 'checklist'], ['kseb', 'KSEB documentation', '<i class="i i-folder"></i>', 'checklist'], ['bank', 'Bank documentation', '<i class="i i-bank"></i>', 'loans'], ['mnre', 'MNRE Agreement', '<i class="i i-award"></i>', 'loans'],
   ['fees', 'Finance', '<i class="i i-wallet"></i>', 'fees'], ['accounts', 'Accounts', '<i class="i i-ledger"></i>', 'accounts'], ['whatsapp', 'WhatsApp', '<i class="i i-whatsapp"></i>', 'whatsapp'], ['email', 'Email', '<i class="i i-mail"></i>', 'email'], ['ads', 'Meta Ads', '<i class="i i-megaphone"></i>', 'ads'], ['attendance', 'Attendance', '<i class="i i-clock"></i>', 'attendance'], ['leaves', 'Leaves', '<i class="i i-leave"></i>', 'leaves'], ['settings', 'Settings', '<i class="i i-gear"></i>', 'settings'], ['auditlog', 'Audit log', '<i class="i i-history"></i>', 'auditlog'], ['recycle', 'Recycle bin', '<i class="i i-trash"></i>', 'recycle'], ['admin', 'Admin panel', '<i class="i i-shield"></i>', 'admin']];
@@ -307,7 +307,7 @@ async function route() {
   $('#title').innerHTML = t ? `<span class="ft t-${t[0]}">${t[2]}</span><span class="ttl">${esc(t[1])}</span>` : '';
   const main = $('#main'); main.className = 'pg-' + mod; main.innerHTML = typeof moSkeleton === 'function' ? moSkeleton() : '<p class="mut">Loading…</p>';
   navTrack(); /* the Back button above every page */
-  const pages = { dashboard: () => pgDashboard, leads: () => pgLeads, customers: () => id ? pgCustomer : pgCustomers, projects: () => id ? pgProject : pgPipeline, quotes: () => id ? pgQuote : pgQuotes, service: () => id ? pgTicket : pgService, tasks: () => pgTasks, folder: () => pgFolder, recycle: () => pgRecycle, auditlog: () => pgAuditLog, email: () => pgEmail, fees: () => pgFees, calendar: () => pgCalendar, attendance: () => pgAttendance, leaves: () => pgLeaves, survey: () => id ? pgSurvey : pgSurveys, subsidy: () => pgSubsidy, kseb: () => pgKseb, bank: () => pgBank, mnre: () => pgMnre, comm: () => pgComm, referrals: () => pgReferrals, accounts: () => pgAccounts, whatsapp: () => pgWa, ads: () => pgAds, settings: () => pgSettings, admin: () => pgAdmin }; /* read only once the page's part is loaded */
+  const pages = { dashboard: () => pgDashboard, leads: () => pgLeads, customers: () => id ? pgCustomer : pgCustomers, projects: () => id ? pgProject : pgPipeline, quotes: () => id ? pgQuote : pgQuotes, service: () => id ? pgTicket : pgService, tasks: () => pgTasks, notfe: () => pgNotfe, folder: () => pgFolder, recycle: () => pgRecycle, auditlog: () => pgAuditLog, email: () => pgEmail, fees: () => pgFees, calendar: () => pgCalendar, attendance: () => pgAttendance, leaves: () => pgLeaves, survey: () => id ? pgSurvey : pgSurveys, subsidy: () => pgSubsidy, kseb: () => pgKseb, bank: () => pgBank, mnre: () => pgMnre, comm: () => pgComm, referrals: () => pgReferrals, accounts: () => pgAccounts, whatsapp: () => pgWa, ads: () => pgAds, settings: () => pgSettings, admin: () => pgAdmin }; /* read only once the page's part is loaded */
   if (!pageOn(mod)) { main.innerHTML = `<div class="card"><h3>${esc(t ? t[1] : 'This page')} is switched off</h3><p class="mut">Nothing is deleted. ${ME.role === 'admin' ? 'Switch it on in <a href="#/settings/modules">Settings › Modules</a>.' : 'The admin can switch it on in Settings › Modules.'}</p></div>`; return; }
   if (t && t[0] !== 'admin' && !canR(t[3])) { main.innerHTML = '<p>Not allowed.</p>'; return; }
   const uses = [...(LAZY_PAGE[mod] || []), ...(id && LAZY_ONE[mod] || [])];
@@ -665,14 +665,14 @@ const dfmt = (f, d) => isNaN(d) ? 'Invalid Date' : f.format(d); // same text as 
 const dmy = s => s ? dfmt(DF.dmy, new Date(s.slice(0, 10) + 'T00:00:00')) : '';
 const isActiveLead = l => !['Won', 'Lost'].includes(l.status);
 /* Show: Active leads (the default: neither Won nor Lost) / Lost leads / Won leads / All leads, with how many of each (owner 2026-12-09) */
-const LSHOW = [['active', 'Active leads', isActiveLead], ['lost', 'Lost leads', l => l.status === 'Lost'], ['won', 'Won leads', l => l.status === 'Won'], ['all', 'All leads', () => true]];
+const LSHOW = [['active', 'Active leads', l => isActiveLead(l) && !+l.nofeas], ['nofe', 'On NOT-Fe page', l => isActiveLead(l) && !!+l.nofeas], ['lost', 'Lost leads', l => l.status === 'Lost'], ['won', 'Won leads', l => l.status === 'Won'], ['all', 'All leads', () => true]];
 /* Mark lost: asks why (optional); the lead leaves the Active list, its call-back reminder is cleared (api/claims.php leads/lost) */
 async function markLost(l) {
   const why = await askText(`Mark ${l.name || 'this lead'} as lost?\n\nIt leaves the Active leads list; you find it under Lost leads and can reopen it there.${l.callback_at ? ' Its call-back reminder is cleared.' : ''} Why was it lost? (optional)`);
   if (why === null) return false;
   await api('leads', 'lost', { id: l.id, reason: why }); toast((l.name || 'The lead') + ' marked lost · under Lost leads'); return true;
 }
-async function reopenLead(l) { await api('leads', 'reopen', { id: l.id }); toast((l.name || 'The lead') + ' reopened · back in Active leads'); return true; }
+async function reopenLead(l) { await api('leads', 'reopen', { id: l.id }); toast((l.name || 'The lead') + +l.nofeas ? ' reopened · back on the NOT-Fe page' : ' reopened · back in Active leads'); return true; }
 const dshort = s => { if (!s) return ''; const d = new Date(s.slice(0, 10) + 'T00:00:00'); return dfmt(d.getFullYear() === new Date().getFullYear() ? DF.dm : DF.dmyy, d); };
 function apptBadge(l) {
   if (!l.appt) return '<span class="mut apnone">Not scheduled</span>';
@@ -878,7 +878,7 @@ async function pgLeads() {
     const t = LF.q.toLowerCase(), td = today(), now = cbNow();
     if (LF.appt.startsWith('cb_')) { const cb = LF.appt; LF.appt = ''; const r = filtered(); LF.appt = cb; // call-back filters: everything else as usual, then by reminder
       return r.filter(l => l.callback_at && (cb === 'cb_set' || (cb === 'cb_due' ? l.callback_at <= now : l.callback_at.slice(0, 10) === td))); }
-    let r = leads.filter(l => (!LF.status || l.status === LF.status) && (LF.active === 'all' || (LF.active === 'active' ? isActiveLead(l) : l.status === (LF.active === 'won' ? 'Won' : 'Lost')))
+    let r = leads.filter(l => (!LF.status || l.status === LF.status) && (LSHOW.find(x => x[0] === LF.active) || LSHOW[0])[2](l)
       && (!LF.city || l.city === LF.city) && (!t || [l.name, l.phone, l.city, l.location, l.remark, l.address, l.consumer_no].join(' ').toLowerCase().includes(t))
       && (!LF.own || (LF.own === 'me' ? l.assigned_to == ME.id : LF.own === 'none' ? !l.assigned_to : l.assigned_to == LF.own))
       && (!LF.appt || (LF.appt === 'none' ? !l.appt : LF.appt === 'overdue' ? l.appt && l.appt < td && isActiveLead(l) : LF.appt === 'today' ? l.appt === td : l.appt > td)));
@@ -955,6 +955,7 @@ async function pgLeads() {
     if (a === 'sv') return svAddBox(l.customer_id ? { customer_id: l.customer_id, name: l.name } : { lead_id: l.id, name: l.name }); /* Site survey: first stage of the project */
     if (a === 'cv') return convertBox(l, r => { location.hash = '#/customers/' + r.customer_id; });
     if (a === 'oc') location.hash = '#/customers/' + l.customer_id;
+    if (a === 'nofe') { if (+l.nofeas) { location.hash = '#/notfe'; return; } if (await notfeBox(l)) route(); return; } /* no transformer capacity: waits on the NOT-Fe page (app75.js) */
     if (a === 'feas') { if (await leadToFeas(l)) draw(); return; }
     if (a === 'qt') { sessionStorage.lead2quote = JSON.stringify({ lead_id: l.id, customer_id: l.customer_id || '', name: l.name }); location.hash = '#/quotes/new'; }
   };
@@ -971,7 +972,7 @@ async function pgLeads() {
   const closeMenu = () => { const m = $('#lmenu'); if (m) m.remove(); };
   const moreMenu = (l, btn) => {
     closeMenu();
-    const items = !l.can_edit ? [['vw', 'eye', 'View lead']] : [['vw', 'eye', 'View / edit lead'], /\d{6}/.test(l.phone || '') ? ['call', 'phone', 'Call'] : null, l.phone && !BA() ? ['wa', 'whatsapp', 'WhatsApp'] : null, ['rm', 'note', 'Add remark'], ['rh', 'clock', 'Remark history'], ['cb', 'bell', l.callback_at ? 'Call back: ' + cbWhen(l.callback_at) : 'Call back reminder'], canW('survey') ? ['sv', 'pin', 'Add to site survey'] : null, l.customer_id ? ['oc', 'user', 'Open customer'] : ['cv', 'userplus', 'Convert to customer'], l.feas != null ? ['feas', 'check', 'On feasibility list'] : ['feas', 'clipboard', 'Add to feasibility'], canW('quotes') ? ['qt', 'receipt', 'Create quotation'] : null, l.q_ids && canR('quotes') ? ['qv', 'file', 'Show quotation'] : null, l.can_edit && !l.customer_id && l.status !== 'Lost' ? ['lost', 'x', 'Mark lost'] : null, l.can_edit && l.status === 'Lost' ? ['reopen', 'refresh', 'Reopen lead'] : null,
+    const items = !l.can_edit ? [['vw', 'eye', 'View lead']] : [['vw', 'eye', 'View / edit lead'], /\d{6}/.test(l.phone || '') ? ['call', 'phone', 'Call'] : null, l.phone && !BA() ? ['wa', 'whatsapp', 'WhatsApp'] : null, ['rm', 'note', 'Add remark'], ['rh', 'clock', 'Remark history'], ['cb', 'bell', l.callback_at ? 'Call back: ' + cbWhen(l.callback_at) : 'Call back reminder'], canW('survey') ? ['sv', 'pin', 'Add to site survey'] : null, l.customer_id ? ['oc', 'user', 'Open customer'] : ['cv', 'userplus', 'Convert to customer'], l.feas != null ? ['feas', 'check', 'On feasibility list'] : ['feas', 'clipboard', 'Add to feasibility'], !l.customer_id && isActiveLead(l) ? ['nofe', 'bolt', +l.nofeas ? 'On NOT-Fe page' : 'Move to NOT-Fe'] : null, canW('quotes') ? ['qt', 'receipt', 'Create quotation'] : null, l.q_ids && canR('quotes') ? ['qv', 'file', 'Show quotation'] : null, l.can_edit && !l.customer_id && l.status !== 'Lost' ? ['lost', 'x', 'Mark lost'] : null, l.can_edit && l.status === 'Lost' ? ['reopen', 'refresh', 'Reopen lead'] : null,
       l.assigned_to && (isAdm() || l.assigned_to == ME.id) && leadMovable(l) ? ['unlock', 'lock', l.assigned_to == ME.id ? 'Unclaim (release lead)' : 'Unclaim / unlock (admin)'] : null, canReassignLead(l) ? ['assign', 'users', l.assigned_to ? 'Reassign to…' : 'Assign to…'] : null].filter(Boolean);
     const m = document.createElement('div'); m.id = 'lmenu'; m.className = 'card menu';
     m.innerHTML = items.map(([a, i, t]) => a === 'call' ? `<a href="tel:${esc(l.phone)}" data-m="call"><i class="i i-phone"></i>${t}</a>` : `<button data-m="${a}"><i class="i i-${i}"></i>${t}</button>`).join('');
@@ -1067,7 +1068,11 @@ function ltfBind(m, l) {
   const draw = () => { const [tone, ic, txt] = ltfState(st.value, kw.value, want ? want.value : l.kw);
     const same = st.value === (l.tf_status || '') && String(kw.value).trim() === String(l.tf_kw || '').trim(); /* "checked by" only for the saved values */
     box.className = 'full ltf ltf-' + tone;
-    box.innerHTML = `<i class="i ${ic}"></i><span>${txt}${same && l.tf_on ? ` <span class="ltf-by">Checked ${dmy(l.tf_on)}${l.tf_on.length > 10 ? ', ' + hm(l.tf_on.slice(11, 16)) : ''}${l.tf_by ? ' by ' + esc(l.tf_by) : ''}</span>` : ''}</span>`; };
+    box.innerHTML = `<i class="i ${ic}"></i><span>${txt}${same && l.tf_on ? ` <span class="ltf-by">Checked ${dmy(l.tf_on)}${l.tf_on.length > 10 ? ', ' + hm(l.tf_on.slice(11, 16)) : ''}${l.tf_by ? ' by ' + esc(l.tf_by) : ''}</span>` : ''}${st.value === 'no' && l.id && l.can_edit && !l.customer_id && isActiveLead(l) ? (+l.nofeas ? ' <a href="#/notfe" class="ltf-nf">On the NOT-Fe page</a>' : ' <button type="button" class="btn sec sm ltf-nf">Move to NOT-Fe</button>') : ''}</span>`;
+    /* zero feasibility: the lead waits on the NOT-Fe page (app75.js). What the form shows now goes along and the form takes what was saved there. */
+    const nb = $('button.ltf-nf', box), fe = k => $(`[data-k="${k}"]`, m); { const na = $('a.ltf-nf', box); if (na) na.onclick = () => m.remove(); }
+    if (nb) nb.onclick = async () => { const o = { ...l }; ['name', 'phone', 'consumer_no', 'location'].forEach(k => { if (fe(k)) o[k] = fe(k).value; });
+      const r = await notfeBox(o); if (!r) return; Object.assign(l, r, { nofeas: 1 }); ['name', 'phone', 'consumer_no', 'location', 'tf_status', 'tf_kw'].forEach(k => { if (fe(k)) fe(k).value = r[k]; }); draw(); route(); }; };
   /* typing the remaining kW while it still says "Not checked yet" means it was checked */
   kw.addEventListener('input', () => { if (!st.value && String(kw.value).trim() !== '' && !st.disabled) st.value = +kw.value > 0 ? 'yes' : 'no'; draw(); });
   st.addEventListener('change', draw); if (want) want.addEventListener('input', draw);
