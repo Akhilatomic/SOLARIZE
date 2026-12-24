@@ -159,7 +159,8 @@ function handle_folder($a) {
   switch ($a) {
     case 'list':
       out(['folders' => rows('SELECT id,parent_id,name,created,user,token FROM ds_folders ORDER BY name COLLATE NOCASE'),
-        'items' => rows('SELECT id,folder_id,title,file_name,size,token,created,updated,user,brand,model,notes FROM datasheets ORDER BY title COLLATE NOCASE')]);
+        'items' => rows('SELECT id,folder_id,title,file_name,size,token,created,updated,user,brand,model,notes FROM datasheets ORDER BY title COLLATE NOCASE'),
+        'marks' => rows('SELECT kind,item_id,star,used FROM ds_marks WHERE user_id=?', [uid()])]);
     case 'get':
       $r = row('SELECT * FROM datasheets WHERE id=?', [(int)($_GET['id'] ?? 0)]); if (!$r) fail('Not found', 404);
       ds_serve($r, !empty($_GET['dl']));
@@ -186,6 +187,17 @@ function handle_folder($a) {
     case 'folder_unlink':
       $f = ds_folder($in['id'] ?? 0); if (!$f) fail('Folder not found', 404);
       q('UPDATE ds_folders SET token=NULL WHERE id=?', [$f['id']]); audit('unshare', 'ds_folder', $f['id'], $f['name']); out(['ok' => true]);
+    /* a person's own marks: star on / off, and "I opened or shared this file" (the Starred and Recent rows of the page) */
+    case 'star': case 'used':
+      if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') fail('POST only', 405);
+      $k = ($in['kind'] ?? '') === 'd' && $a === 'star' ? 'd' : 'f'; $id = (int)($in['id'] ?? 0);
+      if (!($k === 'd' ? ds_folder($id) : row('SELECT id FROM datasheets WHERE id=?', [$id]))) fail('Not found', 404);
+      $col = $a; $v = $a === 'star' ? (empty($in['on']) ? 0 : 1) : (int)round(microtime(true) * 1000);
+      q("INSERT INTO ds_marks(user_id,kind,item_id,$col) VALUES(?,?,?,?) ON CONFLICT(user_id,kind,item_id) DO UPDATE SET $col=excluded.$col", [uid(), $k, $id, $v]);
+      /* only the last 30 used files are kept, and no empty marks */
+      q("UPDATE ds_marks SET used=0 WHERE user_id=? AND used>0 AND used NOT IN (SELECT used FROM ds_marks WHERE user_id=? ORDER BY used DESC LIMIT 30)", [uid(), uid()]);
+      q('DELETE FROM ds_marks WHERE user_id=? AND star=0 AND used=0', [uid()]);
+      out(['ok' => true]);
     case 'upload':
       $folder = ds_fid($_POST['folder_id'] ?? 0); if ($folder && !ds_folder($folder)) fail('Folder not found', 404);
       $fl = $_FILES['file'] ?? null; if (!$fl || $fl['error'] !== UPLOAD_ERR_OK) fail(ds_upload_err($fl['error'] ?? UPLOAD_ERR_NO_FILE));
@@ -202,7 +214,9 @@ function handle_folder($a) {
       }
       q('INSERT INTO datasheets(folder_id,category,title,brand,model,notes,file_name,path,size,available,avail_note,token,user) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [$folder, '', pathinfo($fname, PATHINFO_FILENAME), '', '', '', $fname, $name, $fl['size'], 1, '', $token, $_SESSION['name'] ?? '']);
-      $id = (int)db()->lastInsertId(); audit('upload', 'datasheet', $id, $fname); out(['id' => $id, 'replaced' => $replaced]);
+      $id = (int)db()->lastInsertId();
+      if ($old) q("UPDATE ds_marks SET item_id=? WHERE kind='f' AND item_id=?", [$id, $old['id']]); /* people's stars go to the new version */
+      audit('upload', 'datasheet', $id, $fname); out(['id' => $id, 'replaced' => $replaced]);
     case 'rename':
       $r = row('SELECT * FROM datasheets WHERE id=?', [(int)($in['id'] ?? 0)]); if (!$r) fail('Not found', 404);
       $name = ds_name($in['name'] ?? ''); $oe = pathinfo($r['file_name'], PATHINFO_EXTENSION);

@@ -154,6 +154,8 @@ const fmPathText = (folders, id) => ['Folder'].concat(fmPath(folders, id).map(p 
 async function pgFolder(id) {
   const data = await api('folder', 'list'); const folders = data.folders, items = data.items;
   const w = canW('folder');
+  const marks = {}; (data.marks || []).forEach(m => { marks[m.kind + m.item_id] = { star: +m.star, used: +m.used }; }); /* this person's stars and last used files */
+  const mark = k => marks[k] || (marks[k] = { star: 0, used: 0 });
   const cur = +id || 0;
   if (cur && !folders.some(f => +f.id === cur)) { location.hash = '#/folder'; return; }
   if (FM.cur !== cur) { FM.files.clear(); FM.folders.clear(); FM.q = ""; FM.cur = cur; FM.focus = null; FM.pvStack = []; FM.anchor = null; }
@@ -187,6 +189,7 @@ async function pgFolder(id) {
     ${crumbHtml}<input id="fmq" type="search" placeholder="Search all folders…" value="${esc(FM.q)}">
     <div class="fm-view"><select id="fmsort" aria-label="Sort by">${FM_SORTS.map(([v, l]) => `<option value="${v}" ${FM.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
      <div class="fm-seg" role="group" aria-label="View"><button type="button" data-v="list" class="${FM.view === 'grid' ? '' : 'on'}" title="List view" aria-label="List view"><i class="i i-menu"></i></button><button type="button" data-v="grid" class="${FM.view === 'grid' ? 'on' : ''}" title="Grid view" aria-label="Grid view"><i class="i i-dashboard"></i></button></div></div></div>
+   <div id="fmquick"></div>
    <div class="fm-split" id="fmsplit"><div class="fm-col"><div id="fmlist" class="fm-list"></div><div id="fmbar" class="fm-bar hide"></div></div><section class="fm-pv" id="fmpv" aria-label="Preview"></section></div>
    <div id="fmdrop" class="fm-drop hide"><div><i class="i i-upload"></i> Drop to upload into <b>${esc(crumbs.length ? crumbs[crumbs.length - 1].name : 'Folder')}</b></div></div></div>`;
   fmDocDrag(); FMUP = null;
@@ -203,7 +206,31 @@ async function pgFolder(id) {
   /* the given folders and every folder inside them */
   const subtree = ids => { const s = new Set(ids.map(Number)); let grew = true; while (grew) { grew = false; folders.forEach(f => { if (!s.has(+f.id) && s.has(+f.parent_id)) { s.add(+f.id); grew = true; } }); } return s; };
   const fname = id => id ? ((folders.find(f => +f.id === +id) || {}).name || 'folder') : 'Folder';
+  /* the top level only: the starred files and folders, then the last files this person opened or shared; one click opens */
+  const quick = () => {
+    const box = $('#fmquick'), on = !cur && !FM.q.trim();
+    const keys = on ? Object.keys(marks).filter(itemOf) : [], nm = k => itemOf(k).name || itemOf(k).file_name;
+    const star = keys.filter(k => marks[k].star).sort((a, b) => a[0] === b[0] ? fmCmp(nm(a), nm(b)) : a[0] === 'd' ? -1 : 1);
+    const rec = keys.filter(k => k[0] === 'f' && marks[k].used && !marks[k].star).sort((a, b) => marks[b].used - marks[a].used).slice(0, 6);
+    const card = k => { const it = itemOf(k), d = k[0] === 'd', n = d ? count(it) : 0;
+      return `<div class="fm-q"><button type="button" class="fm-qo" data-qk="${k}" title="Open ${esc(nm(k))}">${d ? '<i class="i i-folder"></i>' : `<span class="fm-ty">${esc(fext(it.file_name))}</span>`}<span><b>${esc(nm(k))}</b><small>${d ? `${n} item${n === 1 ? '' : 's'}` : esc(fmPathText(folders, it.folder_id))}</small></span></button>${more(k, nm(k))}</div>`; };
+    const sec = (icon, t, l) => l.length ? `<section class="fm-qs" aria-label="${t}"><h3><i class="i i-${icon}"></i> ${t}</h3><div class="fm-qg">${l.map(card).join('')}</div></section>` : '';
+    box.innerHTML = sec('star', 'Starred', star) + sec('clock', 'Recent', rec);
+    box.onclick = e => { const mb = e.target.closest('.fm-more'), o = e.target.closest('[data-qk]'); if (mb) rowMenu(mb); else if (o) openKey(o.dataset.qk); };
+  };
+  /* files opened, downloaded or shared go to Recent; quietly, a failure changes nothing on the page */
+  const used = ids => {
+    ids.slice(0, 6).forEach((id, i) => { mark('f' + id).used = Date.now() - i;
+      fetch('api.php?m=folder&a=used', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Solarize': '1' }, body: JSON.stringify({ id }) }).catch(() => { }); });
+    if (ids.length) quick();
+  };
+  const doStar = async k => {
+    const on = marks[k] && marks[k].star ? 0 : 1;
+    try { await api('folder', 'star', { kind: k[0], id: +k.slice(1), on }); mark(k).star = on; draw(); } catch (e) { }
+  };
+  const stMark = k => marks[k] && marks[k].star ? ' <i class="i i-star fm-sti" title="Starred by you"></i>' : '';
   const draw = () => {
+    quick();
     const r0 = rowsNow(), box = $('#fmlist'), grid = FM.view === 'grid';
     /* folders always first, each group in the chosen order (folders by name, date, or number of items) */
     const r = { s: r0.s, fo: sortFo(r0.fo), fi: sortFi(r0.fi) };
@@ -212,7 +239,7 @@ async function pgFolder(id) {
     /* names are not links: a click selects and previews, a double-click (or Enter) opens */
     const fileRow = d => `<div class="fm-row ${FM.files.has(+d.id) ? 'sel' : ''}" data-k="f${d.id}" tabindex="0"${tip}><label class="fm-ck"><input type="checkbox" data-f="${d.id}" ${FM.files.has(+d.id) ? 'checked' : ''}></label>
       <div class="fm-ic"><span class="fm-ty">${esc(fext(d.file_name))}</span></div>
-      <div class="fm-nm"><span>${esc(d.file_name)}</span>${r.s ? `<small><a href="#/folder/${+d.folder_id || ''}">${esc(fmPathText(folders, d.folder_id))}</a></small>` : ''}</div>
+      <div class="fm-nm"><span>${esc(d.file_name)}</span>${stMark('f' + d.id)}${r.s ? `<small><a href="#/folder/${+d.folder_id || ''}">${esc(fmPathText(folders, d.folder_id))}</a></small>` : ''}</div>
       <div class="fm-sz">${fsize(d.size)}</div><div class="fm-dt">${dmy(d.updated || d.created)}</div><div class="fm-by">${esc(d.user || '')}</div>${more('f' + d.id, d.file_name)}</div>`;
     const fileCard = d => `<div class="fm-card ${FM.files.has(+d.id) ? 'sel' : ''}" data-k="f${d.id}" tabindex="0"${tip}><label class="fm-ck"><input type="checkbox" data-f="${d.id}" ${FM.files.has(+d.id) ? 'checked' : ''}></label>
       <div class="fm-cbody"><span class="fm-ty fm-big">${esc(fext(d.file_name))}</span><b>${esc(d.file_name)}</b><small>${fsize(d.size)} · ${dmy(d.updated || d.created)}</small></div>${more('f' + d.id, d.file_name)}
@@ -222,7 +249,7 @@ async function pgFolder(id) {
       ${r.s ? `<span class="fm-cpath">${esc(fmPathText(folders, f.parent_id))}</span>` : ''}</div>`; };
     const folderRow = f => { const n = count(f); return `<div class="fm-row ${FM.folders.has(+f.id) ? 'sel' : ''}" data-k="d${f.id}" tabindex="0"${tip}><label class="fm-ck"><input type="checkbox" data-d="${f.id}" ${FM.folders.has(+f.id) ? 'checked' : ''}></label>
       <div class="fm-ic"><i class="i i-folder"></i></div>
-      <div class="fm-nm"><b>${esc(f.name)}</b>${shMark(f)}${r.s ? `<small>${esc(fmPathText(folders, f.parent_id))}</small>` : ''}</div>
+      <div class="fm-nm"><b>${esc(f.name)}</b>${stMark('d' + f.id)}${shMark(f)}${r.s ? `<small>${esc(fmPathText(folders, f.parent_id))}</small>` : ''}</div>
       <div class="fm-sz">${n} item${n === 1 ? '' : 's'}</div><div class="fm-dt">${dmy(f.created)}</div><div class="fm-by">${esc(f.user || '')}</div>${more('d' + f.id, f.name)}</div>`; };
     const all = r.fo.length + r.fi.length, ticked = r.fo.filter(f => FM.folders.has(+f.id)).length + r.fi.filter(i => FM.files.has(+i.id)).length;
     const allBox = `<input type="checkbox" id="fmall" ${ticked === all ? 'checked' : ''}>`;
@@ -253,7 +280,7 @@ async function pgFolder(id) {
     else { clearSel(); keyset(k).add(+k.slice(1)); FM.anchor = k; }
     FM.focus = { k }; FM.pvStack = []; paintSel(); preview();
   };
-  const openKey = k => { const id = +k.slice(1); if (k[0] === 'd') goTo(id); else window.open(`api.php?m=folder&a=get&id=${id}`, '_blank', 'noopener'); };
+  const openKey = k => { const id = +k.slice(1); if (k[0] === 'd') goTo(id); else { window.open(`api.php?m=folder&a=get&id=${id}`, '_blank', 'noopener'); used([id]); } };
   const closePv = () => { FM.focus = null; FM.pvStack = []; preview(); paintSel(); };
   /* ---- right-hand preview: a file's pages, or everything inside a folder ---- */
   let pvShown = '';
@@ -272,7 +299,8 @@ async function pgFolder(id) {
         : `<div class="fm-pvnone"><span class="fm-ty fm-big">${esc(ext.toUpperCase())}</span><b>No preview for ${esc(ext.toUpperCase())} files</b><span class="mut">Use Open or Download to see it.</span></div>`;
       pv.innerHTML = `<div class="fm-pvh">${back}<div class="fm-pvt${fmNarrow() ? '' : ' fm-pvdrag'}" data-k="f${it.id}"${fmNarrow() ? '' : ' draggable="true" title="Drag this file to a folder on the computer, an email or another app"'}><span class="fm-ty">${esc(fext(it.file_name))}</span><div><b>${esc(it.file_name)}</b><small>${esc(fmPathText(folders, it.folder_id))} · ${fsize(it.size)} · ${dmy(it.updated || it.created)}</small></div>${close}</div>
         <div class="fm-pva"><a class="btn sm" href="${url}" target="_blank" rel="noopener"><i class="i i-eye"></i> Open</a><button class="btn sm sec" id="fmpvdl"><i class="i i-download"></i> Download</button></div></div><div class="fm-pvb">${body}</div>`;
-      $('#fmpvdl').onclick = () => fmDl(url + '&dl=1');
+      $('#fmpvdl').onclick = () => { fmDl(url + '&dl=1'); used([+it.id]); };
+      $('.fm-pva a', pv).onclick = () => used([+it.id]);
     } else {
       let nD = 0, nF = 0, bytes = 0;
       const tree = (pid, depth) => depth > 30 ? '' : sortFo(folders.filter(x => +x.parent_id === pid)).map(x => { nD++; return `<div class="fm-tr fm-trd" data-k="d${x.id}" style="--d:${depth}"${ttip}><i class="i i-folder"></i><span>${esc(x.name)}</span></div>${tree(+x.id, depth + 1)}`; }).join('')
@@ -298,6 +326,7 @@ async function pgFolder(id) {
     if (!pick.length) { toast('Nothing to download', 1); return; }
     if (pick.reduce((t, i) => t + (+i.size || 0), 0) > 500 * 1048576) { toast('Too much to download at once — select fewer files', 1); return; }
     fmDl(fl.length === 1 && !fo.length ? `api.php?m=folder&a=get&id=${fl[0]}&dl=1` : `api.php?m=folder&a=zip&files=${fl.join(',')}&folders=${fo.join(',')}`);
+    used(fl);
   };
   /* a folder is shared for the first time: say what the link shows, then make it. The link is copied with a click of its own (a browser
      may refuse to copy after waiting for the server). */
@@ -321,10 +350,11 @@ async function pgFolder(id) {
     if (fo.length) { const f = folders.find(x => +x.id === fo[0]); if (!f) return; f.token ? copyText(shareUrl(asLink(f)), 'folder link') : firstLink(f, false); return; }
     const ds = itemsOf(fl); if (!ds.length) return;
     copyText(ds.length === 1 ? shareUrl(ds[0]) : ds.map(d => d.file_name + '\n' + shareUrl(d)).join('\n\n'), ds.length === 1 ? 'share link' : ds.length + ' share links');
+    used(fl);
   };
   const doWa = (fl, fo) => {
     if (fo.length) { const f = folders.find(x => +x.id === fo[0]); if (!f) return; f.token ? shareModal([asLink(f)]) : firstLink(f, true); return; }
-    shareModal(itemsOf(fl));
+    shareModal(itemsOf(fl)); used(fl);
   };
   const doUnlink = async id => {
     const f = folders.find(x => +x.id === id); if (!f) return;
@@ -356,9 +386,9 @@ async function pgFolder(id) {
   const rowMenu = btn => {
     const k = btn.dataset.mk, id = +k.slice(1), isF = k[0] === 'd', it = itemOf(k); if (!it) return;
     const fl = isF ? [] : [id], fo = isF ? [id] : [];
-    popMenu(btn, [['op', isF ? 'folder' : 'eye', 'Open'], ['lk', 'link', isF ? 'Copy folder link' : 'Copy link'], ['wa', 'whatsapp', 'Share on WhatsApp'], isF && it.token && w ? ['ul', 'x', 'Stop folder link'] : null,
+    popMenu(btn, [['op', isF ? 'folder' : 'eye', 'Open'], ['st', 'star', marks[k] && marks[k].star ? 'Remove star' : 'Star'], ['lk', 'link', isF ? 'Copy folder link' : 'Copy link'], ['wa', 'whatsapp', 'Share on WhatsApp'], isF && it.token && w ? ['ul', 'x', 'Stop folder link'] : null,
       ['dl', 'download', isF ? 'Download all' : 'Download'], w ? ['rn', 'pencil', 'Rename'] : null, w ? ['mv', 'folder', 'Move'] : null, w ? ['rm', 'trash', 'Delete'] : null],
-      a => ({ op: () => openKey(k), lk: () => doLink(fl, fo), wa: () => doWa(fl, fo), ul: () => doUnlink(id), dl: () => doDownload(fl, fo), rn: () => doRename(fl, fo), mv: () => doMove(fl, fo), rm: () => doDelete(fl, fo) })[a]());
+      a => ({ op: () => openKey(k), st: () => doStar(k), lk: () => doLink(fl, fo), wa: () => doWa(fl, fo), ul: () => doUnlink(id), dl: () => doDownload(fl, fo), rn: () => doRename(fl, fo), mv: () => doMove(fl, fo), rm: () => doDelete(fl, fo) })[a]());
     const m = $('#pmenu'); if (m) m.classList.add('fm-menu');
   };
   const bar = () => {

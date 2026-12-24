@@ -270,6 +270,19 @@ chk(call($sales, 'folder', 'folder_unlink', ['id' => $sh])['_code'] === 200 && r
 chk(call($sales, 'folder', 'folder_link', ['id' => $sh])['token'] !== $ft, 'shared again: a new link');
 call($sales, 'folder', 'delete', ['files' => [], 'folders' => [$sh]]);
 
+/* stars and recent files: each person's own */
+$mk = function ($who) { $o = []; foreach (call($who, 'folder', 'list')['marks'] as $m) $o[$m['kind'] . $m['item_id']] = [(int)$m['star'], (int)$m['used']]; return $o; };
+$st = (int)call($sales, 'folder', 'folder_new', ['parent_id' => null, 'name' => 'Stars'])['id']; $sf = (int)upload($sales, 'star.pdf', $pdf1, $st)['id'];
+chk(call($acc, 'folder', 'star', ['kind' => 'f', 'id' => $sf, 'on' => 1])['_code'] === 200 && call($acc, 'folder', 'star', ['kind' => 'd', 'id' => $st, 'on' => 1])['_code'] === 200, 'read only can star a file and a folder');
+chk(($mk($acc)["f$sf"][0] ?? 0) === 1 && ($mk($acc)["d$st"][0] ?? 0) === 1 && $mk($sales) === [], 'stars are the person\'s own');
+chk(call($acc, 'folder', 'used', ['id' => $sf])['_code'] === 200 && $mk($acc)["f$sf"][0] === 1 && $mk($acc)["f$sf"][1] > 1e12, 'using a file keeps its star and notes the time');
+$sf2 = (int)upload($sales, 'star.pdf', $pdf2, $st)['id'];
+chk($sf2 !== $sf && ($mk($acc)["f$sf2"][0] ?? 0) === 1 && !isset($mk($acc)["f$sf"]), 'the star goes to a new version of the file');
+call($acc, 'folder', 'star', ['kind' => 'd', 'id' => $st, 'on' => 0]);
+chk(!isset($mk($acc)["d$st"]), 'a removed star leaves nothing');
+chk(call($acc, 'folder', 'star', ['kind' => 'f', 'id' => 99999, 'on' => 1])['_code'] === 404 && call($ba, 'folder', 'star', ['kind' => 'f', 'id' => $sf2, 'on' => 1])['_code'] === 403 && raw($acc, 'folder', 'used', "&id=$sf2")[0] === 405, 'unknown file 404, BA 403, GET 405');
+call($sales, 'folder', 'delete', ['files' => [], 'folders' => [$st]]);
+
 /* mixed delete: a folder and a file inside it in one request is one entry, no error */
 $mx = call($sales, 'folder', 'folder_new', ['parent_id' => null, 'name' => 'Mixed']); $mxid = (int)$mx['id'];
 $mf = upload($sales, 'm.pdf', $pdf1, $mxid);

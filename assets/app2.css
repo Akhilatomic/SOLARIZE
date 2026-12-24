@@ -638,6 +638,15 @@ a.fm-cpath:hover{color:var(--pri)}
 .fm-more{justify-self:end}.fm-more .i{transform:rotate(90deg)}.fm-card .fm-more{position:absolute;top:4px;right:4px;z-index:1}
 .fm-shi{width:14px;height:14px;color:var(--pri);vertical-align:-2px;margin-left:4px}.fm-shp{margin-left:8px}.fm-shp .i{width:12px;height:12px}
 .fm-menu [data-m="rn"]{border-top:1px solid var(--line);border-radius:0 0 8px 8px;margin-top:4px;padding-top:12px}.fm-menu [data-m="rm"]{color:var(--bad)}
+/* Starred and Recent, above the list */
+.fm-qs{margin:0 0 16px}.fm-qs h3{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:var(--fs-c1);font-weight:600;color:var(--mut)}.fm-qs h3 .i{width:15px;height:15px}
+.fm-qg{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.fm-q{display:flex;align-items:center;min-width:0;padding-right:4px;background:var(--card);border-radius:12px;box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.05)}.fm-q:hover{box-shadow:0 0 0 .5px rgba(0,0,0,.1),0 4px 14px rgba(0,0,0,.08)}
+.fm-qo{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:10px 4px 10px 12px;border:0;border-radius:12px;background:none;font:inherit;color:var(--tx);text-align:left;cursor:pointer}.fm-qo:focus-visible{outline:2px solid var(--pri);outline-offset:-2px}
+.fm-qo>.i{flex:none;width:26px;height:26px;margin:0 4px;color:var(--faint)}.fm-qo>.fm-ty{flex:none}.fm-qo>span:last-child{min-width:0}
+.fm-qo b,.fm-qo small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fm-qo b{font-size:var(--fs-c1);font-weight:600}.fm-qo small{color:var(--mut);font-size:var(--fs-c2)}
+.fm-sti{width:14px;height:14px;color:var(--orange);vertical-align:-2px;margin-left:4px}
+@media(max-width:820px){.fm-qg{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -10px;padding:2px 10px 4px}.fm-qg::-webkit-scrollbar{display:none}.fm-q{flex:0 0 216px}}
 /* Folder: click to select + preview on the right, double-click to open */
 .fm-row:not(.fm-hd),.fm-card{cursor:default;user-select:none;-webkit-user-select:none}
 .fm-row:focus,.fm-card:focus{outline:0}.fm-row:focus-visible,.fm-card:focus-visible{outline:2px solid var(--pri);outline-offset:-2px}
