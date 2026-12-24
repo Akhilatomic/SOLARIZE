@@ -327,13 +327,14 @@ function claim_hand_restore($db) {
 function claim_base_at($l) {
   if (empty($l['assigned_to']) || !empty($l['customer_id'])) return 0;
   if (lead_by_hand($l)) return 0;
+  if (!empty($l['nofeas'])) return 0; /* waiting on the NOT-Fe page for transformer capacity: stays with its holder (api/notfe.php) */
   $t = ($l['claimed_at'] ?? '') !== '' ? (int)strtotime($l['claimed_at'] . ' UTC') : 0;
   return max($t, claim_from()) + rule('claim_hours') * 3600 + claim_ext_used($l) * CLAIM_GRACE_HOURS * 3600;
 }
 /* Runs when the Leads list is read and from the hourly housekeeping: one indexed lookup, writes only when a claim has run out. */
 function claim_release() {
   $now = time(); $h = rule('claim_hours'); $n = 0;
-  $rs = rows("SELECT l.id,l.name,l.assigned_to,l.customer_id,l.claimed_at,l.added_by,l.meta_id,l.claim_ext,l.claim_ext_for,l.appt,l.callback_at,l.claim_hold,l.claim_hold_for,u.name owner_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to
+  $rs = rows("SELECT l.id,l.name,l.assigned_to,l.customer_id,l.claimed_at,l.added_by,l.meta_id,l.claim_ext,l.claim_ext_for,l.appt,l.callback_at,l.claim_hold,l.claim_hold_for,l.nofeas,u.name owner_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to
     WHERE l.assigned_to>0 AND (l.customer_id IS NULL OR l.customer_id=0) AND COALESCE(l.claimed_at,'')<=?", [gmdate('Y-m-d H:i:s', $now - $h * 3600)]);
   foreach ($rs as $l) {
     $at = claim_unlock_at($l); if (!$at || $at > $now) continue;

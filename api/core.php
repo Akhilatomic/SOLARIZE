@@ -255,7 +255,7 @@ function lead_convert(array $l, $onb, $owner = 0, $why = '') {
     q('UPDATE customers SET consumer_no=?, kseb_section=?, kseb_subdivision=?, kseb_division=?, kseb_circle=? WHERE id=?', [$kv['consumer_no'], $kv['kseb_section'], $kv['kseb_subdivision'], $kv['kseb_division'], $kv['kseb_circle'], $cid]); }
   q("UPDATE leads SET customer_id=?, status='Won', updated=CURRENT_TIMESTAMP WHERE id=?", [$cid, $l['id']]);
   q('UPDATE tasks SET customer_id=? WHERE lead_id=? AND customer_id IS NULL', [$cid, $l['id']]); /* the lead's tasks show on the new customer too */
-  lead_to_customer_plant($l, $cid); cap_reconcile($cid); /* the capacity asked for on the lead is the customer's plant capacity until changed */
+  notfe_to_customer($l, $cid); lead_to_customer_plant($l, $cid); cap_reconcile($cid); /* the capacity asked for on the lead is the customer's plant capacity until changed */
   // site condition + proposed plant → customer's Plant details
   onboard_store($cid, $onb);
   q('UPDATE quotes SET customer_id=? WHERE lead_id=? AND customer_id IS NULL', [$cid, $l['id']]);
