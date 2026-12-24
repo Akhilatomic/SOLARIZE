@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 107; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 108; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -645,6 +645,8 @@ function migrate($db) {
   /* v107: ds_marks = each person's own stars and last used files on the Folder page. kind 'f' (datasheets.id) / 'd' (ds_folders.id);
      used = when they last opened or shared the file, in milliseconds (0 = never) */
   $db->exec("CREATE TABLE IF NOT EXISTS ds_marks(user_id INTEGER, kind TEXT, item_id INTEGER, star INTEGER DEFAULT 0, used INTEGER DEFAULT 0, PRIMARY KEY(user_id, kind, item_id))");
+  /* v108: vendor-customer agreements already kept stay until deleted too (GEN_FOREVER in api/trash.php) */
+  $db->exec("UPDATE files SET life=0 WHERE gen='bank:bag'");
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 

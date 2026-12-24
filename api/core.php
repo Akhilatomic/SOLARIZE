@@ -380,13 +380,14 @@ function handle_files($a) {
   if ($a === 'zip') docs_zip((int)($_GET['customer_id'] ?? 0));
   /* keep: a copy of a paper the CRM made for the customer (KSEB, bank, quotation, tax bill, receipt, warranty certificate). The browser builds the PDF
      and posts it here; it shows on the customer's Documents page. One copy per paper — a newer one takes the place of the older (the paper can be made
-     again any time, so the old copy does not go to the Recycle bin). Kept GEN_LIFE_DAYS; tax bills and warranty certificates until deleted (GEN_KEEP).
+     again any time, so the old copy does not go to the Recycle bin). Kept GEN_LIFE_DAYS; tax bills, warranty certificates (GEN_KEEP)
+     and the vendor-customer agreement (GEN_FOREVER) until deleted.
      Whoever may make the paper may keep it, so this sits before the Documents write check. customer_id and gen come in the URL (ba_gate reads it there). */
   if ($a === 'keep') {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
     $cid = (int)($_GET['customer_id'] ?? 0); $key = (string)($_GET['gen'] ?? '');
     if (!preg_match('/^([a-z]+)(?::[a-z0-9_-]{1,40})?$/', $key, $mm) || !isset(GEN_KEEP[$mm[1]])) fail('Unknown paper');
-    [$mod, $life] = GEN_KEEP[$mm[1]]; if ($life) $life = $mm[1] === 'kseb' ? KSEB_GEN_DAYS : rule('gen_days'); need('customers'); need($mod);
+    [$mod, $life] = GEN_KEEP[$mm[1]]; if ($life) $life = $mm[1] === 'kseb' ? KSEB_GEN_DAYS : rule('gen_days'); if (in_array($key, GEN_FOREVER, true)) $life = 0; need('customers'); need($mod);
     if ($mm[1] === 'quote' && preg_match('/^quote:(\d+)$/', $key, $qm) && (int)(row('SELECT lead_id FROM quotes WHERE id=?', [(int)$qm[1]])['lead_id'] ?? 0) > 0) $life = LEAD_QUOTE_DOC_DAYS; /* the quotation of a converted lead: 200 days */
     if (!$cid || !row('SELECT id FROM customers WHERE id=?', [$cid])) fail('Customer not found', 404);
     $qn = isset($qm[1]) ? row('SELECT id,number,customer_id,doc FROM quotes WHERE id=?', [(int)$qm[1]]) : null;
