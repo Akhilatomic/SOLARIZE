@@ -31,8 +31,29 @@ function pfInput(f, v) {
 function pfCopy(v, l) {
   return `<button class="pfv" data-cp="${esc(v)}" data-l="${esc(l)}" title="Click to copy">${esc(v)}<i class="i i-copy"></i></button>`;
 }
+/* Phone numbers (owner 2026-12-24, "avoid repetition, tick without editing"): all of them in one block. A tap on the box says which one gets
+   the OTP and saves at once (profile/code_phone); the number itself is click to copy, as everywhere. Edit = three inputs, no ticks. */
+function pfPhones(ctx, edit, need) {
+  const w = canW('customers'), L = PFP.phones(ctx.c), has = L.filter(p => p.v);
+  if (edit && w) return `<div class="pfr pp-row pnb"><span>Phone numbers</span><div class="pp-val">${L.map((p, i) => `<label class="pe"><small>${p.l}</small><input type="tel" data-k="${p.k}" value="${esc(p.v)}" placeholder="10-digit number" autocomplete="off"${i ? ` aria-label="Alternate phone ${i}"` : ''}></label>`).join('')}${need}</div></div>`;
+  return `<div class="pfr pp-row pnb"><span>Phone numbers${w && has.length ? ' <small>Tick the one that gets the OTP</small>' : ''}</span><div class="pp-val">${has.map(p =>
+    `<div class="pn${p.on ? ' on' : ''}"><label><input type="checkbox" data-tick="${p.k}"${p.on ? ' checked' : ''}${w ? '' : ' disabled'} aria-label="${esc(p.v)} gets the OTP"></label>${pfCopy(p.v, 'phone')}<small>${p.l}</small>${p.on ? '<span class="pill">OTP</span>' : ''}</div>`).join('') || '<em class="mut">—</em>'}${need}${w && has.length < L.length ? '<button class="btn sec sm" data-addph="1">+ Add number</button>' : ''}</div></div>`;
+}
+function pfPhonesBind(box, st, onAdd) {
+  const b = $('.pnb', box); if (!b) return;
+  const add = $('[data-addph]', b); if (add) add.onclick = onAdd;
+  $$('[data-tick]', b).forEach(i => i.onchange = async () => {
+    const slot = i.dataset.tick; $$('[data-tick]', b).forEach(x => { x.disabled = true; });
+    try { const r = await api('profile', 'code_phone', { customer_id: st.id, slot: i.checked ? slot : '' }); st.c = Object.assign({}, st.c, r.customer); } catch (e) { /* api() said why; the saved tick comes back */ }
+    if (!b.isConnected) return; /* another page was opened meanwhile */
+    const ctx = pfCtx(st); b.outerHTML = pfPhones(ctx, false, pfNeed(PFP.PAGES.find(p => p.key === 'contact').sections[0].fields[0], ctx));
+    bindCopy($('.pnb', box)); pfPhonesBind(box, st, onAdd);
+    const again = $(`[data-tick="${slot}"]`, box); if (again) again.focus({ preventScroll: true });
+  });
+}
 function pfRow(f, ctx, edit) {
   const v = PFP.value(f, ctx), need = pfNeed(f, ctx);
+  if (f.k === 'phone') return pfPhones(ctx, edit, need);
   if (f.k === 'gps') {
     return `<div class="pfr pp-row"><span>${esc(f.l)}</span><div class="pp-val">${v ? pfCopy(v, f.l) : '<em class="mut">—</em>'}${need}${canW('customers') ? `<button class="btn sec sm" data-loc="1"><i class="i i-target"></i> ${v ? 'Change' : 'Set'} location</button>` : ''}</div></div>`;
   }
@@ -55,7 +76,7 @@ function renderPfPage(box, st, key, edit, onSaved) {
   const secs = pg.sections.map(sec => {
     const fields = sec.fields.filter(f => pfShown(f, st));
     if (!fields.length) return '';
-    const hi = fields.filter(f => f.hi), rest = fields.filter(f => !f.hi);
+    const hi = fields.filter(f => f.hi), rest = fields.filter(f => !f.hi && f.k !== 'alt_phone' && f.k !== 'alt_phone2'); /* those two are in the phone block */
     return `<div class="card pfc pp-sec"><div class="pfch"><i class="i i-${esc(pg.icon)}"></i><h3>${esc(sec.paper)}</h3></div>
       <div class="pp-hand mut">Keep the ${esc(sec.paper)} in hand</div>
       ${hi.map(f => pfRow(f, ctx, edit)).join('')}
@@ -69,6 +90,7 @@ function renderPfPage(box, st, key, edit, onSaved) {
     <div class="pp-head"><h2>${esc(pg.tab)}</h2><span class="sp"></span>${w ? (edit ? '<button class="btn sec" id="ppx">Cancel</button><button class="btn" id="pps">Save</button>' : '<button class="btn" id="ppe"><i class="i i-pencil"></i> Edit this page</button>') : ''}</div>
     ${secs}${refs}</div>`;
   bindCopy(box);
+  if (!edit) pfPhonesBind(box, st, () => { renderPfPage(box, st, key, true, onSaved); const e = $$('.pe input', box).find(x => !x.value); if (e) e.focus(); });
   const lb = $('[data-loc]', box);
   if (lb) lb.onclick = () => locModal(st.c, st.id);
   const eb = $('#ppe', box); if (eb) eb.onclick = () => renderPfPage(box, st, key, true, onSaved);

@@ -404,7 +404,7 @@ function fld(f, v = {}) {
 /* "More details" (owner 2026-12-23, simpler forms): fields hardly anyone fills wait under a fold at the end of their group, but only while
    they are EMPTY and no paper is missing them; a filled one is always in view. They stay in the page, so Save collects them as before.
    moreSplit(fields, hide(f), draw(f), label(f), class of the grid) → the grid and, for at least min folded fields, the fold. */
-const RARE = new Set(['landmark', 'alt_phone', 'gst_no', 'pan_no', 'aadhaar_no', 'premises', 'loan_branch', 'loan_bank_email', 'loan_mgr_name', 'loan_mgr_phone', 'inspected_on', 'commissioned_on',
+const RARE = new Set(['landmark', 'gst_no', 'pan_no', 'aadhaar_no', 'premises', 'loan_branch', 'loan_bank_email', 'loan_mgr_name', 'loan_mgr_phone', 'inspected_on', 'commissioned_on',
   'rooftop_age', 'rooftop_penetration', 'slab_thickness', 'slab_slope', 'warranty_till', 'ir_total', 'ir_earth', 'ir_between', 'earth_resistance', 'earth_max']);
 const RARE_LEAD = new Set(['email', 'budget', 'rooftop_age', 'slab_thickness', 'slab_slope']);
 function moreSplit(fs, hide, draw, label, cls, min = 2) {
@@ -1256,7 +1256,7 @@ async function pgCustomers() {
   const draw = reset => {
     const t = CUF.q.toLowerCase();
     const X = { feas: FEASX.map, warn: RULE('feas_alert_days'), slow: RULE('slow_days'), now: Date.now() };
-    const base = cs.filter(c => (CUF.own !== 'me' || OWN.mine.customers(c, ME)) && custOwnMatch(c, CUF.ow) && (!t || [c.name, c.phone, c.consumer_no, c.district, c.address, c.email].join(' ').toLowerCase().includes(t)));
+    const base = cs.filter(c => (CUF.own !== 'me' || OWN.mine.customers(c, ME)) && custOwnMatch(c, CUF.ow) && (!t || [c.name, c.phone, c.alt_phone, c.alt_phone2, c.consumer_no, c.district, c.address, c.email].join(' ').toLowerCase().includes(t)));
     chips(base, X);
     const rows = base.filter(c => (!CUF.st || c.status === CUF.st) && (!CUF.f || CUL.F[CUF.f](c, X)))
       .sort((a, b) => CUF.sort === 'name' ? a.name.localeCompare(b.name) : CUF.sort === 'kw' ? (b.kw || 0) - (a.kw || 0) : CUF.sort === 'stage' ? (CUL.inStage(b, X.now) ?? -1) - (CUL.inStage(a, X.now) ?? -1) : CUF.sort === 'oldest' ? (a.created > b.created ? 1 : -1) : (a.created < b.created ? 1 : -1))

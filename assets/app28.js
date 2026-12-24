@@ -44,6 +44,7 @@ var PFP = (function () {
     { key: 'contact', tab: 'Personal & contact', icon: 'user', sections: [{ paper: 'Aadhaar / PAN', fields: [
       f('phone', 'Phone', 'c', ['cov', 'req', 'wcr'].concat(ANX, ['doi'])),
       f('alt_phone', 'Alternate phone', 'c', ['cov', 'doi'], OPT),
+      f('alt_phone2', 'Alternate phone 2', 'c', [], { opt: true, spare: true }),
       f('email', 'Email', 'c', ['cov'].concat(ANX, ['doi']), OPT),
       f('aadhaar_no', 'Aadhaar no.', 'c', [], OPT),
       f('pan_no', 'PAN no.', 'c', [], OPT),
@@ -152,6 +153,17 @@ var PFP = (function () {
     return s(src[fl.k]);
   }
 
+  /* a customer's phone numbers, one block on the Personal & contact page: c.code_phone = the one that gets the OTP (never an empty one) */
+  function phones(c) {
+    c = c || {};
+    return [['phone', 'Main'], ['alt_phone', 'Alternate'], ['alt_phone2', 'Alternate']].map(function (x) {
+      var v = s(c[x[0]]);
+      return { k: x[0], l: x[1], v: v, on: !!v && c.code_phone === x[0] };
+    });
+  }
+  /* lists of all details: a spare field (the third number) is there, and counted, only once it is filled */
+  function listed(fl, ctx) { return !fl.spare || !!value(fl, ctx); }
+
   function isDue(fl, ctx) {
     if (fl.due === '') return true;
     var pipe = ctx.pipe || [], prog = ctx.prog;
@@ -200,6 +212,6 @@ var PFP = (function () {
     return out;
   }
 
-  return { PAGES: PAGES, docsFor: docsFor, value: value, isDue: isDue, missing: missing, later: later, counts: counts, diff: diff };
+  return { PAGES: PAGES, docsFor: docsFor, value: value, isDue: isDue, missing: missing, later: later, counts: counts, diff: diff, phones: phones, listed: listed };
 })();
 if (typeof module !== 'undefined') module.exports = PFP;

@@ -112,7 +112,7 @@ function phone_same($in) {
   $d = substr($d, -10); $like = '%' . $d;
   $clean = fn($col) => "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE($col,''),' ',''),'-',''),'+',''),'(',''),')','')";
   $out = [];
-  foreach (rows('SELECT c.id, c.name, c.owner_id, u.name owner FROM customers c LEFT JOIN users u ON u.id=c.owner_id WHERE c.id<>? AND (' . $clean('c.phone') . ' LIKE ? OR ' . $clean('c.alt_phone') . ' LIKE ?) ORDER BY c.id DESC LIMIT 5', [(int)($in['skip_customer'] ?? 0), $like, $like]) as $c)
+  foreach (rows('SELECT c.id, c.name, c.owner_id, u.name owner FROM customers c LEFT JOIN users u ON u.id=c.owner_id WHERE c.id<>? AND (' . $clean('c.phone') . ' LIKE ? OR ' . $clean('c.alt_phone') . ' LIKE ? OR ' . $clean('c.alt_phone2') . ' LIKE ?) ORDER BY c.id DESC LIMIT 5', [(int)($in['skip_customer'] ?? 0), $like, $like, $like]) as $c)
     $out[] = ['type' => 'customer', 'id' => (int)$c['id'], 'name' => $c['name'], 'owner' => (string)($c['owner'] ?? ''), 'open' => can('customers') && (!is_ba() || (int)$c['owner_id'] === uid()) ? 1 : 0];
   foreach (rows('SELECT l.id, l.name, l.status, l.created, l.assigned_to, u.name owner FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE l.id<>? AND COALESCE(l.customer_id,0)=0 AND ' . $clean('l.phone') . ' LIKE ? ORDER BY l.created DESC, l.id DESC LIMIT 5', [(int)($in['skip_lead'] ?? 0), $like]) as $l)
     $out[] = ['type' => 'lead', 'id' => (int)$l['id'], 'name' => $l['name'], 'status' => (string)$l['status'], 'at' => (string)($l['created'] ?? ''), 'owner' => (string)($l['owner'] ?? ''), 'open' => can('leads') && lead_can_read($l) ? 1 : 0];
@@ -139,15 +139,15 @@ function lead_move_block($l) {
 
 /* Duplicates (owner's rule, 2026-12-09): a lead whose phone number is already another open lead or a customer.
    Numbers compare by their last 10 digits. lead_p10 = that key ('' when shorter). phone_hits(keys) = key => the leads not yet
-   customers and the customers with that number (phone or alt phone), with who has them, when they came in (at, UTC), and for a
+   customers and the customers with that number (any of their three), with who has them, when they came in (at, UTC), and for a
    lead its status and source (owner 2026-12-10: when a lead arrives, show whether the same person enquired before). */
 function lead_p10($p) { $d = preg_replace('/\D/', '', (string)$p); return strlen($d) >= 10 ? substr($d, -10) : ''; }
 function phone_hits(array $want) {
   $hit = []; if (!$want) return $hit;
   foreach (rows("SELECT l.id, l.name, l.phone, l.created, l.status, l.source, l.assigned_to oid, u.name owner FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE COALESCE(l.customer_id,0)=0 AND COALESCE(l.phone,'')<>''") as $x)
     if (isset($want[$k = lead_p10($x['phone'])])) $hit[$k][] = ['t' => 'lead', 'id' => (int)$x['id'], 'name' => (string)$x['name'], 'owner' => (string)($x['owner'] ?? ''), 'oid' => (int)$x['oid'], 'at' => (string)($x['created'] ?? ''), 'st' => (string)($x['status'] ?? ''), 'src' => (string)($x['source'] ?? '')];
-  foreach (rows("SELECT c.id, c.name, c.phone, c.alt_phone, c.created, c.owner_id oid, u.name owner FROM customers c LEFT JOIN users u ON u.id=c.owner_id WHERE COALESCE(c.phone,'')<>'' OR COALESCE(c.alt_phone,'')<>''") as $x)
-    foreach (array_unique(array_filter([lead_p10($x['phone']), lead_p10($x['alt_phone'] ?? '')])) as $k) if (isset($want[$k])) $hit[$k][] = ['t' => 'customer', 'id' => (int)$x['id'], 'name' => (string)$x['name'], 'owner' => (string)($x['owner'] ?? ''), 'oid' => (int)$x['oid'], 'at' => (string)($x['created'] ?? ''), 'st' => '', 'src' => ''];
+  foreach (rows("SELECT c.id, c.name, c.phone, c.alt_phone, c.alt_phone2, c.created, c.owner_id oid, u.name owner FROM customers c LEFT JOIN users u ON u.id=c.owner_id WHERE COALESCE(c.phone,'')<>'' OR COALESCE(c.alt_phone,'')<>'' OR COALESCE(c.alt_phone2,'')<>''") as $x)
+    foreach (array_unique(array_filter([lead_p10($x['phone']), lead_p10($x['alt_phone'] ?? ''), lead_p10($x['alt_phone2'] ?? '')])) as $k) if (isset($want[$k])) $hit[$k][] = ['t' => 'customer', 'id' => (int)$x['id'], 'name' => (string)$x['name'], 'owner' => (string)($x['owner'] ?? ''), 'oid' => (int)$x['oid'], 'at' => (string)($x['created'] ?? ''), 'st' => '', 'src' => ''];
   return $hit;
 }
 /* the order of the matches: a customer first, then the leads newest first by when they came in (an import or a Meta sync can add an

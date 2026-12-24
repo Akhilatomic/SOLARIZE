@@ -5,7 +5,7 @@ const PFP = require('../assets/app28.js');
 const PIPE = ['customer', 'feasibility', 'loan', 'feas_pay', 'pmsg', 'reg_pay', 'delivery', 'structure', 'electrical', 'kseb_docs', 'inspection', 'netmeter', 'subsidy', 'tax_bill', 'warranty', 'completed'];
 const PHP = {
   kseb: ['name', 'consumer_no', 'kseb_section', 'kseb_subdivision', 'kseb_division', 'kseb_circle', 'tariff', 'phase', 'sanctioned_load', 'meter_no', 'transformer', 'pole_no', 'address', 'district', 'pincode', 'local_body', 'village_survey', 'premises'],
-  contact: ['phone', 'alt_phone', 'email', 'aadhaar_no', 'pan_no', 'gst_no', 'lead_type', 'landmark', 'notes'],
+  contact: ['phone', 'alt_phone', 'alt_phone2', 'email', 'aadhaar_no', 'pan_no', 'gst_no', 'lead_type', 'landmark', 'notes'],
   reg: ['application_no', 'application_date', 'applied_kw', 'etoken_id', 'approved_kw', 'approved_on', 'sanction_no', 'ei_approval_no', 'ei_approval_date', 'kseb_reg_no', 'spin', 'installed_on', 'inspected_on', 'netmeter_on', 'commissioned_on', 'subsidy_amount'],
   bank: ['bank_holder', 'bank_name', 'bank_branch', 'bank_account', 'bank_ifsc', 'jansamarth_id', 'loan_bank', 'loan_branch', 'loan_amount', 'loan_sanctioned_on', 'loan_bank_email', 'loan_mgr_name', 'loan_mgr_phone']
 };
@@ -158,4 +158,23 @@ test('the ALMM and DCR declarations: their profile fields name them, and the new
   ['sanction_no', 'ei_approval_no', 'ei_approval_date'].forEach(function (k) { assert.strictEqual(by[k].opt, true, k); assert.strictEqual(by[k].s, 'p', k); });
   ['cell_maker', 'dcr_po_no', 'dcr_po_date'].forEach(function (k) { assert.strictEqual(by[k].due, 'delivery', k); });
   assert.deepStrictEqual(by.ei_approval_no.docs, ['doi', 'an3']);
+});
+
+test('phone numbers: three lines, the ticked one marked, an empty one never', function () {
+  var c = { phone: ' 9000000001 ', alt_phone: '9000000002', alt_phone2: '', code_phone: 'alt_phone' };
+  assert.deepStrictEqual(PFP.phones(c), [
+    { k: 'phone', l: 'Main', v: '9000000001', on: false },
+    { k: 'alt_phone', l: 'Alternate', v: '9000000002', on: true },
+    { k: 'alt_phone2', l: 'Alternate', v: '', on: false }
+  ]);
+  assert.ok(PFP.phones(Object.assign({}, c, { code_phone: 'alt_phone2' })).every(function (p) { return !p.on; }));
+  assert.ok(PFP.phones({}).every(function (p) { return p.v === '' && !p.on; }));
+});
+
+test('the third number is listed and counted only once it is filled', function () {
+  var f = fields('contact').filter(function (x) { return x.k === 'alt_phone2'; })[0], alt = fields('contact').filter(function (x) { return x.k === 'alt_phone'; })[0];
+  assert.strictEqual(PFP.listed(f, ctx({ c: {} })), false);
+  assert.strictEqual(PFP.listed(f, ctx({ c: { alt_phone2: '9000000003' } })), true);
+  assert.strictEqual(PFP.listed(alt, ctx({ c: {} })), true);
+  assert.ok(miss('contact', ctx({ c: {} })).indexOf('alt_phone2') < 0);
 });

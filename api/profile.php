@@ -5,11 +5,44 @@
 /* which fields each profile page saves; c = customers column, p = plant key, j = latest project column */
 const PF_PAGES = [
   'kseb' => ['c' => ['name', 'consumer_no', 'kseb_section', 'kseb_subdivision', 'kseb_division', 'kseb_circle', 'tariff', 'phase', 'sanctioned_load', 'meter_no', 'transformer', 'pole_no', 'address', 'district', 'pincode', 'local_body', 'village_survey', 'premises']],
-  'contact' => ['c' => ['phone', 'alt_phone', 'email', 'aadhaar_no', 'pan_no', 'gst_no', 'lead_type', 'landmark', 'notes']],
+  'contact' => ['c' => ['phone', 'alt_phone', 'alt_phone2', 'email', 'aadhaar_no', 'pan_no', 'gst_no', 'lead_type', 'landmark', 'notes']],
   'reg' => ['p' => ['application_no', 'application_date', 'applied_kw', 'etoken_id', 'approved_kw', 'approved_on', 'sanction_no', 'ei_approval_no', 'ei_approval_date', 'kseb_reg_no', 'spin', 'installed_on', 'inspected_on', 'netmeter_on', 'commissioned_on'], 'j' => ['subsidy_amount']],
   'loc' => ['c' => ['lat', 'lng', 'landmark']],
   'bank' => ['c' => ['bank_holder', 'bank_name', 'bank_branch', 'bank_account', 'bank_ifsc', 'jansamarth_id', 'loan_bank', 'loan_branch', 'loan_amount', 'loan_sanctioned_on', 'loan_bank_email', 'loan_mgr_name', 'loan_mgr_phone']],
 ];
+
+/* A customer's phone numbers (owner 2026-12-24): three at most, and customers.code_phone says which of them gets the OTP from the KSEB,
+   PM Surya Ghar or bank portal. A note for staff only: the CRM sends no codes. */
+const CUST_PHONES = ['phone', 'alt_phone', 'alt_phone2'];
+/* one number whatever way it is typed: its last 10 digits (all of them when shorter) */
+function phone_key($p) { return substr(preg_replace('/\D/', '', (string)$p), -10); }
+/* the tick belongs to the number: after a change it follows its number to another line, stays when the number was corrected, and goes
+   when the line is empty. $old / $new = the customer before and after; returns the line to tick */
+function cust_code_slot($old, $new) {
+  $s = (string)($old['code_phone'] ?? ''); if (!in_array($s, CUST_PHONES, true)) return '';
+  $was = phone_key($old[$s] ?? '');
+  if ($was !== '' && phone_key($new[$s] ?? '') !== $was) foreach (CUST_PHONES as $k) if (phone_key($new[$k] ?? '') === $was) return $k;
+  return trim((string)($new[$s] ?? '')) === '' ? '' : $s;
+}
+/* a customer was saved: put the tick right ($old = the row before) */
+function cust_code_tidy($old) {
+  if (!$old || (string)($old['code_phone'] ?? '') === '') return;
+  $s = cust_code_slot($old, row('SELECT phone, alt_phone, alt_phone2 FROM customers WHERE id=?', [(int)$old['id']]) ?: []);
+  if ($s !== $old['code_phone']) q('UPDATE customers SET code_phone=? WHERE id=?', [$s, (int)$old['id']]);
+}
+/* POST profile/code_phone {customer_id, slot}: tick a number, '' = no tick */
+function cust_code_pick($old, $in) {
+  if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required', 405);
+  need('customers', true);
+  $s = is_string($in['slot'] ?? null) ? $in['slot'] : '';
+  if ($s !== '' && !in_array($s, CUST_PHONES, true)) fail('Choose one of the phone numbers');
+  if ($s !== '' && trim((string)($old[$s] ?? '')) === '') fail('That number is no longer there. Reload the page and try again.');
+  if ($s !== (string)($old['code_phone'] ?? '')) {
+    q('UPDATE customers SET code_phone=?, updated=CURRENT_TIMESTAMP WHERE id=?', [$s, (int)$old['id']]);
+    audit('update', 'customers', (int)$old['id'], $s === '' ? 'OTP number removed' : 'OTP number: ' . $old[$s]);
+  }
+  out(['ok' => true, 'customer' => mask_customer(strip_fin(row('SELECT * FROM customers WHERE id=?', [(int)$old['id']])))]);
+}
 
 function profile_page_save($cid, $old) {
   $in = body(); $page = (string)($in['page'] ?? ''); $data = $in['data'] ?? [];
@@ -38,12 +71,16 @@ function profile_page_save($cid, $old) {
     elseif (in_array($k, $pc, true)) $p[$k] = $v;
     else $j[$k] = (float)$v;
   }
+  /* the same number twice on one customer: refused, but only for a number typed now (one that was already there twice stops nothing) */
+  foreach (CUST_PHONES as $k) if (($pk = phone_key($c[$k] ?? '')) !== '' && $pk !== phone_key($old[$k] ?? ''))
+    foreach (CUST_PHONES as $o) if ($o !== $k && phone_key($c[$o] ?? ($old[$o] ?? '')) === $pk) fail($c[$k] . ' is entered twice. Each phone number is kept only once for a customer.');
   if (array_key_exists('lead_type', $c)) $c['lead_type'] = lead_type_save('customers', $c, $cid);
   if (array_key_exists('consumer_no', $c) || array_key_exists('kseb_section', $c)) {
     $nv = kseb_autofill(array_merge($old, $c), $old);
     foreach (KSEB_OFFICE_FIELDS as $col => $_) if (!array_key_exists($col, $c) && (string)($nv[$col] ?? '') !== (string)($old[$col] ?? '')) $c[$col] = $nv[$col];
   }
   if ($c) q('UPDATE customers SET ' . implode(',', array_map(fn($k) => "$k=:$k", array_keys($c))) . ', updated=CURRENT_TIMESTAMP WHERE id=:__id', $c + ['__id' => $cid]);
+  if (array_intersect(CUST_PHONES, array_keys($c))) cust_code_tidy($old);
   if ($p) {
     plant_patch($cid, $p);
     if (array_key_exists('application_no', $p) && $proj) q('UPDATE projects SET application_no=? WHERE id=?', [mb_substr(trim((string)$p['application_no']), 0, 120), $proj['id']]);
@@ -84,6 +121,7 @@ function handle_profile($a) {
   if ($a === 'cost_get' || $a === 'cost_save' || $a === 'cost_delete') handle_cust_cost($a); /* Overview › Plant cost and payments, admin only (api/onboard.php) */
   if ($a === 'kyc_log') { $kc = (int)(body()['customer_id'] ?? 0); if (!row('SELECT 1 FROM customers WHERE id=?', [$kc])) fail('Customer not found', 404); audit('kyc_pdf', 'customers', $kc, 'Jasper Solar KYC Doc downloaded'); out(['ok' => true]); } /* who took a customer's details out as a PDF */
   if ($a === 'page_save') { $pcid = (int)(body()['customer_id'] ?? 0); $po = row('SELECT * FROM customers WHERE id=?', [$pcid]); if (!$po) fail('Customer not found', 404); profile_page_save($pcid, $po); }
+  if ($a === 'code_phone') { $in = body(); $po = row('SELECT * FROM customers WHERE id=?', [(int)($in['customer_id'] ?? ($_GET['customer_id'] ?? 0))]); if (!$po) fail('Customer not found', 404); cust_code_pick($po, $in); }
   $cid = (int)($_GET['customer_id'] ?? 0);
   $c = row('SELECT * FROM customers WHERE id=?', [$cid]); if (!$c) fail('Customer not found', 404);
   $fin = can('finance'); $ev = [];

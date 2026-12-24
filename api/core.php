@@ -122,7 +122,9 @@ function handle_crud($t, $a) {
         $set = implode(',', array_map(fn($c) => "$c=:$c", $cols));
         $v['id'] = $id;
         $oldL = $t === 'leads' ? (row('SELECT remark, phone, status FROM leads WHERE id=?', [$id]) ?: []) : []; $oldRm = (string)($oldL['remark'] ?? '');
+        $oldC = $t === 'customers' ? row('SELECT id, phone, alt_phone, alt_phone2, code_phone FROM customers WHERE id=?', [$id]) : null;
         q("UPDATE $t SET $set, updated=CURRENT_TIMESTAMP WHERE id=:id", $v);
+        if ($oldC) cust_code_tidy($oldC); /* the OTP tick follows its number, or goes with it (api/profile.php) */
         if ($t === 'leads' && array_key_exists('remark', $v)) lead_remark_log($id, $oldRm, (string)$v['remark']); /* remark history */
         if ($t === 'leads') q('UPDATE leads SET notify=0 WHERE id=? AND notify=1', [$id]); // edited → no longer a "new lead to contact"
         if ($t === 'leads' && array_key_exists('phone', $v) && lead_p10($v['phone']) !== lead_p10($oldL['phone'] ?? '')) lead_dup_alert($id); /* a number changed to one already in the CRM */

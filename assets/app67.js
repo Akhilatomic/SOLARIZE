@@ -39,7 +39,7 @@ const ALOG_V = { save: 'saved', delete: 'deleted', del: 'deleted', add: 'added',
   show: 'showed', create: 'added', status: 'changed the status of', note: 'noted', req: 'asked for' };
 const ALOG_W = { tpl: 'template', cfg: 'settings', feas: 'feasibility', qm: 'quotation', wa: 'WhatsApp', svc: 'service', amc: 'AMC', kl: 'KSEB login', pw: 'password', bg: 'background', cats: 'categories', no: 'number',
   ac: '', gen: 'generation reading', sign: 'signature', spare: 'spare part', pay: 'payment', cust: 'customer' };
-const ALOG_FIELD = { appt: 'Appointment', kw: 'kW', alt_phone: 'Other phone', assigned_to: 'Assigned to', owner_id: 'Owner', user_id: 'Person', created_by: 'Created by', consumer_no: 'Consumer no.', meta_id: 'Meta lead ID',
+const ALOG_FIELD = { appt: 'Appointment', kw: 'kW', alt_phone: 'Alternate phone', alt_phone2: 'Alternate phone 2', code_phone: 'OTP number', assigned_to: 'Assigned to', owner_id: 'Owner', user_id: 'Person', created_by: 'Created by', consumer_no: 'Consumer no.', meta_id: 'Meta lead ID',
   lat: 'Latitude', lng: 'Longitude', gst_no: 'GST no.', pan_no: 'PAN', aadhaar_no: 'Aadhaar', bank_account: 'Bank account', bank_ifsc: 'IFSC', can_claim: 'Can see & claim leads', callback_at: 'Call back' };
 const alogField1 = f => ALOG_FIELD[f] || (String(f).charAt(0).toUpperCase() + String(f).slice(1)).replace(/_/g, ' ').replace(/ no$/, ' no.').replace(/ id$/, ' ID');
 const alogField = f => String(f).split('.').map(alogField1).join(' › '); /* plant.capacity → Plant › Capacity */
@@ -74,7 +74,7 @@ function alogLink(r, txt) {
   return `<b>${t}</b>`;
 }
 const alogCut = s => { s = String(s); return s.length > 60 ? s.slice(0, 58) + '…' : s; };
-const alogVal = (f, v) => /^(active|can_claim|notify|visible|loan|done|paid|show|all_day)$/.test(f) && (v === '0' || v === '1') ? (v === '1' ? 'Yes' : 'No') : alogCut(v);
+const alogVal = (f, v) => f === 'code_phone' ? ({ phone: 'Main', alt_phone: 'Alternate', alt_phone2: 'Alternate 2' })[v] || alogCut(v) : /^(active|can_claim|notify|visible|loan|done|paid|show|all_day)$/.test(f) && (v === '0' || v === '1') ? (v === '1' ? 'Yes' : 'No') : alogCut(v);
 function alogOne(c) {
   const [f, o, n] = c, L = esc(alogField(f));
   if (o === null && n === null) return `${L} changed`;

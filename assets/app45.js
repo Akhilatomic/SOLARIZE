@@ -109,7 +109,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KYC;
 /* the details of the open profile, in page order (st = the profile's state, tl = its timeline answer) */
 function kycData(st, tl) {
   const c = st.c, ctx = pfCtx(st), co = (typeof S !== 'undefined' && S && S.company) || {};
-  const sections = PFP.PAGES.map(pg => ({ title: pg.tab, rows: [].concat(...pg.sections.map(sec => sec.fields)).filter(f => pfShown(f, st) && (!f.ro || f.k === 'gps'))
+  const sections = PFP.PAGES.map(pg => ({ title: pg.tab, rows: [].concat(...pg.sections.map(sec => sec.fields)).filter(f => pfShown(f, st) && (!f.ro || f.k === 'gps') && PFP.listed(f, ctx))
     .map(f => { let v = PFP.value(f, ctx); if (f.k === 'lead_type' && v) v = (LT_OPTS.find(o => o[0] === v) || [0, v])[1]; if (f.t === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v)) v = fdate(v); return [f.l.split(' (')[0], v]; }).filter(r => r[0] !== 'Customer name') }));
   const projs = (tl && tl.progress || []).map(p => [p.title || 'Project', [p.kw ? p.kw + ' kW' : '', p.stage, p.loan === 'Yes' ? 'Bank loan' : p.loan === 'No' ? 'No loan' : ''].filter(Boolean).join(' · ')]);
   if (projs.length) sections.push({ title: projs.length > 1 ? 'Projects' : 'Project', rows: projs });

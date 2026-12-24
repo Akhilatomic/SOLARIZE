@@ -82,7 +82,7 @@ async function pgCustomer(id) {
      value (masked account numbers) is shown as it is, without copy. "Copy all" = the filled ones as "Label: value" lines. */
   const allCtx = pfCtx(st), allTxt = [];
   const allSecs = PFP.PAGES.map((pg, i) => {
-    const fs = [].concat(...pg.sections.map(sec => sec.fields)).filter(f => pfShown(f, st) && (!f.ro || f.k === 'gps'));
+    const fs = [].concat(...pg.sections.map(sec => sec.fields)).filter(f => pfShown(f, st) && (!f.ro || f.k === 'gps') && PFP.listed(f, allCtx));
     let filled = 0;
     const cells = fs.map(f => {
       const l = f.l.split(' (')[0]; let v = PFP.value(f, allCtx);

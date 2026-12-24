@@ -21,7 +21,7 @@ function handle_find($a) {
   }
   if (can('customers')) {
     $res['customers'] = rows("SELECT c.id, c.name, c.phone, c.district, c.consumer_no FROM customers c WHERE " . cust_scope('c') . " AND (" . $txt(['c.name', 'c.consumer_no', 'c.district', 'c.address']) .
-      ($dl ? " OR REPLACE(REPLACE(c.phone,' ',''),'+','') LIKE :d OR REPLACE(c.alt_phone,' ','') LIKE :d" : '') . ") ORDER BY c.updated DESC LIMIT " . FIND_PER, [':q' => $like] + ($dl ? [':d' => $dl] : []));
+      ($dl ? " OR REPLACE(REPLACE(c.phone,' ',''),'+','') LIKE :d OR REPLACE(c.alt_phone,' ','') LIKE :d OR REPLACE(REPLACE(c.alt_phone2,' ',''),'+','') LIKE :d" : '') . ") ORDER BY c.updated DESC LIMIT " . FIND_PER, [':q' => $like] + ($dl ? [':d' => $dl] : []));
   }
   if (can('projects')) {
     $res['projects'] = rows("SELECT p.id, p.title, p.kw, p.stage, c.name customer FROM projects p LEFT JOIN customers c ON c.id=p.customer_id WHERE " . cust_scope('c') . " AND " . $txt(['p.title', 'c.name', 'p.application_no']) . " ORDER BY p.updated DESC LIMIT " . FIND_PER, [':q' => $like]);

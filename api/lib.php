@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 108; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 109; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -647,6 +647,10 @@ function migrate($db) {
   $db->exec("CREATE TABLE IF NOT EXISTS ds_marks(user_id INTEGER, kind TEXT, item_id INTEGER, star INTEGER DEFAULT 0, used INTEGER DEFAULT 0, PRIMARY KEY(user_id, kind, item_id))");
   /* v108: vendor-customer agreements already kept stay until deleted too (GEN_FOREVER in api/trash.php) */
   $db->exec("UPDATE files SET life=0 WHERE gen='bank:bag'");
+  /* v109: customers.alt_phone2 = a third phone number, code_phone = which number gets the OTP ('' / 'phone' / 'alt_phone' / 'alt_phone2').
+     Not in the column list above: only the Personal & contact page sets them (api/profile.php), so a customer saved elsewhere cannot blank them */
+  $cc = array_column($db->query('PRAGMA table_info(customers)')->fetchAll(), 'name');
+  foreach (['alt_phone2', 'code_phone'] as $c) if (!in_array($c, $cc)) { try { $db->exec("ALTER TABLE customers ADD COLUMN $c TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 
