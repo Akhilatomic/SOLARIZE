@@ -214,7 +214,7 @@ function handle_settings($a) {
   if ($a === 'bank_save') handle_company_bank(body());
   /* Sign-in wallpapers (Settings › Company › Sign-in screen; owner 2026-12-06): a gallery of photos in uploads/ plus the built-in
      goldfish tank; each device shows the next switched-on one each time the sign-in page opens (LG.wallPick, app53.js). Admin only. */
-  if ($a === 'walls') out(['tank' => branding()['tank'], 'walls' => login_walls(), 'max' => LOGIN_WALLS_MAX]);
+  if ($a === 'walls') out(['nature' => branding()['nature'], 'tank' => branding()['tank'], 'walls' => login_walls(), 'max' => LOGIN_WALLS_MAX]);
   if (in_array($a, ['wall_add', 'wall_set', 'wall_del'], true)) {
     if (($_SESSION['role'] ?? '') !== 'admin') fail('Admin only', 403);
     $dir = dirname(__DIR__) . '/uploads';
@@ -230,10 +230,10 @@ function handle_settings($a) {
       out(['ok' => true, 'wall' => array_values(array_filter(login_walls(), fn($w) => $w['id'] === $id))[0] ?? null, 'brand' => branding()]);
     }
     $in = body(); $id = $in['id'] ?? null;
-    if ($a === 'wall_set' && $id === 'tank') { /* the goldfish tank: on or off only, never deleted */
-      $cur = (settings()['login'] ?: []) + defaults()['login']; $cur['tank'] = !empty($in['shown']) ? 1 : 0;
+    if ($a === 'wall_set' && ($id === 'tank' || $id === 'nature')) { /* the goldfish tank and the pictures of the day: on or off only, never deleted */
+      $cur = (settings()['login'] ?: []) + defaults()['login']; $cur[$id] = !empty($in['shown']) ? 1 : 0;
       q('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', ['login', json_encode($cur, JSON_UNESCAPED_UNICODE)]);
-      audit('wall_set', 'settings', null, 'goldfish tank ' . ($cur['tank'] ? 'on' : 'off')); out(['ok' => true, 'brand' => branding()]);
+      audit('wall_set', 'settings', null, ($id === 'tank' ? 'goldfish tank ' : 'nature pictures ') . ($cur[$id] ? 'on' : 'off')); out(['ok' => true, 'brand' => branding()]);
     }
     $w = row('SELECT * FROM login_walls WHERE id=?', [(int)$id]); if (!$w) fail('That wallpaper is gone — it may have been deleted', 404);
     if ($a === 'wall_set') {
@@ -274,7 +274,7 @@ function handle_settings($a) {
     if ($k === 'mods_off') $val = array_values(array_intersect(array_keys(MOD_SWITCHES), array_filter((array)$val, 'is_string')));
     if ($k === 'doc_types') { $clean = []; foreach ((array)$val as $x) { if (!is_scalar($x)) continue; $x = mb_substr(trim((string)$x), 0, 60); if ($x !== '' && !in_array($x, $clean, true)) $clean[] = $x; }
       if (!$clean) fail('Keep at least one document type'); $val = array_slice($clean, 0, 60); }
-    if ($k === 'login') { $cur = (settings()['login'] ?: []) + defaults()['login']; $val = ['tagline' => mb_substr(trim((string)($val['tagline'] ?? '')), 0, 80), 'tank' => (int)$cur['tank'] ? 1 : 0]; } /* the tank switch has its own action (wall_set) */
+    if ($k === 'login') { $cur = (settings()['login'] ?: []) + defaults()['login']; $val = ['tagline' => mb_substr(trim((string)($val['tagline'] ?? '')), 0, 80), 'nature' => (int)$cur['nature'] ? 1 : 0, 'tank' => (int)$cur['tank'] ? 1 : 0]; } /* these switches have their own action (wall_set) */
     q('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', [$k, json_encode($val, JSON_UNESCAPED_UNICODE)]);
     audit('settings', 'settings', null, $k === 'mods_off' ? 'Modules switched off: ' . (implode(', ', array_map(fn($x) => MOD_SWITCHES[$x], $val)) ?: 'none') : $k); out(['ok' => true]);
   }

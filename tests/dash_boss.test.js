@@ -19,8 +19,8 @@ test('where the slow projects stand', () => {
   assert.equal(D.bdSlowBy([['DISCOM inspection', 4], ['Loan registration', 2], ['Customer', 1], ['Tax bill generation', 1]]), '4 at DISCOM inspection, 2 at Loan registration and 2 more');
   assert.equal(D.bdSlowBy([['Customer', 1]]), '1 at Customer');
 });
-test('the picture behind the greeting: another one every day, all six in turn', () => {
-  const days = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'].map(D.bdPic);
+test('the picture of the day (dashboard and sign-in page): another one every day, all six in turn', () => {
+  const days = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'].map(require('../assets/app79.js').dayPic);
   assert.deepEqual([...days.slice(0, 6)].sort(), [1, 2, 3, 4, 5, 6]); assert.equal(days[6], days[0]);
   for (let i = 1; i < 7; i++) assert.equal(days[i], days[i - 1] % 6 + 1);
   for (const n of [1, 2, 3, 4, 5, 6]) assert.ok(require('fs').existsSync(__dirname + `/../assets/dash-bg${n}.svg`));

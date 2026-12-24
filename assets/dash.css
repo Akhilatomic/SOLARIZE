@@ -9,16 +9,16 @@
 .bd-lk,.bd-rest{color:var(--pri);font-size:var(--fs-c1);font-weight:600;text-decoration:none}.bd-lk:hover,a.bd-rest:hover{text-decoration:underline}.bd-rest{display:block;padding-top:12px}.bd-rest.mut{font-weight:400;color:var(--mut)}
 .bd-e{display:flex;align-items:center;gap:8px;color:var(--mut);margin:0;padding:22px 0;font-size:var(--fs-c1)}.bd-e .i{width:16px;height:16px;flex:none}
 
-/* the picture of the day behind the greeting (owner 2026-12-24): dash-bg1..6.svg, chosen by bdPic() */
+/* the picture of the day behind the greeting (owner 2026-12-24): dash-bg1..6.svg, chosen by dayPic(), app79.js. The sign-in page shows the same one (.lgx-pic, login.css) */
 #main:has(>.bd-bg){position:relative}.bdsh{position:relative}
 .bd-bg{position:absolute;left:0;right:0;top:0;height:240px;pointer-events:none;background:center bottom/cover no-repeat;-webkit-mask:linear-gradient(#000 82%,transparent);mask:linear-gradient(#000 82%,transparent)}
-.bd-bg.b1{background-image:url(dash-bg1.svg?v=1800700000)}.bd-bg.b2{background-image:url(dash-bg2.svg?v=1800700000)}.bd-bg.b3{background-image:url(dash-bg3.svg?v=1800700000)}.bd-bg.b4{background-image:url(dash-bg4.svg?v=1800700000)}.bd-bg.b5{background-image:url(dash-bg5.svg?v=1800700000)}.bd-bg.b6{background-image:url(dash-bg6.svg?v=1800700000)}
+.dpic.b1{background-image:url(dash-bg1.svg?v=1800700000)}.dpic.b2{background-image:url(dash-bg2.svg?v=1800700000)}.dpic.b3{background-image:url(dash-bg3.svg?v=1800700000)}.dpic.b4{background-image:url(dash-bg4.svg?v=1800700000)}.dpic.b5{background-image:url(dash-bg5.svg?v=1800700000)}.dpic.b6{background-image:url(dash-bg6.svg?v=1800700000)}
 .bd-bg~.bdsh .bd-hd{padding-top:26px;margin-bottom:104px;align-items:flex-start}.bd-bg~.bdsh .bd-hi p{color:#24405f}
-/* the same picture again as drawing, so its parts can move slowly (bdMove in app78.js) - on a computer only; phones and tablets keep the still picture (owner 2026-12-24) */
+/* the same picture again as drawing, so its parts can move slowly (picMove in app79.js) - on a computer only; phones and tablets keep the still picture (owner 2026-12-24) */
 .bd-bg{overflow:hidden}.bd-bg>svg{position:absolute;bottom:0;left:0;width:100%;min-width:960px;max-width:none;height:auto;aspect-ratio:4/1;display:block}
 .bp-spin{animation:bpspin var(--d) linear infinite}.bp-sway{animation:bpsway var(--d) ease-in-out infinite alternate}.bp-drift{animation:bpdrift var(--d) ease-in-out infinite alternate}.bp-drift2{animation:bpdrift2 var(--d) ease-in-out infinite}.bp-bob{animation:bpbob var(--d) ease-in-out infinite alternate}
 .bp-glow{animation:bpglow var(--d) ease-in-out infinite alternate}.bp-fly{animation:bpfly var(--d) linear infinite}.bp-flap{animation:bpflap var(--d) ease-in-out infinite}.bp-wing{animation:bpwing var(--d) ease-in-out infinite alternate}.bp-wing2{animation:bpwing2 var(--d) ease-in-out infinite alternate}.bp-ring{animation:bpring var(--d) linear infinite}.bp-fall{animation:bpfall var(--d) linear infinite}.bp-rise{animation:bprise var(--d) ease-in-out infinite}
-.bd-bg [class^=bp-]{animation-delay:var(--w,0s)}
+.dpic [class^=bp-]{animation-delay:var(--w,0s)}
 @keyframes bpspin{to{transform:rotate(360deg)}}
 @keyframes bpsway{from{transform:rotate(calc(var(--a)*-1))}to{transform:rotate(var(--a))}}
 @keyframes bpdrift{from{transform:translateX(calc(var(--x)*-1))}to{transform:translateX(var(--x))}}
