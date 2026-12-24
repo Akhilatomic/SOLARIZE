@@ -137,8 +137,16 @@ function bindNl(root) {
   $$('[data-open]', root).forEach(b => b.onclick = () => { const p = $('#bellp'); if (p) p.classList.add('hide'); leadModal(+b.dataset.open); });
   $$('[data-done]', root).forEach(b => b.onclick = async () => { await api('meta', 'ack', { id: +b.dataset.done, contacted: 1 }); refreshFeed(); });
 }
+/* the "Show to team" switch was clicked (both dashboards) */
+async function nlShare(sw) {
+  const on = sw.checked ? 1 : 0; sw.disabled = true;
+  try { await api('meta', 'share', { on }); toast(on ? 'New leads are shared with the team again' : 'New leads are hidden from the team. Only you can see and claim them.'); }
+  catch (x) { sw.checked = !on; } /* api() has said what went wrong */
+  sw.disabled = false; refreshFeed();
+}
 function renderNewLeads() {
-  const box = $('#newleads'); if (box) {
+  const box = $('#newleads'); if (box && box.draw) box.draw(); /* the admin's dashboard has its own card (app78.js bdLeads) */
+  else if (box) {
     /* dashboard (owner 2026-12-09, narrowed 2026-12-10): leads nobody has claimed yet from the last 24 hours; one leaves when someone claims it or it turns 24 hours old (api/meta.php feed › pool) */
     const R = FEED.pool || [], n = FEED.pool_n ?? R.length, L = R.slice(0, 8);
     clearTimeout(window._poolT); if (n) window._poolT = setTimeout(() => { if (!document.hidden && $('#newleads')) refreshFeed(); }, 15000); /* claimed elsewhere: gone within 15 s */
@@ -154,12 +162,7 @@ function renderNewLeads() {
      ${L.length ? `<div class="nlx-list">${L.map(poolRow).join('')}</div>` : `<div class="nlx-empty"><div class="nlx-radar" aria-hidden="true"><span></span><span></span><span></span><i></i><b></b></div>
        <div class="nlx-et"><b>${ME.can_claim ? 'All clear' : 'Claiming is off for you'}</b><p>${!ME.can_claim ? 'New leads waiting to be claimed show here for people who can claim leads. Ask the admin to switch claiming on for your account.' : FEED.state.connected ? 'No unclaimed leads from the last 24 hours. New Meta leads appear here as soon as they arrive; older ones are on the Leads page.' : 'No unclaimed leads from the last 24 hours. Connect Meta Lead Ads on the Meta Ads page to get new leads here automatically.'}</p></div></div>`}</div>`;
     bindNl(box); if ($('#nlr')) $('#nlr').onclick = e => manualSync(e.currentTarget);
-    if ($('#nlsh')) $('#nlsh').onchange = async e => {
-      const on = e.target.checked ? 1 : 0; e.target.disabled = true;
-      try { await api('meta', 'share', { on }); toast(on ? 'New leads are shared with the team again' : 'New leads are hidden from the team. Only you can see and claim them.'); }
-      catch (x) { e.target.checked = !on; } /* api() has said what went wrong */
-      e.target.disabled = false; refreshFeed();
-    };
+    if ($('#nlsh')) $('#nlsh').onchange = e => nlShare(e.target);
   }
   const p = $('#bellp'); if (p && !p.classList.contains('hide')) drawBellPanel();
 }
