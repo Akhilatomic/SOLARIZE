@@ -479,13 +479,14 @@ function acc_tax_calc($d) {
   return ['inter' => $inter ? 1 : 0, 'lines' => array_map(fn($x) => ['tv' => $r2($x['tv']), 't' => $r2($x['t'])] + $x, array_values($m)),
     'taxable' => isset($d['taxable']) ? $r2($d['taxable']) : $tx, 'tax' => isset($d['tax']) ? $r2($d['tax']) : $tt, 'grand' => isset($d['grand']) ? $r2($d['grand']) : round($tx + $tt)];
 }
+/* file_id: the PDF copy in Documents, only when it carries the bill's present number; else 0 and the browser makes a new one */
 function acc_tax_rows($f, $t) {
   $L = array_map(function ($g) { $d = json_decode((string)$g['data'], true) ?: [];
     return ['id' => (int)$g['id'], 'customer_id' => (int)$g['customer_id'], 'customer' => $g['customer'], 'bill_name' => (string)($d['bill_name'] ?? '') ?: $g['customer'], 'gstin' => (string)($d['cust_gstin'] ?? ''),
       'number' => (string)$g['number'], 'date' => $g['issued_on'], 'filed_at' => (string)$g['filed_at'], 'filed_by' => (string)$g['filed_by'],
       'changed' => (string)$g['filed_at'] !== '' && (string)$g['updated'] > (string)$g['filed_at'] ? 1 : 0, /* an admin edited the bill after it was filed */
       'file_id' => (int)$g['file_id']] + acc_tax_calc($d); },
-    rows("SELECT g.*, c.name customer, COALESCE((SELECT MAX(id) FROM files WHERE customer_id=g.customer_id AND gen='tax'),0) file_id
+    rows("SELECT g.*, c.name customer, COALESCE((SELECT MAX(id) FROM files WHERE customer_id=g.customer_id AND gen='tax' AND item='Tax invoice ' || g.number),0) file_id
       FROM gen_docs g JOIN customers c ON c.id=g.customer_id WHERE g.kind='tax' AND g.issued_on >= ? AND g.issued_on <= ? AND " . cust_scope('c') . ' ORDER BY g.issued_on, g.id', [$f, $t]));
   usort($L, fn($a, $b) => strnatcasecmp(trim($a['number']), trim($b['number']))); /* by bill number, 9 before 10 (owner 2026-12-24); the downloads follow */
   return $L;
@@ -937,6 +938,19 @@ function handle_acc($a) {
       q('UPDATE gen_docs SET filed_at=?, filed_by=? WHERE id=?', [$on ? $now : '', $on ? $me : '', $g['id']]);
       audit($on ? 'tax_filed' : 'tax_unfiled', 'customers', (int)$g['customer_id'], $g['number']);
       out(['ok' => true, 'filed_at' => $on ? $now : '', 'filed_by' => $on ? $me : '']);
+    }
+
+    case 'tax_number': { /* POST {id, number}: another number for a bill; admin only, like every change to an issued bill, and never one another bill has */
+      need('accounts', true); need('finance'); if (!is_admin()) fail('Only an admin can change a tax bill number', 403);
+      $g = row("SELECT id, number, customer_id FROM gen_docs WHERE kind='tax' AND id=?", [(int)($in['id'] ?? 0)]); if (!$g) fail('Tax bill not found', 404);
+      $no = preg_replace('/\s+/', ' ', trim((string)($in['number'] ?? '')));
+      if ($no === '') fail('Type the bill number'); if (mb_strlen($no) > 40) fail('The bill number is too long (40 characters at most)');
+      if ($no === $g['number']) out(['ok' => true, 'number' => $no]);
+      $o = row("SELECT c.name FROM gen_docs g LEFT JOIN customers c ON c.id=g.customer_id WHERE g.kind='tax' AND lower(trim(g.number))=lower(trim(?)) AND g.id<>?", [$no, $g['id']]);
+      if ($o) fail("Bill number $no is already used" . ($o['name'] ? " on the bill of {$o['name']}" : ''), 409);
+      q('UPDATE gen_docs SET number=?, updated=CURRENT_TIMESTAMP, updated_by=? WHERE id=?', [$no, $_SESSION['name'] ?? '', $g['id']]);
+      tax_no_to_plant((int)$g['customer_id'], $no); audit('tax_bill_number', 'customers', (int)$g['customer_id'], "{$g['number']} → $no");
+      out(['ok' => true, 'number' => $no]);
     }
 
     case 'tax_zip': { /* GET period, ids=1,2,3: the PDF copies of these bills (as kept in the customers' Documents) in one ZIP */

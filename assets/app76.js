@@ -24,7 +24,7 @@ async function acTaxPdf(r) {
 }
 const acTaxGo = url => { const a = document.createElement('a'); a.href = url; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); };
 ACCT_TABS.tax = async (box, P) => {
-  const load = () => api('acc', 'ac_tax', undefined, acPer(P)), w = canW('accounts'), pdf = canR('files') && canR('customers');
+  const load = () => api('acc', 'ac_tax', undefined, acPer(P)), w = canW('accounts'), adm = w && !!(ME && ME.role === 'admin'), pdf = canR('files') && canR('customers');
   let d = await load(); if (!box.isConnected) return;
   box.innerHTML = `<div class="acx-view"><div class="acx-tiles" data-tx-tiles></div>
     <div class="bar acx-fbar"><div class="tabs" data-tx-st></div><input type="search" data-tx-q placeholder="Search bill no., customer, GSTIN…" value="${esc(ACTX.q)}" autocomplete="off" aria-label="Search tax bills"><button type="button" class="btn sec sm acx-txs" data-tx-ord></button><span class="sp"></span>
@@ -34,7 +34,7 @@ ACCT_TABS.tax = async (box, P) => {
   const tb = $('table', box), sum = (L, k) => ACC.r2(L.reduce((s, r) => s + (+r[k] || 0), 0));
   const list = () => { const q = acQ(ACTX.q); return (ACTX.desc ? [...d.rows].reverse() : d.rows).filter(r => (!ACTX.st || (ACTX.st === 'filed') === !!r.filed_at) && q.every(t => [r.number, r.customer, r.bill_name, r.gstin, acDt(r.date)].join(' ').toLowerCase().includes(t))); };
   const rowHtml = r => { const [c, s, i] = acTaxSplit(r, r.tax);
-    return `<tr data-id="${r.id}"><td><b>${esc(r.number)}</b></td><td>${acDt(r.date)}</td><td class="acx-cn"><a href="#/customers/${r.customer_id}">${esc(r.bill_name)}</a>${r.gstin ? `<small class="acx-cp">GSTIN ${esc(r.gstin)}</small>` : ''}</td>
+    return `<tr data-id="${r.id}"><td><b>${esc(r.number)}</b>${adm ? ` <button type="button" class="ib acx-txn" data-tx="no" title="Change the bill number" aria-label="Change bill number ${esc(r.number)}"><i class="i i-pencil"></i></button>` : ''}</td><td>${acDt(r.date)}</td><td class="acx-cn"><a href="#/customers/${r.customer_id}">${esc(r.bill_name)}</a>${r.gstin ? `<small class="acx-cp">GSTIN ${esc(r.gstin)}</small>` : ''}</td>
       <td class="num">${inr2(r.taxable)}</td><td class="num" title="${r.inter ? 'IGST ' + inr2(i) : `CGST ${inr2(c)} + SGST ${inr2(s)}`}">${inr2(r.tax)}</td><td class="num">${inr2(r.grand)}</td>
       <td>${r.filed_at ? `<span class="pill g">Filed</span> <span class="mut">${acDt(acDay(r.filed_at))}${r.filed_by ? ' · ' + esc(r.filed_by) : ''}</span>${r.changed ? '<small class="acx-late acx-cp">Bill changed after filing</small>' : ''}` : '<span class="pill y">Not filed</span>'}</td>
       <td class="acx-act">${w ? `<button type="button" class="btn sec sm" data-tx="file">${r.filed_at ? 'Undo' : '<i class="i i-check"></i> Mark filed'}</button>` : ''}${pdf ? '<button type="button" class="btn sec sm" data-tx="pdf" title="Download the bill"><i class="i i-download"></i> PDF</button>' : ''}<button type="button" class="btn sec sm" data-tx="open" title="Open the customer’s Tax bill page">Open</button></td></tr>`; };
@@ -50,9 +50,18 @@ ACCT_TABS.tax = async (box, P) => {
     $$('[data-tx-ord]', box).forEach(b => b.title = ACTX.desc ? 'Highest number first. Click for lowest first' : 'Lowest number first. Click for highest first'); };
   $$('[data-tx-ord]', box).forEach(b => b.onclick = () => { ACTX.desc = !ACTX.desc; ord(); draw(); }); ord();
   const reload = async () => { try { d = await load(); } catch (e) { return; } draw(); };
+  /* another number for a bill (admin): the copy in Documents is made again, so its PDF carries the new number */
+  const renum = r => { const m = modal(`<h3 class="u-mt0">Change bill number</h3><p class="mut u-mtn6">${esc(r.bill_name)} · ${acDt(r.date)} · now ${esc(r.number)}</p>
+      <label for="txno">New bill number</label><input id="txno" maxlength="40" autocomplete="off" value="${esc(r.number)}"><p class="${r.filed_at ? 'acx-late' : 'mut'}">${r.filed_at ? 'This bill is marked as filed. Ask your accountant before you change its number.' : 'If the customer already has this bill, send them the new copy.'}</p>
+      <div class="bar u-mt12"><button class="btn" id="txns">Save number</button><button class="btn sec" id="txnx">Cancel</button></div>`), i = $('#txno', m), s = $('#txns', m);
+    const same = () => { const v = i.value.trim(); s.disabled = !v || v === r.number; }; i.oninput = same; same(); i.focus(); i.select(); $('#txnx', m).onclick = () => m.remove();
+    i.onkeydown = e => { if (e.key === 'Enter' && !s.disabled) { e.preventDefault(); s.click(); } };
+    s.onclick = async () => { s.disabled = true; let n; try { n = (await api('acc', 'tax_number', { id: r.id, number: i.value })).number; } catch (x) { return same(); }
+      m.remove(); toast(`Bill number changed: ${r.number} → ${n}`); await reload(); const x = pdf && d.rows.find(y => y.id === r.id); if (x) acTaxPdf(x); }; };
   $('[data-tx-q]', box).oninput = debounce(e => { ACTX.q = $('[data-tx-q]', box).value; draw(); }, 120);
   tb.onclick = async e => { const b = e.target.closest('[data-tx]'), tr = b && b.closest('tr[data-id]'), r = tr && d.rows.find(x => x.id === +tr.dataset.id); if (!r || b.disabled) return;
     if (b.dataset.tx === 'open') { PFT = 'tax'; PFT_ID = r.customer_id; location.hash = '#/customers/' + r.customer_id; return; }
+    if (b.dataset.tx === 'no') return renum(r);
     if (b.dataset.tx === 'file' && r.filed_at && !await ask(`Take back the filed mark of tax bill ${r.number}?`)) return;
     b.disabled = true;
     try {
