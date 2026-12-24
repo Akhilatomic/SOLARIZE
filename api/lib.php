@@ -751,7 +751,7 @@ function defaults() {
     'navy' => 1, // Settings › Company › Navy look (assets/navy.css): 1 = on, for everyone
     'mods_off' => [], // Settings › Modules: the parts switched off (MOD_SWITCHES)
     'ds_categories' => ['Solar Panel', 'On-Grid String Inverter', 'Micro Inverter', 'SolarEdge'],
-    'login' => ['tagline' => 'Max speed CRM', 'tank' => 1], /* tank = the goldfish tank is in the sign-in rotation; the wallpapers are rows of login_walls (v94) */
+    'login' => ['tagline' => 'Max speed CRM', 'nature' => 1, 'tank' => 1], /* nature = the picture of the day is shown instead of everything else (owner 2026-12-24); tank = the goldfish tank is in the sign-in rotation; the wallpapers are rows of login_walls (v94) */
     'lead_sources' => ['Meta Ads','Referral','Website','Other'],
     'lead_statuses' => ['New','Contacted','Site Visit','Quoted','Won','Lost'],
     'project_stages' => ['Customer','KSEB feasibility check','Loan registration','KSEB feasibility payment','KSEB registration fee payment','PMSG portal registration','Material delivery','Structure installation','Electrical installation','KSEB documents submission','DISCOM inspection','DISCOM net-meter commissioning','Subsidy process','Tax bill generation','Warranty card delivery','Project completed'],
@@ -851,12 +851,12 @@ function pick($in, $cols) {
   return $r;
 }
 
-/* the sign-in page's look (auth/status brand): tagline, whether the goldfish tank is in the rotation, and the switched-on wallpapers
+/* the sign-in page's look (auth/status brand): tagline, whether the picture of the day shows (then nothing else does), whether the goldfish tank is in the rotation, and the switched-on wallpapers
    whose file is there (oldest first). Each device shows the next one in turn (LG.wallPick, app53.js). */
 function branding() {
   $r = row("SELECT v FROM settings WHERE k='login'"); /* only this row: it is read on every signed-out visit */
   $v = ($r ? (json_decode($r['v'], true) ?: []) : []) + defaults()['login'];
-  return ['tagline' => (string)$v['tagline'], 'tank' => !empty($v['tank']), 'walls' => array_values(array_map(fn($w) => ['id' => $w['id'], 'url' => $w['url'], 'dim' => $w['dim']], array_filter(login_walls(), fn($w) => $w['shown'])))];
+  return ['tagline' => (string)$v['tagline'], 'nature' => !empty($v['nature']), 'tank' => !empty($v['tank']), 'walls' => array_values(array_map(fn($w) => ['id' => $w['id'], 'url' => $w['url'], 'dim' => $w['dim']], array_filter(login_walls(), fn($w) => $w['shown'])))];
 }
 const LOGIN_WALLS_MAX = 20; /* sign-in wallpapers kept at most */
 /* every wallpaper row whose file is in uploads/ (a file deleted by hand leaves its row out) */

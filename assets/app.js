@@ -62,7 +62,7 @@ let FRAME = false; try { FRAME = window !== window.parent && !!window.frameEleme
    route() loads what a page uses (LAZY_PAGE) before it draws it. Functions that are called from anywhere (LAZY_FN) have a stand-in here
    that loads the group and then runs the real one, which has taken the stand-in's place by then. A NEW call from a file that is always
    loaded into one of these groups needs the same: tests/lazy.test.js checks it. */
-const LAZY_USES = { svc: ['docs', 'svcr', 'survey'], docs: ['cust', 'mail'], set: ['mail'] };
+const LAZY_USES = { svc: ['docs', 'svcr', 'survey'], docs: ['cust', 'mail'], set: ['mail'], dash: ['pic'], login: ['pic'] };
 const LAZY_PAGE = { quotes: ['set', 'docs'], ads: ['set'], settings: ['set'], admin: ['set'], email: ['mail'], whatsapp: ['wa'], calendar: ['cal'], tasks: ['tasks'], survey: ['survey'], kseb: ['docs'], bank: ['docs'], mnre: ['docs'], accounts: ['docs'], service: ['svc'], folder: ['folder'], auditlog: ['audit'], notfe: ['notfe'] };
 const LAZY_ONE = { customers: ['cust', 'docs', 'svcr'], projects: ['docs'] }; /* one customer / one project; their lists need nothing more */
 const LAZY_FN = { login: ['lgView'], cust: ['custImport'], mail: ['startMail', 'dashMail', 'emList'], wa: ['startWa'], cal: ['startCal'], tasks: ['tskLinkBox', 'tskOpen'], survey: ['svAddBox', 'svShrink'], docs: ['qmShowQuote', 'qmKeepLeadQuotes', 'qmOpenSettings', 'acMaterials', 'acTemplates', 'acTplEditor', 'svFormDownload'],

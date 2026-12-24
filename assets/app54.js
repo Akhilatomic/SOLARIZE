@@ -1,5 +1,6 @@
 /* Sign-in screen (design: docs/design/login, "Measured Light" on frosted glass). loginView (app.js) hands over to lgView.
-   Glass card over the fish tank with its goldfish (LGT.mount, app68.js; the sunrise LG.sceneSvg when there is no canvas) or over one of the
+   Glass card over the picture of the day (owner 2026-12-24: the dashboard's six drawings, app79.js) while brand.nature is on; switched off,
+   over the fish tank with its goldfish (LGT.mount, app68.js; the sunrise LG.sceneSvg when there is no canvas) or over one of the
    owner's sign-in wallpapers (brand.walls, each with its darkness): each time the page opens this device shows the next one in turn
    (LG.wallPick; the last one shown in localStorage lgWall; Settings › Company › Sign-in screen, app2.js);
    greeting by the hour; the last person who signed in on this browser as a chip with "Not you?" (localStorage lgLast: username +
@@ -30,7 +31,7 @@ function lgView(setup, brand) {
   if (APPLITE) setTimeout(() => appCall('ready'), 0); /* Android app: the sign-in page is up, its opening screen may go */
   clearInterval(LGX.t);
   brand = brand || {};
-  const now = new Date(), last = setup ? null : lgxLast.get(), wall = setup ? { k: 'tank' } : lgxWall(brand), photo = String(wall.url || '');
+  const now = new Date(), last = setup ? null : lgxLast.get(), nat = brand.nature !== false, wall = setup || nat ? { k: 'tank' } : lgxWall(brand), photo = String(wall.url || '');
   const dim = photo ? wall.dim / 100 : 0, label = setup ? 'Create admin account' : 'Sign in';
   const field = (id, lbl, type, ac, extra = '') => `<div class="lgx-f"><label class="lgx-l" for="${id}">${lbl}</label><div class="lgx-in"><input id="${id}" type="${type}" autocomplete="${ac}"${extra}></div></div>`;
   app.innerHTML = `<div class="lgx${photo ? ' photo' : ''}">
@@ -56,12 +57,15 @@ function lgView(setup, brand) {
   const tank = () => { const bg = $('.lgx-bg'); if (!bg) return; bg.className = 'lgx-bg'; bg.parentNode.classList.remove('photo'); bg.removeAttribute('style'); bg.innerHTML = '';
     if (typeof LGT !== 'undefined' && LGT.mount(bg, $('.lgx-card'))) bg.parentNode.classList.add('tank'); else bg.innerHTML = LG.sceneSvg(LG.rays(now.getHours())); };
   /* a wallpaper fades in once it has loaded; one that cannot load gives way to the tank */
-  if (!photo) tank();
+  /* the picture of the day; a page left open overnight takes the new day's */
+  let day = ''; const nature = () => { const bg = $('.lgx-bg'); if (!bg || day === today()) return; day = today(); const n = dayPic(day);
+    bg.parentNode.className = 'lgx nat n' + n; bg.innerHTML = `<div class="lgx-pic dpic b${n}"></div>`; picMove(bg.firstChild); };
+  if (nat) nature(); else if (!photo) tank();
   else { const im = new Image(); im.onload = () => { const bg = $('.lgx-bg.photo'); if (bg) bg.classList.add('in'); }; im.onerror = tank; im.src = photo; }
   const card = $('#lf'), un = $('#un'), pw = $('#pw'), caps = $('#lgxCaps');
   (last ? pw : setup ? $('#nm') : un).focus();
   /* the time pill and the greeting follow the clock while the page stays open */
-  LGX.t = setInterval(() => { const c = $('#lgxClock'); if (!c) return clearInterval(LGX.t); const d = new Date(); c.textContent = LG.pill(d); const h = $('#lgxHi'); if (h && !setup) h.textContent = LG.greet(d.getHours()); }, 30000);
+  LGX.t = setInterval(() => { const c = $('#lgxClock'); if (!c) return clearInterval(LGX.t); const d = new Date(); c.textContent = LG.pill(d); const h = $('#lgxHi'); if (h && !setup) h.textContent = LG.greet(d.getHours()); if (nat) nature(); }, 30000);
   $('#eye').addEventListener('click', () => { const show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; $('#eye').setAttribute('aria-label', show ? 'Hide password' : 'Show password'); $('#eye').title = show ? 'Hide password' : 'Show password'; });
   const capsCheck = e => { if (e.getModifierState) caps.hidden = !e.getModifierState('CapsLock'); };
   pw.addEventListener('keydown', capsCheck); pw.addEventListener('keyup', capsCheck);

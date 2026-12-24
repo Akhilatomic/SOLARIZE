@@ -209,7 +209,7 @@ function stgFlash(el) { /* show where the found setting lives */
   el.classList.remove('stg-flash'); void el.offsetWidth; el.classList.add('stg-flash'); setTimeout(() => el.classList.remove('stg-flash'), 1900);
 }
 /* Sign-in wallpapers (owner 2026-12-06; design docs/superpowers/specs/2026-12-06-signin-wallpapers-design.md): Settings › Company ›
-   Sign-in screen shows the goldfish tank (built in, on/off only) and every uploaded photo (on/off, darkness 0-80, delete to the Recycle
+   Sign-in screen shows the nature pictures (owner 2026-12-24; while on, they are shown instead of the rest), the goldfish tank (both built in, on/off only) and every uploaded photo (on/off, darkness 0-80, delete to the Recycle
    bin). Admins add several at once (button, the "Add" tile or files dropped on the card); each photo is shrunk here first (longest
    side 2560 px, JPEG) so the sign-in page opens fast on phones. Server: settings/walls|wall_add|wall_set|wall_del (api/ops.php). */
 const SWP = { max: 20, busy: false };
@@ -225,21 +225,21 @@ async function swpShrink(f) {
 }
 const swpPick = () => new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'image/jpeg,image/png,image/webp'; i.onchange = () => res([...i.files]); i.click(); });
 function swpTile(w, n, adm) {
-  const dis = adm ? '' : ' disabled', tank = w.id === 'tank';
-  const sw = `<label class="sw swp-sw" title="${tank ? 'Show the goldfish tank' : 'Show this wallpaper'}"><input type="checkbox" data-on${w.shown ? ' checked' : ''}${dis} aria-label="${tank ? 'Goldfish tank' : 'Wallpaper ' + n} on"><span class="swt"></span></label>`;
-  const at = tank ? null : new Date(String(w.created).replace(' ', 'T') + 'Z'), full = tank ? 'Built in · swims after the pointer' : 'Added ' + dfmt(DF.dmy, at) + (w.added_by ? ' by ' + w.added_by : '');
-  const short = tank ? 'Built in' : 'Added ' + dfmt(at.getFullYear() === new Date().getFullYear() ? DF.dm : DF.dmy, at);
+  const dis = adm ? '' : ' disabled', tank = w.id === 'tank', nat = w.id === 'nature', own = !tank && !nat, nm = tank ? 'Goldfish tank' : nat ? 'Nature pictures' : 'Wallpaper ' + n;
+  const sw = `<label class="sw swp-sw" title="${tank ? 'Show the goldfish tank' : nat ? 'Show the nature picture of the day' : 'Show this wallpaper'}"><input type="checkbox" data-on${w.shown ? ' checked' : ''}${dis} aria-label="${nm} on"><span class="swt"></span></label>`;
+  const at = !own ? null : new Date(String(w.created).replace(' ', 'T') + 'Z'), full = tank ? 'Built in · swims after the pointer' : nat ? 'Built in · six pictures, another one every day, the same as on the dashboard' : 'Added ' + dfmt(DF.dmy, at) + (w.added_by ? ' by ' + w.added_by : '');
+  const short = tank ? 'Built in' : nat ? 'Another one every day' : 'Added ' + dfmt(at.getFullYear() === new Date().getFullYear() ? DF.dm : DF.dmy, at);
   return `<div class="swp-t${w.shown ? '' : ' off'}" data-id="${esc(w.id)}">
-    <div class="swp-im${tank ? ' tank' : ''}"><img src="${esc(tank ? 'assets/login/tank-still.jpg' : w.url)}" alt="" loading="lazy" decoding="async">${tank ? '' : `<i class="swp-dim" style="opacity:${w.dim / 100}"></i>`}<span class="swp-off">Off</span>
-      ${adm && !tank ? `<button type="button" class="swp-del" data-del title="Delete this wallpaper" aria-label="Delete wallpaper ${n}"><i class="i i-trash"></i></button>` : ''}</div>
-    <div class="swp-row"><div class="swp-nm" title="${esc(full)}"><b>${tank ? 'Goldfish tank' : 'Wallpaper ' + n}</b><small>${esc(short)}</small></div>${sw}</div>
-    ${tank ? '' : `<div class="swp-dk"><div class="swp-dkh"><label for="swpd${w.id}">Darkness</label><output for="swpd${w.id}">${w.dim}%</output></div><input type="range" id="swpd${w.id}" min="0" max="80" step="5" value="${w.dim}" data-dim${dis}></div>`}</div>`;
+    <div class="swp-im${tank ? ' tank' : ''}"><img src="${esc(tank ? 'assets/login/tank-still.jpg' : nat ? 'assets/dash-bg1.svg?v=1800700000' : w.url)}" alt="" loading="lazy" decoding="async">${!own ? '' : `<i class="swp-dim" style="opacity:${w.dim / 100}"></i>`}<span class="swp-off">Off</span>
+      ${adm && own ? `<button type="button" class="swp-del" data-del title="Delete this wallpaper" aria-label="Delete wallpaper ${n}"><i class="i i-trash"></i></button>` : ''}</div>
+    <div class="swp-row"><div class="swp-nm" title="${esc(full)}"><b>${nm}</b><small>${esc(short)}</small></div>${sw}</div>
+    ${!own ? '' : `<div class="swp-dk"><div class="swp-dkh"><label for="swpd${w.id}">Darkness</label><output for="swpd${w.id}">${w.dim}%</output></div><input type="range" id="swpd${w.id}" min="0" max="80" step="5" value="${w.dim}" data-dim${dis}></div>`}</div>`;
 }
 async function swpLoad(adm) {
   const g = $('#swpgrid'); if (!g) return;
   const d = await api('settings', 'walls'); SWP.max = d.max || 20;
   const walls = d.walls || [], room = walls.length < SWP.max;
-  g.innerHTML = swpTile({ id: 'tank', shown: d.tank }, 0, adm) + walls.map((w, i) => swpTile(w, i + 1, adm)).join('')
+  g.innerHTML = swpTile({ id: 'nature', shown: d.nature }, 0, adm) + swpTile({ id: 'tank', shown: d.tank }, 0, adm) + walls.map((w, i) => swpTile(w, i + 1, adm)).join('')
     + (adm && room ? `<button type="button" class="swp-t swp-new" data-add><i class="i i-plus"></i><b>Add wallpapers</b><small>${walls.length ? `${walls.length} of ${SWP.max}` : 'Several at once, or drop photos here'}</small></button>` : '');
   const add = $('#swpadd'); if (add) { add.disabled = !room; add.title = room ? '' : `Up to ${SWP.max} wallpapers — delete one first`; }
 }
@@ -272,7 +272,7 @@ async function swpInit(adm) {
   try { await swpLoad(adm); } catch (e) { const g = $('#swpgrid'); if (g) g.innerHTML = `<p class="mut">${esc((e && (e.error || e.message)) || 'The wallpapers could not be loaded.')}</p>`; return; }
   const g = $('#swpgrid'), card = $('#stg-login'); if (!g || !adm) return;
   const id = el => el.closest('.swp-t').dataset.id;
-  const set = (wid, body) => api('settings', 'wall_set', { id: wid === 'tank' ? 'tank' : +wid, ...body });
+  const set = (wid, body) => api('settings', 'wall_set', { id: wid === 'tank' || wid === 'nature' ? wid : +wid, ...body });
   $('#swpadd').onclick = async () => swpUpload(await swpPick(), adm);
   g.addEventListener('click', async e => {
     if (e.target.closest('[data-add]')) return swpUpload(await swpPick(), adm);
@@ -285,7 +285,7 @@ async function swpInit(adm) {
     if (t.matches('[data-on]')) {
       try { await set(id(t), { shown: t.checked ? 1 : 0 }); tile.classList.toggle('off', !t.checked);
         const any = $$('#swpgrid [data-on]').some(x => x.checked);
-        toast(any ? (tile.dataset.id === 'tank' ? `Goldfish tank ${t.checked ? 'on' : 'off'}` : `Wallpaper ${t.checked ? 'on' : 'off'}`) : 'Nothing is on — the goldfish tank shows'); }
+        toast(any ? (tile.dataset.id === 'nature' ? (t.checked ? 'Nature pictures on' : 'Nature pictures off, the others show in turn') : tile.dataset.id === 'tank' ? `Goldfish tank ${t.checked ? 'on' : 'off'}` : `Wallpaper ${t.checked ? 'on' : 'off'}`) : 'Nothing is on — the goldfish tank shows'); }
       catch (x) { t.checked = !t.checked; }
     } else if (t.matches('[data-dim]')) { try { await set(id(t), { dim: +t.value }); toast('Darkness saved'); } catch (x) { await swpLoad(adm); } }
   });
@@ -333,7 +333,7 @@ function stgPanes(adm) {
        <div id="stgbank"><p class="mut">Loading…</p></div></div>
       <div class="card" id="stg-navy"><h3>Navy look</h3><p class="stg-hint">For everyone who uses the CRM. Quotations, bills and other printed papers do not change.</p>
        <label class="stg-mod"><span><b>Use the navy look</b><small>Navy menu and buttons, white panels, calm colours. Switch it off to go back to the plain look.</small></span><span class="sw"><input type="checkbox" role="switch" id="s-navy" ${S.navy ? 'checked' : ''} ${dis} aria-label="Use the navy look"><span class="swt"></span></span></label></div>
-      <div class="card" id="stg-login"><div class="swp-hd"><div><h3>Sign-in screen</h3><p class="stg-hint">Wallpapers: each time the sign-in page opens, a device shows the next one that is on. Wide landscape photos work best (JPG, PNG or WebP); they are made lighter before they upload so the page opens fast on phones.</p></div>
+      <div class="card" id="stg-login"><div class="swp-hd"><div><h3>Sign-in screen</h3><p class="stg-hint">While Nature pictures is on, the sign-in page shows the picture of the day and nothing else. Switch it off to show the others: each time the sign-in page opens, a device shows the next one that is on. Wide landscape photos work best (JPG, PNG or WebP); they are made lighter before they upload so the page opens fast on phones.</p></div>
         ${adm ? '<button class="btn sec" id="swpadd"><i class="i i-upload"></i> Add wallpapers</button>' : ''}</div>
        <div class="swp-bar" id="swpbar" role="status" aria-live="polite" hidden></div>
        <div class="swp-grid" id="swpgrid"><p class="mut">Loading…</p></div>

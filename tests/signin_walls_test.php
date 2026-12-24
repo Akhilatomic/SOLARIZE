@@ -81,6 +81,14 @@ chk(($brand()['tank'] ?? null) === false, 'the goldfish tank can be switched off
 call($admin, 'settings', 'wall_set', ['id' => $id1, 'shown' => 1]);
 chk(call($admin, 'settings', 'wall_set', ['id' => 999999, 'shown' => 1])['_code'] === 404, 'an unknown wallpaper is 404');
 
+/* the pictures of the day (owner 2026-12-24): on from the start, on or off only, admin only; the rest stays as it was */
+chk(($brand()['nature'] ?? null) === true && ($walls()['nature'] ?? null) === true, 'the nature pictures are on from the start');
+chk(call($sales, 'settings', 'wall_set', ['id' => 'nature', 'shown' => 0])['_code'] === 403, 'a non-admin cannot switch them off');
+call($admin, 'settings', 'wall_set', ['id' => 'nature', 'shown' => 0]); $b = $brand();
+chk($b['nature'] === false && $b['tank'] === false && count($b['walls']) === 2, 'switched off; the tank switch and the wallpapers are untouched');
+call($admin, 'settings', 'save', ['key' => 'login', 'value' => ['tagline' => 'x', 'nature' => 1]]);
+chk(($brand()['nature'] ?? null) === false, 'saving the tagline leaves the switch alone');
+call($admin, 'settings', 'wall_set', ['id' => 'nature', 'shown' => 1]);
 /* the tagline save keeps the tank switch */
 call($admin, 'settings', 'save', ['key' => 'login', 'value' => ['tagline' => '  Max speed CRM  ', 'tank' => 1, 'bg' => 'x.png']]);
 $b = $brand();
