@@ -171,7 +171,7 @@ async function refreshNotifs() {
   if (APPLITE && ids.length) appCall('seenAlert', String(Math.max(...ids.map(Number)))); /* Android app: no second announcement by its background check */
   if (DISC.seen) { const fresh = DISC.notifs.filter(n => !DISC.seen.includes(n.id));
     if (!FRAME) fresh.slice(0, 3).forEach(n => DISC_MAIL[n.kind] ? toast(DISC_MAIL[n.kind] + ' · ' + n.text, n.kind === 'mail_fail', () => { location.hash = discMailGo(n); }) : DISC_QS[n.kind] ? discQsToast(n) : discIsD(n) ? discTyToast(n.kind === 'mention' ? `${n.from_name} tagged you · ${n.customer_name}` : n.text, n.disc_type, discTgt(n)) : toast(n.text));
-    if (fresh.length && !FRAME && typeof SOUND !== 'undefined' && SOUND) try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 990; g.gain.setValueAtTime(.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(.12, a.currentTime + .02); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .4); o.start(); o.stop(a.currentTime + .4); } catch (e) { }
+    if (fresh.length && !FRAME) dropSound();
     fresh.filter(n => n.kind === 'feas').slice(0, 3).forEach(n => discDesk('Feasibility expiry', n.text, '#/fees/feasibility'));
     fresh.filter(n => n.kind === 'dup').slice(0, 3).forEach(n => discDesk('Duplicate lead', String(n.text).replace(/^Duplicate: (.)/, (_, x) => x.toUpperCase()), n.lead_id ? () => leadModal(n.lead_id) : '#/customers/' + n.customer_id));
     fresh.filter(n => n.kind === 'exec').slice(0, 3).forEach(n => discDesk('Project execution', n.text, '#/customers/' + n.customer_id));

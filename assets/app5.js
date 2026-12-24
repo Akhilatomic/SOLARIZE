@@ -230,7 +230,7 @@ function startCal() {
         seen.push(key); const msg = e.title + ' — ' + hm(e.start.slice(11, 16)) + (e.location ? ' · ' + e.location : '');
         toast('Reminder: ' + msg, false, false);
         try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Solarize reminder', { body: msg, icon: 'assets/logo.png' }); } catch (x) { }
-        try { if (SOUND) { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 660; g.gain.setValueAtTime(.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(.12, a.currentTime + .02); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .6); o.start(); o.stop(a.currentTime + .6); } } catch (x) { }
+        dropSound();
       }
     }
     try { sessionStorage.calSeen = JSON.stringify(seen.slice(-200)); } catch (e) { }
