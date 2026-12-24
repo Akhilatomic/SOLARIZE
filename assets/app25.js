@@ -441,8 +441,9 @@ async function kdPdf() {
     const bytes = await kdBuild(doc, s.vals, s.g); /* build first (it refuses overflow): a failed template fetch or build stores nothing */
     const r = canW(KB().perm) ? await kdSaveDoc(s) : null;
     kdSaveFile(bytes, name);
-    const kept = await docKeep(s.id, kdGen(KDS.book) + ':' + doc, kdLabel(KDS.book) + ' · ' + KD.DOCS[doc].file, name, bytes); /* a copy for the project's KSEB documents tab (not the customer's Documents page) */
-    toast(name + ' downloaded' + (kept ? ' · copy kept on the project’s KSEB documents tab' : '') + kdFilledNote(doc, r));
+    const kept = await docKeep(s.id, kdGen(KDS.book) + ':' + doc, kdLabel(KDS.book) + ' · ' + KD.DOCS[doc].file, name, bytes); /* a copy for the project's KSEB documents tab; the vendor-customer agreement also shows on the customer's Documents page */
+    const inDocs = kdGen(KDS.book) + ':' + doc === 'bank:bag';
+    toast(name + ' downloaded' + (kept ? (inDocs ? ' · saved in the customer’s Documents' : ' · copy kept on the project’s KSEB documents tab') : inDocs ? ' · it could NOT be saved in the customer’s Documents, try again' : '') + kdFilledNote(doc, r), inDocs && !kept);
   } catch (e) { kdErr(e); }
   finally { KDS.busy = false; b.innerHTML = old; b.disabled = !!(KDS.lay[doc] || {}).overflow; }
 }
@@ -487,7 +488,7 @@ function ksebDocsTab(p, wc) {
   const nSaved = list.filter(t => papers[kdGen(t[0]) + ':' + t[1]]).length, files = p.files || [], nUp = files.filter(f => f.kind === 'kseb').length;
   const card = ([book, k, name]) => { const f = papers[kdGen(book) + ':' + k], left = f ? docLeft(f) : 0, keep = f ? docDays(f) : 0, canMake = canR(KD_BOOKS[book].perm);
     return `<div class="ksd-p ${f ? 'on' : ''}"><span class="ksd-ic"><i class="i i-${f ? 'file' : 'clock'}"></i></span><div class="ksd-t"><b>${esc(name)}${book === 'bank' ? ' <span class="ksd-bk">Bank</span>' : book === 'mnre' ? ' <span class="ksd-bk">MNRE</span>' : ''}</b>
-      ${f ? `<small>Saved ${dmy(f.created)}${f.user ? ' · ' + esc(f.user) : ''}</small><small class="${left <= 30 ? 'dexp' : 'mut'}" title="Kept ${keep} days from the day it was saved, then moved to the Recycle bin. Making the paper again starts a new ${keep} days.">${left > 0 ? left + ' days left' : 'Due for deletion'}</small>` : '<small class="mut">Not made yet</small>'}</div>
+      ${f ? `<small>Saved ${dmy(f.created)}${f.user ? ' · ' + esc(f.user) : ''}</small><small class="${left <= 30 ? 'dexp' : 'mut'}" title="${keep ? `Kept ${keep} days from the day it was saved, then moved to the Recycle bin. Making the paper again starts a new ${keep} days.` : 'Kept until someone deletes it. It is on the customer’s Documents page too.'}">${!keep ? 'Kept until deleted' : left > 0 ? left + ' days left' : 'Due for deletion'}</small>` : '<small class="mut">Not made yet</small>'}</div>
       <div class="ksd-a">${f ? `<a class="ib" href="api.php?m=files&a=get&id=${f.id}&v=1" target="_blank" rel="noopener" title="View the saved PDF" aria-label="View ${esc(name)}"><i class="i i-eye"></i></a><a class="ib" href="api.php?m=files&a=get&id=${f.id}&dl=1" title="Download the saved PDF" aria-label="Download ${esc(name)}"><i class="i i-download"></i></a>` : ''}
         ${canMake ? (f ? `<button type="button" class="ib" data-kdgo="${k}" data-kdbook="${book}" title="Modify — open the paper, change it and save it again" aria-label="Modify ${esc(name)}"><i class="i i-pencil"></i></button>` : `<button type="button" class="btn sm sec" data-kdgo="${k}" data-kdbook="${book}">Make</button>`) : ''}
         ${f && canW('files') ? `<button type="button" class="ib ksd-del" data-kddel="${f.id}" data-kdname="${esc(name)}" title="Delete the saved copy (it goes to the Recycle bin; the paper can be made again)" aria-label="Delete the saved ${esc(name)}"><i class="i i-trash"></i></button>` : ''}</div></div>`; };

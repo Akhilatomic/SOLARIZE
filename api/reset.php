@@ -65,7 +65,7 @@ function handle_reset($a) {
     $db->exec("UPDATE leads SET customer_id=NULL, status=CASE WHEN status='Won' THEN 'Contacted' ELSE status END"); // leads stay; links to deleted customers removed
     $db->exec('UPDATE referrers SET customer_id=NULL WHERE customer_id IS NOT NULL'); $db->exec('DELETE FROM notifs WHERE ref_id IS NOT NULL'); /* referrers stay as people (the leads keep who referred them); the rewards went with the customers */
     if (!empty($o['audit'])) $db->exec('DELETE FROM audit_log');
-    if (!empty($o['datasheets'])) $db->exec('DELETE FROM datasheets');
+    if (!empty($o['datasheets'])) { $db->exec('DELETE FROM datasheets'); $db->exec("DELETE FROM ds_marks WHERE kind='f'"); } /* the file numbers start again: old stars must not land on new files */
     if (!empty($o['settings'])) $db->exec("DELETE FROM settings WHERE k NOT IN ('meta_cfg','meta_state','v1_migrated','pipe_v2')");
     if (!empty($o['users'])) { $db->prepare('DELETE FROM users WHERE id<>?')->execute([uid()]); $db->prepare('DELETE FROM mail_accounts WHERE user_id<>?')->execute([uid()]); /* their saved email passwords go too */ $db->exec('UPDATE leads SET assigned_to=NULL, claimed_at=\'\' WHERE assigned_to IS NOT NULL'); }
     try { $db->exec("DELETE FROM sqlite_sequence WHERE name IN ('customers','projects','quotes','quote_log','payments','checklist','files','project_steps','services','events','notes','messages'" . (!empty($o['datasheets']) ? ",'datasheets'" : '') . ')'); } catch (Throwable $e) { }

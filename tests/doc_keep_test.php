@@ -50,7 +50,7 @@ chk($r['_code'] === 200 && ($r['life'] ?? null) === 200 && count($f) === 1, 'a K
 chk(($f[0]['item'] ?? '') === 'Work Completion Report' && ($f[0]['name'] ?? '') === 'Work Completion Report - Keep Test One.pdf' && ($f[0]['kind'] ?? '') === 'gen' && (int)$f[0]['life'] === 200, 'title, file name, kind and 200 days are stored');
 $g = call($admin, 'files', 'get', null, '&id=' . $f[0]['id']);
 chk($g['_code'] === 200 && strpos($g['_text'] ?? '', '%PDF-') === 0, 'the kept copy opens as a PDF');
-foreach ([['bank:bfr', 120], ['quote:17', 120], ['receipt:5', 120], ['tax', 0], ['warranty', 0]] as [$gen, $life]) {
+foreach ([['bank:bfr', 120], ['quote:17', 120], ['receipt:5', 120], ['bank:bag', 0], ['tax', 0], ['warranty', 0]] as [$gen, $life]) {
   $r = keep($admin, $cid, $gen, 'Paper ' . $gen, 'paper.pdf'); $f = $byGen($cid, $gen);
   chk($r['_code'] === 200 && ($r['life'] ?? null) === $life && count($f) === 1 && (int)$f[0]['life'] === $life, "$gen is kept " . ($life ? "$life days" : 'until deleted'));
 }
@@ -64,6 +64,10 @@ chk(!is_file(dirname($dbPath) . '/uploads/' . $oldPath) && !$db->query("SELECT C
 keep($admin, $cid2, 'kseb:wcr', 'Work Completion Report', 'two.pdf'); keep($admin, $cid, 'quote:18', 'Quotation 18', 'q18.pdf');
 chk(!in_array('kseb:wcr', $shown($cid), true) && !in_array('bank:bfr', $shown($cid), true) && in_array('quote:17', $shown($cid), true) && in_array('tax', $shown($cid), true), 'the Documents page lists the quotation and the tax bill, not the KSEB / bank papers');
 chk(count($byGen($cid, 'kseb:wcr')) === 1 && count($byGen($cid2, 'kseb:wcr')) === 1 && count($byGen($cid, 'quote:17')) === 1 && count($byGen($cid, 'quote:18')) === 1, 'each customer and each quotation keeps its own copy');
+
+chk(in_array('bank:bag', $shown($cid), true), 'the vendor-customer agreement is on the Documents page');
+$other = array_filter(call($admin, 'customers', 'get', null, '&id=' . $cid2)['files'] ?? [], fn($f) => ($f['gen'] ?? '') === 'bank:bag');
+chk(!$other, 'and only on its own customer\'s');
 
 /* 3. what is refused */
 chk(keep($admin, $cid, 'party', 'x', 'x.pdf')['_code'] === 400 && keep($admin, $cid, 'kseb:../x', 'x', 'x.pdf')['_code'] === 400 && keep($admin, $cid, '', 'x', 'x.pdf')['_code'] === 400, 'an unknown paper is refused');
@@ -101,12 +105,15 @@ chk($dId && $life($dId) === null, 'another upload keeps the usual 365 days');
 $age = function ($id, $days) use ($db) { $db->prepare("UPDATE files SET created=datetime('now', ?) WHERE id=?")->execute(['-' . $days . ' days', $id]); };
 $id = fn($gen) => (int)$byGen($cid, $gen)[0]['id'];
 $kOld = $id('kseb:wcr'); $bFresh = $id('bank:bfr'); $tax = $id('tax'); $war = $id('warranty'); $q17 = $id('quote:17');
-$age($kOld, 201); $age($bFresh, 119); $kYoung = $id('kseb:an1'); $age($kYoung, 199); $age($tax, 900); $age($war, 900); $age($q17, 400); $age($wId, 900); $age($dId, 300);
+$age($kOld, 201); $age($bFresh, 119); $kYoung = $id('kseb:an1'); $age($kYoung, 199); $bag = $id('bank:bag'); $age($bag, 4000); $age($tax, 900); $age($war, 900); $age($q17, 400); $age($wId, 900); $age($dId, 300);
 $d2 = $up('doc'); $age($d2, 366);
 $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('hk_last','0')"); call($admin, 'customers', 'get', null, '&id=' . $cid); /* any signed-in request runs the hourly upkeep */
 $has = fn($x) => (bool)$db->query('SELECT 1 FROM files WHERE id=' . (int)$x)->fetchColumn();
 chk(!$has($kOld) && !$has($q17), 'a KSEB paper older than 200 days and other made papers older than 120 days leave the Documents page');
 chk($has($bFresh), 'a made paper of 119 days stays');
+chk($has($bag), 'the vendor-customer agreement is never deleted by itself');
+$db->exec("UPDATE files SET life=120 WHERE id=$bag"); $db->exec('PRAGMA user_version=107'); call($admin, 'auth', 'status');
+chk((string)$life($bag) === '0', 'the upgrade makes agreements kept before stay too');
 chk($has($kYoung), 'a KSEB paper of 199 days stays (kept 200 days)');
 chk($has($tax) && $has($war), 'the tax bill and the warranty certificate stay however old');
 chk($has($wId), 'the uploaded warranty card stays however old');
