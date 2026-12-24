@@ -56,6 +56,8 @@ $db->exec("INSERT INTO files(customer_id,kind,item,name,path,size,life,gen) VALU
 $z = call($admin, 'acc', 'tax_zip', null, "&period=2025-05&ids=$gid,{$fy['TXF/03']['id']}");
 chk($z['_code'] === 200 && strncmp((string)($z['_text'] ?? ''), "PK\x03\x04", 4) === 0 && strpos($z['_text'], 'Tax invoice TXF-01.pdf') !== false, 'the kept PDFs come as one ZIP');
 chk(strncmp((string)(call($admin, 'files', 'zip', null, "&customer_id={$cust[0]}")['_text'] ?? ''), "PK\x03\x04", 4) === 0, 'Download all on the Documents page still gives its ZIP');
+foreach (['70', '9', '61'] as $i => $n) $bill($cust[$i], $n, '2025-05-1' . $i, ['bill_name' => 'x', 'grand' => 1]);
+chk(array_column($L('2025-05')[1]['rows'], 'number') === ['9', '61', '70'], 'listed by bill number, 9 before 61, whatever the bill dates');
 foreach ($cust as $c) call($admin, 'customers', 'delete', ['id' => $c, 'confirm' => 1]);
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

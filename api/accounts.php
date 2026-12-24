@@ -480,13 +480,15 @@ function acc_tax_calc($d) {
     'taxable' => isset($d['taxable']) ? $r2($d['taxable']) : $tx, 'tax' => isset($d['tax']) ? $r2($d['tax']) : $tt, 'grand' => isset($d['grand']) ? $r2($d['grand']) : round($tx + $tt)];
 }
 function acc_tax_rows($f, $t) {
-  return array_map(function ($g) { $d = json_decode((string)$g['data'], true) ?: [];
+  $L = array_map(function ($g) { $d = json_decode((string)$g['data'], true) ?: [];
     return ['id' => (int)$g['id'], 'customer_id' => (int)$g['customer_id'], 'customer' => $g['customer'], 'bill_name' => (string)($d['bill_name'] ?? '') ?: $g['customer'], 'gstin' => (string)($d['cust_gstin'] ?? ''),
       'number' => (string)$g['number'], 'date' => $g['issued_on'], 'filed_at' => (string)$g['filed_at'], 'filed_by' => (string)$g['filed_by'],
       'changed' => (string)$g['filed_at'] !== '' && (string)$g['updated'] > (string)$g['filed_at'] ? 1 : 0, /* an admin edited the bill after it was filed */
       'file_id' => (int)$g['file_id']] + acc_tax_calc($d); },
     rows("SELECT g.*, c.name customer, COALESCE((SELECT MAX(id) FROM files WHERE customer_id=g.customer_id AND gen='tax'),0) file_id
       FROM gen_docs g JOIN customers c ON c.id=g.customer_id WHERE g.kind='tax' AND g.issued_on >= ? AND g.issued_on <= ? AND " . cust_scope('c') . ' ORDER BY g.issued_on, g.id', [$f, $t]));
+  usort($L, fn($a, $b) => strnatcasecmp(trim($a['number']), trim($b['number']))); /* by bill number, 9 before 10 (owner 2026-12-24); the downloads follow */
+  return $L;
 }
 
 function handle_acc($a) {
