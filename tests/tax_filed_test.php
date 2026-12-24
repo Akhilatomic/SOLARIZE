@@ -52,12 +52,23 @@ $r = call($admin, 'acc', 'tax_filed', ['till' => '2025-05-31']); [$fy] = $L('fy-
 chk($r['n'] === 2 && $fy['TXF/01']['filed_at'] !== '' && $fy['TXF/02']['filed_at'] !== '' && $fy['TXF/03']['filed_at'] === '', 'marked till a date: that day included, later bills not');
 chk(call($admin, 'acc', 'tax_zip', null, "&period=2025-05&ids=$gid")['_code'] === 404, 'no PDF kept yet: a clear answer instead of an empty ZIP');
 $up = dirname($argv[2]) . '/uploads'; if (!is_dir($up)) mkdir($up, 0775, true); file_put_contents("$up/txtest.pdf", '%PDF-1.4 demo');
-$db->exec("INSERT INTO files(customer_id,kind,item,name,path,size,life,gen) VALUES({$cust[0]},'gen','Tax invoice','Tax invoice TXF-01.pdf','txtest.pdf',13,0,'tax')");
+$db->exec("INSERT INTO files(customer_id,kind,item,name,path,size,life,gen) VALUES({$cust[0]},'gen','Tax invoice TXF/01','Tax invoice TXF-01.pdf','txtest.pdf',13,0,'tax')");
 $z = call($admin, 'acc', 'tax_zip', null, "&period=2025-05&ids=$gid,{$fy['TXF/03']['id']}");
 chk($z['_code'] === 200 && strncmp((string)($z['_text'] ?? ''), "PK\x03\x04", 4) === 0 && strpos($z['_text'], 'Tax invoice TXF-01.pdf') !== false, 'the kept PDFs come as one ZIP');
 chk(strncmp((string)(call($admin, 'files', 'zip', null, "&customer_id={$cust[0]}")['_text'] ?? ''), "PK\x03\x04", 4) === 0, 'Download all on the Documents page still gives its ZIP');
 foreach (['70', '9', '61'] as $i => $n) $bill($cust[$i], $n, '2025-05-1' . $i, ['bill_name' => 'x', 'grand' => 1]);
 chk(array_column($L('2025-05')[1]['rows'], 'number') === ['9', '61', '70'], 'listed by bill number, 9 before 61, whatever the bill dates');
+// another number for a bill: bills 70, 9 and 61 belong to customers One, Two and Three
+$db->exec("UPDATE files SET item='Tax invoice 70' WHERE gen='tax' AND customer_id={$cust[0]}"); [$m] = $L('2025-05'); $id = (int)$m['70']['id'];
+chk($m['70']['file_id'] > 0, 'the PDF copy with the present number is used');
+chk(call($s1, 'acc', 'tax_number', ['id' => $id, 'number' => '64'])['_code'] === 403, 'staff cannot change a bill number');
+$r = call($admin, 'acc', 'tax_number', ['id' => $id, 'number' => ' 61 ']); chk($r['_code'] === 409 && strpos($r['error'], 'Taxfile Three') !== false, 'a number in use is refused, saying whose bill has it');
+chk(call($admin, 'acc', 'tax_number', ['id' => $id, 'number' => ' '])['_code'] === 400, 'an empty number is refused');
+call($admin, 'acc', 'tax_filed', ['id' => $id, 'filed' => 1]); $db->exec("UPDATE gen_docs SET filed_at='2025-06-10 05:00:00' WHERE id=$id");
+$r = call($admin, 'acc', 'tax_number', ['id' => $id, 'number' => ' 64 ']); [$m] = $L('2025-05');
+chk($r['_code'] === 200 && $r['number'] === '64' && isset($m['64']) && !isset($m['70']), 'the number is changed');
+chk($m['64']['changed'] === 1 && $m['64']['file_id'] === 0, 'a filed bill is flagged, and the PDF with the old number is not handed out');
+chk((json_decode((string)$db->query("SELECT data FROM plant WHERE customer_id={$cust[0]}")->fetch()['data'], true)['gst_invoice_no'] ?? '') === '64', 'Plant details has the new number');
 foreach ($cust as $c) call($admin, 'customers', 'delete', ['id' => $c, 'confirm' => 1]);
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

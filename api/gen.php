@@ -14,6 +14,12 @@ function gen_bump($no) {
 function gen_no_taken($kind, $no, $except_cid = 0) {
   return (bool)row('SELECT 1 FROM gen_docs WHERE kind=? AND lower(trim(number))=lower(trim(?)) AND customer_id<>?', [$kind, $no, (int)$except_cid]);
 }
+/* the tax bill number is also kept in the customer's Plant details */
+function tax_no_to_plant($cid, $no) {
+  [$pl] = plant_get($cid); if (($pl['gst_invoice_no'] ?? '') === $no) return;
+  $pl['gst_invoice_no'] = $no; $pl['panels'] = $pl['panels'] ?? []; $pl['inverters'] = $pl['inverters'] ?? [];
+  q('INSERT INTO plant(customer_id,data,updated,updated_by) VALUES(?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(customer_id) DO UPDATE SET data=excluded.data, updated=excluded.updated, updated_by=excluded.updated_by', [$cid, json_encode($pl, JSON_UNESCAPED_UNICODE), $_SESSION['name'] ?? '']);
+}
 // Next number: carry on from the last bill issued this financial year — typed numbers included, so after a manual "59" comes "60" —
 // else the standard series PREFIX/INV/FY/001. Never a number already used. $peek: show it without using it up.
 function gen_next_no($kind, $date, $peek = false) {
@@ -169,8 +175,7 @@ function handle_gen($a) {
       elseif (GEN_KINDS[$kind] === '') { $no = ''; q('INSERT INTO gen_docs(customer_id,kind,number,issued_on,data,updated_by) VALUES(?,?,?,?,?,?)', [$cid, $kind, '', $issued, json_encode($data, JSON_UNESCAPED_UNICODE), $_SESSION['name'] ?? '']); }
       else { $no = gen_next_no($kind, $issued); q('INSERT INTO gen_docs(customer_id,kind,number,issued_on,data,updated_by) VALUES(?,?,?,?,?,?)', [$cid, $kind, $no, $issued, json_encode($data, JSON_UNESCAPED_UNICODE), $_SESSION['name'] ?? '']); }
       if ($kind === 'tax' && !$r) q("DELETE FROM gen_docs WHERE customer_id=? AND kind='taxd'", [$cid]); /* final now: the draft has done its job */
-      if ($kind === 'tax' && $no !== '') { [$pl] = plant_get($cid); if (($pl['gst_invoice_no'] ?? '') !== $no) { $pl['gst_invoice_no'] = $no; $pl['panels'] = $pl['panels'] ?? []; $pl['inverters'] = $pl['inverters'] ?? [];
-        q('INSERT INTO plant(customer_id,data,updated,updated_by) VALUES(?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(customer_id) DO UPDATE SET data=excluded.data, updated=excluded.updated, updated_by=excluded.updated_by', [$cid, json_encode($pl, JSON_UNESCAPED_UNICODE), $_SESSION['name'] ?? '']); } }
+      if ($kind === 'tax' && $no !== '') tax_no_to_plant($cid, $no);
       if ($kind === 'warranty') kv_set('mnre_defaults', ['sign_name' => (string)($data['sign_name'] ?? ''), 'sign_desig' => (string)($data['sign_desig'] ?? ''), 'sign_phone' => (string)($data['sign_phone'] ?? '')]);
       if ($kind === 'mfr') kv_set('mfr_defaults', ['distributor' => $data['distributor'] ?? '', 'email' => $data['email'] ?? '']);
       audit($kind === 'tax' ? ($r ? 'tax_bill_edit' : 'tax_bill') : ($kind === 'mfr' ? 'mfr_warranty' : ($kind === 'wcs' ? 'warranty_status' : 'warranty_card')), 'customers', $cid, ($kind === 'wcs' ? (string)($data['status'] ?? '') : $no) . ($kind === 'tax' && isset($data['grand']) ? ' · ₹' . $data['grand'] : ''));
