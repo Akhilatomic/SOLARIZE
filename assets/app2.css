@@ -2588,4 +2588,7 @@ main .card.tw>table td{font-variant-numeric:tabular-nums}
 .nf-act{white-space:nowrap;text-align:right}.nf-act>*{vertical-align:middle}.nf-due{color:var(--orange-text);font-weight:600}
 .nf-ck{display:grid;grid-template-columns:1fr 1fr;gap:12px}.nf-op{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;background:var(--fill);border:1px solid var(--line);border-radius:12px;padding:14px;font:inherit;color:var(--text);margin:0}
 .nf-op span,.nf-op label{color:var(--muted);font-size:var(--fs-c1);margin:0}button.nf-op{cursor:pointer}button.nf-op:hover{border-color:var(--blue)}
+.nf-cn{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;width:100%;box-sizing:border-box;margin:0 0 12px;padding:10px 14px;background:none;border:1px solid var(--line);border-radius:12px;font:inherit;color:var(--text);text-align:left}
+.nf-cn span{color:var(--muted);font-size:var(--fs-c1)}.nf-cn b{font-weight:600;letter-spacing:.02em}.nf-cn em{margin-left:auto;font-style:normal;display:inline-flex;align-items:center;gap:6px;color:var(--blue-text);font-size:var(--fs-c1)}
+button.nf-cn{cursor:pointer}button.nf-cn:hover{border-color:var(--blue)}.nf-cn .btn{margin-left:auto}
 .ltf .ltf-nf{margin-left:6px}@media(max-width:560px){.nf-ck{grid-template-columns:1fr}.nf-bar #nfq,.nf-bar #nfs{max-width:none;width:100%}}
