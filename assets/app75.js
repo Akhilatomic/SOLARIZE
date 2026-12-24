@@ -34,8 +34,13 @@ async function notfeBox(l) {
 /* The result of a new transformer check */
 function nfCheckBox(l, done) {
   const m = modal(`<h2 class="u-mt0">Transformer check</h2><p class="mut u-mtn6">${esc(l.name)}${l.transformer ? ' · ' + esc(l.transformer) : ''}${l.kseb_section ? ' · ' + esc(l.kseb_section) : ''}</p>
+    ${l.consumer_no ? `<button type="button" class="nf-cn" id="nfcp" title="Click to copy"><span>Consumer number</span><b>${esc(l.consumer_no)}</b><em><i class="i i-copy"></i> Copy</em></button>`
+      : '<div class="nf-cn"><span>No consumer number saved</span><button type="button" class="btn sec sm" id="nfcn"><i class="i i-plus"></i> Add</button></div>'}
     <div class="nf-ck"><button type="button" class="nf-op" data-ok="0"><i class="i i-x"></i><b>Still no capacity</b><span>Keeps waiting; the check date is today</span></button>
     <div class="nf-op nf-yes"><i class="i i-check"></i><b>Capacity available</b><label for="nfkw">kW available (if known)</label><input id="nfkw" inputmode="decimal"><button type="button" class="btn" data-ok="1">Save as available</button></div></div>`);
+  /* the feasibility check needs the consumer number: one click copies it (owner 2026-12-24); none saved: add it, then this window opens again */
+  if ($('#nfcp', m)) $('#nfcp', m).onclick = () => copyText(l.consumer_no, 'consumer number');
+  if ($('#nfcn', m)) $('#nfcn', m).onclick = async () => { m.remove(); const r = await notfeBox({ ...l, nofeas: 1 }); if (r) done(); nfCheckBox({ ...l, ...(r || {}) }, done); };
   $$('[data-ok]', m).forEach(b => b.onclick = async () => { const ok = +b.dataset.ok; b.disabled = true;
     try { await api('notfe', 'check', { id: l.id, ok, kw: ok ? $('#nfkw', m).value : '' }); m.remove(); if (ok) NF.tab = 'ok'; toast(ok ? 'Capacity available. Now tell the customer.' : 'Check saved: still no capacity'); done(); } catch (e) { b.disabled = false; } });
 }
