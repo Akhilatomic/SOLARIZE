@@ -93,7 +93,7 @@ async function pgCustomer(id) {
     fillN[pg.key] = [filled, fs.length];
     return cells ? `<div class="pfa-s"><button class="pfa-h" data-goto="${esc(pg.key)}" title="Open this page"><span class="ovw-no">${i + 1}</span>${esc(pg.tab)}<small>${filled} of ${fs.length} filled</small><i class="i i-chev"></i></button><div class="pfa-g">${cells}</div></div>` : '';
   }).join('');
-  const allCard = `<div class="card pfc pfa${pfaHide() ? ' pfa-hide' : ''}">${ovwHead('user', 'All details', `<small class="mut ovw-hint">Click a value to copy it</small><button class="btn sec sm" id="pfaem">${pfaHide() ? 'Show empty' : 'Hide empty'}</button><button class="btn sec sm" id="pfadl" title="Copy name, address, PIN code and phone, for delivery"><i class="i i-copy"></i> Copy details</button><button class="btn sec sm" id="pfacp"><i class="i i-copy"></i> Copy all</button>`)}${allSecs}</div>`;
+  const allCard = `<div class="card pfc pfa${pfaHide() ? ' pfa-hide' : ''}">${ovwHead('user', 'All details', `<small class="mut ovw-hint">Click a value to copy it</small><button class="btn sec sm" id="pfaem">${pfaHide() ? 'Show empty' : 'Hide empty'}</button><button class="btn sec sm" id="pfadl" title="Copy name, address, PIN code and phone, for delivery"><i class="i i-copy"></i> Copy delivery address</button><button class="btn sec sm" id="pfacp"><i class="i i-copy"></i> Copy all</button>`)}${allSecs}</div>`;
   /* Location (redesign 2026-11-24): map beside the address on a wide card (stacked when narrow), values label-over-value, click to copy */
   const ml = mapsLink(c), hasPin = c.lat && c.lng;
   const lf = (l, v, cp = v) => `<div class="ovw-f"><span>${l}</span>${v ? `<button class="pfv" data-cp="${esc(cp)}" data-l="${esc(l.toLowerCase())}" title="Click to copy">${esc(v)}<i class="i i-copy"></i></button>` : '<em class="mut">—</em>'}</div>`;
@@ -157,11 +157,11 @@ async function pgCustomer(id) {
   $$('[data-cp]').forEach(b => b.onclick = e => { e.preventDefault(); copyText(b.dataset.cp, b.dataset.l || ''); b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), 900); });
   if ($('#pfaem')) $('#pfaem').onclick = e => { const on = !pfaHide(); try { localStorage.pfaHide = on ? '1' : '0'; } catch (er) { } $('.pfa').classList.toggle('pfa-hide', on); e.currentTarget.textContent = on ? 'Show empty' : 'Hide empty'; };
   if ($('#pfacp')) $('#pfacp').onclick = () => copyText(allTxt.join(String.fromCharCode(10)), 'all details');
-  /* Copy details: the delivery address to send to a distributor; the toast names what is not filled in */
+  /* Copy delivery address: name, address, PIN code and phone, to send to a distributor; the toast names what is not filled in */
   if ($('#pfadl')) $('#pfadl').onclick = () => {
     const rows = [['name', '', c.name], ['address', '', c.address], ['PIN code', 'PIN: ', c.pincode], ['phone', 'Phone: ', c.phone]].map(([l, pre, v]) => [l, pre, v && !pfMasked(v) ? pfaLine(v).replace(/,(\s*,)+/g, ',') : '']);
     const miss = rows.filter(x => !x[2]).map(x => x[0]);
-    copyText(rows.filter(x => x[2]).map(x => x[1] + x[2]).join(String.fromCharCode(10)), 'delivery details' + (miss.length ? ' · missing: ' + miss.join(', ') : ''));
+    copyText(rows.filter(x => x[2]).map(x => x[1] + x[2]).join(String.fromCharCode(10)), 'delivery address' + (miss.length ? ' · missing: ' + miss.join(', ') : ''));
   };
   // location sharing
   const locText = () => `${c.name}${c.landmark ? ' — ' + c.landmark : ''}\n${[c.address, c.district].filter(Boolean).join(', ')}\n${ml}`;
