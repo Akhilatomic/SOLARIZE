@@ -1,7 +1,7 @@
 /* Accounts › Tax bill (assets/app76.js; owner 2026-12-24): every final tax bill of the chosen month or financial year with its number,
    downloads for the GST return (lists for Excel, the bills as PDF in one ZIP) and a mark for the bills already filed: one by one, or all
    up to a date. Data: acc/ac_tax, acc/tax_filed, acc/tax_zip (api/accounts.php). Uses the Accounts helpers of app33.js. */
-const ACTX = { q: '', st: '' };
+const ACTX = { q: '', st: '', desc: false }; /* desc: bill numbers from the highest down (owner 2026-12-24) */
 const acTaxB2b = r => r.gstin ? 'B2B' : 'B2C', acTaxPos = r => r.inter ? 'Other state' : '32-Kerala';
 /* [CGST, SGST, IGST] of an amount of tax; the two halves always add up */
 const acTaxSplit = (r, t) => { t = ACC.r2(t); if (r.inter) return [0, 0, t]; const c = ACC.r2(t / 2); return [c, ACC.r2(t - c), 0]; };
@@ -27,12 +27,12 @@ ACCT_TABS.tax = async (box, P) => {
   const load = () => api('acc', 'ac_tax', undefined, acPer(P)), w = canW('accounts'), pdf = canR('files') && canR('customers');
   let d = await load(); if (!box.isConnected) return;
   box.innerHTML = `<div class="acx-view"><div class="acx-tiles" data-tx-tiles></div>
-    <div class="bar acx-fbar"><div class="tabs" data-tx-st></div><input type="search" data-tx-q placeholder="Search bill no., customer, GSTIN…" value="${esc(ACTX.q)}" autocomplete="off" aria-label="Search tax bills"><span class="sp"></span>
+    <div class="bar acx-fbar"><div class="tabs" data-tx-st></div><input type="search" data-tx-q placeholder="Search bill no., customer, GSTIN…" value="${esc(ACTX.q)}" autocomplete="off" aria-label="Search tax bills"><button type="button" class="btn sec sm acx-txs" data-tx-ord></button><span class="sp"></span>
       ${w ? '<button type="button" class="btn sec sm" data-tx-till><i class="i i-check"></i> Mark filed till…</button>' : ''}<button type="button" class="btn sm" data-tx-dl aria-haspopup="menu"><i class="i i-download"></i> Download</button></div>
-    <div class="card tw"><table class="acx-tx" data-min="1040"><thead><tr><th>Bill no.</th><th>Date</th><th>Customer</th><th class="num">Taxable value</th><th class="num">GST</th><th class="num">Bill total</th><th>GST filing</th><th><span class="acx-sr">Actions</span></th></tr></thead><tbody></tbody></table></div>
+    <div class="card tw"><table class="acx-tx" data-min="1040"><thead><tr><th data-tx-th><button type="button" class="acx-txo" data-tx-ord>Bill no.</button></th><th>Date</th><th>Customer</th><th class="num">Taxable value</th><th class="num">GST</th><th class="num">Bill total</th><th>GST filing</th><th><span class="acx-sr">Actions</span></th></tr></thead><tbody></tbody></table></div>
     <p class="acx-note">Final tax bills dated in ${esc(P.label)}; drafts are not listed. Download gives the bills shown here. Confirm the figures with your accountant before filing.</p></div>`;
   const tb = $('table', box), sum = (L, k) => ACC.r2(L.reduce((s, r) => s + (+r[k] || 0), 0));
-  const list = () => { const q = acQ(ACTX.q); return d.rows.filter(r => (!ACTX.st || (ACTX.st === 'filed') === !!r.filed_at) && q.every(t => [r.number, r.customer, r.bill_name, r.gstin, acDt(r.date)].join(' ').toLowerCase().includes(t))); };
+  const list = () => { const q = acQ(ACTX.q); return (ACTX.desc ? [...d.rows].reverse() : d.rows).filter(r => (!ACTX.st || (ACTX.st === 'filed') === !!r.filed_at) && q.every(t => [r.number, r.customer, r.bill_name, r.gstin, acDt(r.date)].join(' ').toLowerCase().includes(t))); };
   const rowHtml = r => { const [c, s, i] = acTaxSplit(r, r.tax);
     return `<tr data-id="${r.id}"><td><b>${esc(r.number)}</b></td><td>${acDt(r.date)}</td><td class="acx-cn"><a href="#/customers/${r.customer_id}">${esc(r.bill_name)}</a>${r.gstin ? `<small class="acx-cp">GSTIN ${esc(r.gstin)}</small>` : ''}</td>
       <td class="num">${inr2(r.taxable)}</td><td class="num" title="${r.inter ? 'IGST ' + inr2(i) : `CGST ${inr2(c)} + SGST ${inr2(s)}`}">${inr2(r.tax)}</td><td class="num">${inr2(r.grand)}</td>
@@ -45,6 +45,10 @@ ACCT_TABS.tax = async (box, P) => {
     $('[data-tx-st]', box).innerHTML = [['', 'All', R.length], ['open', 'Not filed', nf.length], ['filed', 'Filed', R.length - nf.length]].map(([k, l, n]) => `<button type="button" data-st="${k}" class="${ACTX.st === k ? 'on' : ''}">${l} (${n})</button>`).join('');
     $$('[data-st]', box).forEach(b => b.onclick = () => { ACTX.st = b.dataset.st; draw(); });
     acFill(tb, list(), rowHtml, R.length ? 'Nothing matches.' : `No tax bill is dated in ${esc(P.label)}.`); };
+  /* the order of the bill numbers: the heading, or a button in the bar where the table is shown as cards and has no heading */
+  const ord = () => { $('[data-tx-th]', box).setAttribute('aria-sort', ACTX.desc ? 'descending' : 'ascending'); $('.acx-txs', box).textContent = `Bill no. ${ACTX.desc ? '↓' : '↑'}`;
+    $$('[data-tx-ord]', box).forEach(b => b.title = ACTX.desc ? 'Highest number first. Click for lowest first' : 'Lowest number first. Click for highest first'); };
+  $$('[data-tx-ord]', box).forEach(b => b.onclick = () => { ACTX.desc = !ACTX.desc; ord(); draw(); }); ord();
   const reload = async () => { try { d = await load(); } catch (e) { return; } draw(); };
   $('[data-tx-q]', box).oninput = debounce(e => { ACTX.q = $('[data-tx-q]', box).value; draw(); }, 120);
   tb.onclick = async e => { const b = e.target.closest('[data-tx]'), tr = b && b.closest('tr[data-id]'), r = tr && d.rows.find(x => x.id === +tr.dataset.id); if (!r || b.disabled) return;
