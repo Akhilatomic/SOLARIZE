@@ -40,6 +40,10 @@ chk($on($s1, $a) !== null && $on($admin, $a) !== null && $on($s2, $a) === null, 
 call($s1, 'leads', 'save', ['id' => $a, 'name' => 'Nofe One', 'phone' => '9000033301', 'lead_type' => 'office', 'consumer_no' => '1146533011286', 'tf_status' => 'no', 'tf_kw' => '0']);
 $l = $lead($a); chk((int)$l['nofeas'] === 1 && $l['transformer'] === 'Demo Junction TR', 'saving the lead window leaves it on the page with its details');
 
+$od = fn() => (int)(call($admin, 'dashboard', '')['overdue_leads'] ?? call($admin, 'dashboard', '')['overdue'] ?? -1);
+$od0 = $od(); $db->exec("UPDATE leads SET appt='2026-01-01' WHERE id=$a"); $od1 = $od(); $db->exec("UPDATE leads SET nofeas=0 WHERE id=$a"); $od2 = $od(); $db->exec("UPDATE leads SET nofeas=1, appt='' WHERE id=$a");
+chk($od0 >= 0 && $od1 === $od0 && $od2 === $od0 + 1, 'an overdue appointment is not counted on the dashboard while the lead is on NOT-Fe');
+
 /* the claim clock stands still there */
 $db->exec("UPDATE leads SET added_by='meta', claimed_at='2020-01-01 00:00:00' WHERE id=$a"); $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('hk_last','0')"); call($s1, 'leads', 'list');
 chk((int)$lead($a)['assigned_to'] === $ids['nfone'], 'a claimed lead does not unlock while it waits');

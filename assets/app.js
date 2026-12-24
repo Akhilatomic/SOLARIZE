@@ -665,14 +665,14 @@ const dfmt = (f, d) => isNaN(d) ? 'Invalid Date' : f.format(d); // same text as 
 const dmy = s => s ? dfmt(DF.dmy, new Date(s.slice(0, 10) + 'T00:00:00')) : '';
 const isActiveLead = l => !['Won', 'Lost'].includes(l.status);
 /* Show: Active leads (the default: neither Won nor Lost) / Lost leads / Won leads / All leads, with how many of each (owner 2026-12-09) */
-const LSHOW = [['active', 'Active leads', l => isActiveLead(l) && !+l.nofeas], ['nofe', 'On NOT-Fe page', l => isActiveLead(l) && !!+l.nofeas], ['lost', 'Lost leads', l => l.status === 'Lost'], ['won', 'Won leads', l => l.status === 'Won'], ['all', 'All leads', () => true]];
+const LSHOW = [['active', 'Active leads', isActiveLead], ['lost', 'Lost leads', l => l.status === 'Lost'], ['won', 'Won leads', l => l.status === 'Won'], ['all', 'All leads', () => true]];
 /* Mark lost: asks why (optional); the lead leaves the Active list, its call-back reminder is cleared (api/claims.php leads/lost) */
 async function markLost(l) {
   const why = await askText(`Mark ${l.name || 'this lead'} as lost?\n\nIt leaves the Active leads list; you find it under Lost leads and can reopen it there.${l.callback_at ? ' Its call-back reminder is cleared.' : ''} Why was it lost? (optional)`);
   if (why === null) return false;
   await api('leads', 'lost', { id: l.id, reason: why }); toast((l.name || 'The lead') + ' marked lost · under Lost leads'); return true;
 }
-async function reopenLead(l) { await api('leads', 'reopen', { id: l.id }); toast((l.name || 'The lead') + +l.nofeas ? ' reopened · back on the NOT-Fe page' : ' reopened · back in Active leads'); return true; }
+async function reopenLead(l) { await api('leads', 'reopen', { id: l.id }); toast((l.name || 'The lead') + (+l.nofeas ? ' reopened · back on the NOT-Fe page' : ' reopened · back in Active leads')); return true; }
 const dshort = s => { if (!s) return ''; const d = new Date(s.slice(0, 10) + 'T00:00:00'); return dfmt(d.getFullYear() === new Date().getFullYear() ? DF.dm : DF.dmyy, d); };
 function apptBadge(l) {
   if (!l.appt) return '<span class="mut apnone">Not scheduled</span>';
@@ -858,7 +858,8 @@ async function unlockLead(id, mine) { if (!await ask(mine ? 'Unclaim this lead? 
 const canReassignLead = l => canW('leads') && OWN.canReassign(l.assigned_to, ME) && leadMovable(l);
 async function assignLead(l) { return !!(await reassignBox('leads', l)); } // picker in app26.js
 async function pgLeads() {
-  const [leads, camps] = await Promise.all([list('leads'), canR('ads') ? list('campaigns') : [], discSummary()]);
+  const [allLeads, camps] = await Promise.all([list('leads'), canR('ads') ? list('campaigns') : [], discSummary()]);
+  const leads = allLeads.filter(l => !(+l.nofeas && isActiveLead(l))); /* a lead moved to NOT-Fe is on that page only, in no view of this list (owner 2026-12-24); marked lost there, it is under Lost leads */
   CACHE.leads = leads; CACHE.camps = camps; const w = canW('leads');
   if (LF.ownFor !== ME.id) { LF.ownFor = ME.id; LF.own = ownView('leads') === 'me' ? 'me' : ''; } // Me / All remembered per person
   const cities = [...new Set(leads.map(l => l.city).filter(Boolean))].sort();
@@ -955,7 +956,7 @@ async function pgLeads() {
     if (a === 'sv') return svAddBox(l.customer_id ? { customer_id: l.customer_id, name: l.name } : { lead_id: l.id, name: l.name }); /* Site survey: first stage of the project */
     if (a === 'cv') return convertBox(l, r => { location.hash = '#/customers/' + r.customer_id; });
     if (a === 'oc') location.hash = '#/customers/' + l.customer_id;
-    if (a === 'nofe') { if (+l.nofeas) { location.hash = '#/notfe'; return; } if (await notfeBox(l)) route(); return; } /* no transformer capacity: waits on the NOT-Fe page (app75.js) */
+    if (a === 'nofe') { if (await notfeBox(l)) route(); return; } /* no transformer capacity: waits on the NOT-Fe page (app75.js) */
     if (a === 'feas') { if (await leadToFeas(l)) draw(); return; }
     if (a === 'qt') { sessionStorage.lead2quote = JSON.stringify({ lead_id: l.id, customer_id: l.customer_id || '', name: l.name }); location.hash = '#/quotes/new'; }
   };
@@ -972,7 +973,7 @@ async function pgLeads() {
   const closeMenu = () => { const m = $('#lmenu'); if (m) m.remove(); };
   const moreMenu = (l, btn) => {
     closeMenu();
-    const items = !l.can_edit ? [['vw', 'eye', 'View lead']] : [['vw', 'eye', 'View / edit lead'], /\d{6}/.test(l.phone || '') ? ['call', 'phone', 'Call'] : null, l.phone && !BA() ? ['wa', 'whatsapp', 'WhatsApp'] : null, ['rm', 'note', 'Add remark'], ['rh', 'clock', 'Remark history'], ['cb', 'bell', l.callback_at ? 'Call back: ' + cbWhen(l.callback_at) : 'Call back reminder'], canW('survey') ? ['sv', 'pin', 'Add to site survey'] : null, l.customer_id ? ['oc', 'user', 'Open customer'] : ['cv', 'userplus', 'Convert to customer'], l.feas != null ? ['feas', 'check', 'On feasibility list'] : ['feas', 'clipboard', 'Add to feasibility'], !l.customer_id && isActiveLead(l) ? ['nofe', 'bolt', +l.nofeas ? 'On NOT-Fe page' : 'Move to NOT-Fe'] : null, canW('quotes') ? ['qt', 'receipt', 'Create quotation'] : null, l.q_ids && canR('quotes') ? ['qv', 'file', 'Show quotation'] : null, l.can_edit && !l.customer_id && l.status !== 'Lost' ? ['lost', 'x', 'Mark lost'] : null, l.can_edit && l.status === 'Lost' ? ['reopen', 'refresh', 'Reopen lead'] : null,
+    const items = !l.can_edit ? [['vw', 'eye', 'View lead']] : [['vw', 'eye', 'View / edit lead'], /\d{6}/.test(l.phone || '') ? ['call', 'phone', 'Call'] : null, l.phone && !BA() ? ['wa', 'whatsapp', 'WhatsApp'] : null, ['rm', 'note', 'Add remark'], ['rh', 'clock', 'Remark history'], ['cb', 'bell', l.callback_at ? 'Call back: ' + cbWhen(l.callback_at) : 'Call back reminder'], canW('survey') ? ['sv', 'pin', 'Add to site survey'] : null, l.customer_id ? ['oc', 'user', 'Open customer'] : ['cv', 'userplus', 'Convert to customer'], l.feas != null ? ['feas', 'check', 'On feasibility list'] : ['feas', 'clipboard', 'Add to feasibility'], !l.customer_id && isActiveLead(l) ? ['nofe', 'bolt', 'Move to NOT-Fe'] : null, canW('quotes') ? ['qt', 'receipt', 'Create quotation'] : null, l.q_ids && canR('quotes') ? ['qv', 'file', 'Show quotation'] : null, l.can_edit && !l.customer_id && l.status !== 'Lost' ? ['lost', 'x', 'Mark lost'] : null, l.can_edit && l.status === 'Lost' ? ['reopen', 'refresh', 'Reopen lead'] : null,
       l.assigned_to && (isAdm() || l.assigned_to == ME.id) && leadMovable(l) ? ['unlock', 'lock', l.assigned_to == ME.id ? 'Unclaim (release lead)' : 'Unclaim / unlock (admin)'] : null, canReassignLead(l) ? ['assign', 'users', l.assigned_to ? 'Reassign to…' : 'Assign to…'] : null].filter(Boolean);
     const m = document.createElement('div'); m.id = 'lmenu'; m.className = 'card menu';
     m.innerHTML = items.map(([a, i, t]) => a === 'call' ? `<a href="tel:${esc(l.phone)}" data-m="call"><i class="i i-phone"></i>${t}</a>` : `<button data-m="${a}"><i class="i i-${i}"></i>${t}</button>`).join('');
