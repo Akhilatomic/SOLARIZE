@@ -222,6 +222,16 @@ function docs_zip($cid) {
     : rows('SELECT * FROM files WHERE customer_id=? AND ' . DOCS_NO_PAPERS . ' ORDER BY id', [$cid]);
   if ($kseb && !can('loans')) $fs = array_values(array_filter($fs, fn($f) => strpos((string)($f['gen'] ?? ''), 'bank:') !== 0));
   if (!$fs) fail('No documents', 404);
+  [$out, $n] = zip_files($fs);
+  audit('download_all', 'customers', $cid, $n . ' document(s)');
+  zip_send($out, preg_replace('/[^\w\- ]+/', '', $c['name']) . ($kseb ? ' - KSEB documents.zip' : ' - documents.zip'));
+}
+function zip_send($out, $fn) {
+  header_remove('Content-Type'); header('Content-Type: application/zip'); header('Content-Length: ' . strlen($out));
+  header('Content-Disposition: attachment; filename="' . $fn . '"'); echo $out; exit;
+}
+/* rows of the files table -> [the ZIP, how many files are in it]; a file missing on the disk is left out */
+function zip_files($fs) {
   $dir = dirname(__DIR__) . '/data/uploads'; $used = []; $entries = []; $out = ''; $off = 0;
   foreach ($fs as $f) {
     $p = "$dir/" . basename($f['path']); if (!is_file($p)) continue;
@@ -238,8 +248,5 @@ function docs_zip($cid) {
   $cd = '';
   foreach ($entries as [$n, $crc, $len, $dt, $o]) $cd .= pack('VvvvvVVVVvvvvvVV', 0x02014b50, 20, 20, 0x0800, 0, $dt, $crc, $len, $len, strlen($n), 0, 0, 0, 0, 0, $o) . $n;
   $out .= $cd . pack('VvvvvVVv', 0x06054b50, 0, 0, count($entries), count($entries), strlen($cd), $off, 0);
-  audit('download_all', 'customers', $cid, count($entries) . ' document(s)');
-  $fn = preg_replace('/[^\w\- ]+/', '', $c['name']) . ($kseb ? ' - KSEB documents.zip' : ' - documents.zip');
-  header_remove('Content-Type'); header('Content-Type: application/zip'); header('Content-Length: ' . strlen($out));
-  header('Content-Disposition: attachment; filename="' . $fn . '"'); echo $out; exit;
+  return [$out, count($entries)];
 }

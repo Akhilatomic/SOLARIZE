@@ -472,6 +472,7 @@ async function renderTax(box, c, id, edit) {
           const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
         } catch (e) { blob = undefined; toast('The PDF could not be made here — use Print', true); } }
       const k = await keepTax(blob); if (k) toast(dl && blob ? 'Tax bill downloaded and kept in Documents' : 'A copy of the tax bill is kept in Documents'); })(); }
+  return { keep: keepTax }; /* Accounts › Tax bill makes the PDF of a bill that has no copy yet (app76.js) */
 }
 
 // ---------------- MNRE warranty certificate, printed on the Jasper Solar letterhead ----------------

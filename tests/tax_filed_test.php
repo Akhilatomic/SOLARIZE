@@ -1,0 +1,61 @@
+<?php
+// Accounts > Tax bill (api/accounts.php ac_tax, tax_filed, tax_zip): the bills of a period, their GST amounts, the filed mark, the ZIP.
+// Usage: php tests/tax_filed_test.php http://localhost:8094 <path to data/crm.sqlite>
+$base = rtrim($argv[1] ?? 'http://localhost:8094', '/');
+$pass = 0; $fail = 0;
+function chk($ok, $label) { global $pass, $fail; if ($ok) { $pass++; echo "  ok   $label\n"; } else { $fail++; echo "  FAIL $label\n"; } }
+function actor($name) { return ['jar' => sys_get_temp_dir() . '/txjar_' . $name . '_' . getmypid() . '.txt']; }
+function call($who, $m, $a, $body = null, $qs = '') {
+  global $base;
+  $ch = curl_init("$base/api.php?m=$m&a=$a$qs"); $h = ['X-Solarize: 1'];
+  curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $who['jar'], CURLOPT_COOKIEFILE => $who['jar']]);
+  if ($body !== null) { curl_setopt($ch, CURLOPT_POST, true); $h[] = 'Content-Type: application/json'; curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body)); }
+  curl_setopt($ch, CURLOPT_HTTPHEADER, $h);
+  $txt = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  $j = json_decode((string)$txt, true); if (!is_array($j)) $j = ['_text' => $txt];
+  $j['_code'] = $code; return $j;
+}
+echo "Accounts: tax bills and GST filing\n";
+$admin = actor('admin'); $s1 = actor('s1'); $pw = 'Sunny2026pass';
+$r = call($admin, 'auth', 'setup', ['name' => 'Boss', 'username' => 'boss', 'password' => $pw]);
+if ($r['_code'] !== 200) $r = call($admin, 'auth', 'login', ['username' => 'boss', 'password' => $pw]);
+chk($r['_code'] === 200, 'admin signed in');
+$db = new PDO('sqlite:' . $argv[2]); $db->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC); $db->exec('PRAGMA busy_timeout=5000');
+call($admin, 'admin', 'user_save', ['name' => 'Sales Tx', 'username' => 'txsales', 'role' => 'sales', 'active' => 1, 'password' => $pw]); call($s1, 'auth', 'login', ['username' => 'txsales', 'password' => $pw]);
+$cust = []; foreach (['One', 'Two', 'Three'] as $i => $n) { call($admin, 'customers', 'save', ['name' => "Taxfile $n", 'phone' => '900007710' . $i, 'no_quote' => 1, 'plant_cost' => 100000]);
+  $cust[] = (int)($db->query("SELECT id FROM customers WHERE name='Taxfile $n'")->fetch()['id'] ?? 0); }
+chk(min($cust) > 0, 'three customers');
+$parts = ['total' => 217800, 'share' => 70, 'a' => ['title' => 'Supply', 'hsn' => '85414300', 'gst' => 5], 'b' => ['title' => 'Install', 'hsn' => '995461', 'gst' => 18]];
+$bill = fn($c, $no, $on, $data) => call($admin, 'gen', 'save', ['kind' => 'tax', 'customer_id' => $c, 'early' => 1, 'issued_on' => $on, 'number' => $no, 'data' => $data]);
+$ok = $bill($cust[0], 'TXF/01', '2025-05-10', ['bill_name' => 'Taxfile One', 'parts' => $parts, 'taxable' => 200000, 'tax' => 17800, 'grand' => 217800])['_code'];
+$ok2 = $bill($cust[1], 'TXF/02', '2025-05-31', ['bill_name' => 'Two Traders', 'cust_gstin' => '29ABCDE1234F1Z5', 'interstate' => 1, 'items' => [['desc' => 'Panel', 'hsn' => '85414300', 'qty' => 2, 'rate' => 1000, 'gst' => 5], ['desc' => 'More panels', 'hsn' => '85414300', 'qty' => 1, 'rate' => 500, 'gst' => 5]]])['_code'];
+$ok3 = $bill($cust[2], 'TXF/03', '2025-06-01', ['bill_name' => 'Taxfile Three', 'parts' => $parts, 'grand' => 217800])['_code'];
+chk($ok === 200 && $ok2 === 200 && $ok3 === 200, 'three final bills');
+$L = function ($per) use ($admin) { $o = []; $r = call($admin, 'acc', 'ac_tax', null, "&period=$per"); foreach ($r['rows'] ?? [] as $x) $o[$x['number']] = $x; return [$o, $r]; };
+[$may, $raw] = $L('2025-05');
+chk(isset($may['TXF/01'], $may['TXF/02']) && !isset($may['TXF/03']), 'a month lists its own bills, with their numbers');
+[$fy] = $L('fy-25-26'); chk(isset($fy['TXF/01'], $fy['TXF/03']), 'the financial year lists them all');
+$a = $may['TXF/01']; $ln = array_column($a['lines'], null, 'hsn');
+chk((float)$ln['85414300']['tv'] === 140000.0 && (float)$ln['85414300']['t'] === 7000.0 && (float)$ln['995461']['tv'] === 60000.0 && (float)$ln['995461']['t'] === 10800.0, 'Part A and Part B amounts as on the bill');
+$b = $may['TXF/02'];
+chk(count($b['lines']) === 1 && (float)$b['lines'][0]['qty'] === 3.0 && (float)$b['taxable'] === 2500.0 && (float)$b['tax'] === 125.0 && (float)$b['grand'] === 2625.0 && $b['inter'] === 1 && $b['gstin'] !== '', 'item lines add up by HSN and rate; IGST and GSTIN kept');
+$gid = (int)$a['id'];
+chk(call($s1, 'acc', 'ac_tax', null, '&period=2025-05')['_code'] === 403 && call($s1, 'acc', 'tax_filed', ['id' => $gid, 'filed' => 1])['_code'] === 403, 'sales staff cannot see or mark them');
+$r = call($admin, 'acc', 'tax_filed', ['id' => $gid, 'filed' => 1]); [$may] = $L('2025-05');
+chk($r['_code'] === 200 && $may['TXF/01']['filed_at'] !== '' && $may['TXF/01']['filed_by'] === 'Boss' && !$may['TXF/01']['changed'] && $may['TXF/02']['filed_at'] === '', 'one bill marked as filed');
+$db->exec("UPDATE gen_docs SET filed_at='2025-06-10 05:00:00' WHERE id=$gid"); $bill($cust[0], 'TXF/01', '2025-05-10', ['bill_name' => 'Taxfile One', 'parts' => $parts, 'grand' => 217800]); [$may] = $L('2025-05');
+chk($may['TXF/01']['filed_at'] !== '' && $may['TXF/01']['changed'] === 1, 'a bill edited after filing keeps its mark and is flagged');
+call($admin, 'acc', 'tax_filed', ['id' => $gid, 'filed' => 0]); [$may, $raw] = $L('2025-05');
+chk($may['TXF/01']['filed_at'] === '' && in_array('2025-05-10', $raw['open'], true), 'the mark can be taken back');
+chk(call($admin, 'acc', 'tax_filed', ['till' => '2099-01-01'])['_code'] === 400 && call($admin, 'acc', 'tax_filed', ['till' => 'x'])['_code'] === 400, 'a wrong or future date is refused');
+$r = call($admin, 'acc', 'tax_filed', ['till' => '2025-05-31']); [$fy] = $L('fy-25-26');
+chk($r['n'] === 2 && $fy['TXF/01']['filed_at'] !== '' && $fy['TXF/02']['filed_at'] !== '' && $fy['TXF/03']['filed_at'] === '', 'marked till a date: that day included, later bills not');
+chk(call($admin, 'acc', 'tax_zip', null, "&period=2025-05&ids=$gid")['_code'] === 404, 'no PDF kept yet: a clear answer instead of an empty ZIP');
+$up = dirname($argv[2]) . '/uploads'; if (!is_dir($up)) mkdir($up, 0775, true); file_put_contents("$up/txtest.pdf", '%PDF-1.4 demo');
+$db->exec("INSERT INTO files(customer_id,kind,item,name,path,size,life,gen) VALUES({$cust[0]},'gen','Tax invoice','Tax invoice TXF-01.pdf','txtest.pdf',13,0,'tax')");
+$z = call($admin, 'acc', 'tax_zip', null, "&period=2025-05&ids=$gid,{$fy['TXF/03']['id']}");
+chk($z['_code'] === 200 && strncmp((string)($z['_text'] ?? ''), "PK\x03\x04", 4) === 0 && strpos($z['_text'], 'Tax invoice TXF-01.pdf') !== false, 'the kept PDFs come as one ZIP');
+chk(strncmp((string)(call($admin, 'files', 'zip', null, "&customer_id={$cust[0]}")['_text'] ?? ''), "PK\x03\x04", 4) === 0, 'Download all on the Documents page still gives its ZIP');
+foreach ($cust as $c) call($admin, 'customers', 'delete', ['id' => $c, 'confirm' => 1]);
+echo "\n$pass passed, $fail failed\n";
+exit($fail ? 1 : 0);

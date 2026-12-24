@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 110; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 111; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -654,6 +654,9 @@ function migrate($db) {
   /* v110: the NOT-Fe page (api/notfe.php): leads.nofeas = 1 while the lead waits there for transformer capacity, and what is filled in there */
   if (!in_array('nofeas', $lc)) { try { $db->exec('ALTER TABLE leads ADD COLUMN nofeas INTEGER DEFAULT 0'); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   foreach (['pincode', 'kseb_section', 'transformer', 'nf_on', 'nf_by', 'nf_told', 'nf_told_by'] as $c) if (!in_array($c, $lc)) { try { $db->exec("ALTER TABLE leads ADD COLUMN $c TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  /* v111: Accounts > Tax bill: a tax bill (gen_docs kind 'tax') marked as filed for GST: when (UTC) and by whom ('' = not filed) */
+  $gc = array_column($db->query('PRAGMA table_info(gen_docs)')->fetchAll(), 'name');
+  foreach (['filed_at', 'filed_by'] as $c) if (!in_array($c, $gc)) { try { $db->exec("ALTER TABLE gen_docs ADD COLUMN $c TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 
