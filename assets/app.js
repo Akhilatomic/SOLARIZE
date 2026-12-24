@@ -1067,6 +1067,7 @@ function ltfBind(m, l) {
   const box = $('#ltfh', m), st = $('[data-k="tf_status"]', m), kw = $('[data-k="tf_kw"]', m), want = $('[data-k="kw"]', m);
   if (!box || !st || !kw) return;
   const draw = () => { const [tone, ic, txt] = ltfState(st.value, kw.value, want ? want.value : l.kw);
+    kw.parentElement.hidden = st.value !== 'yes'; /* the remaining kW is asked once there is capacity */
     const same = st.value === (l.tf_status || '') && String(kw.value).trim() === String(l.tf_kw || '').trim(); /* "checked by" only for the saved values */
     box.className = 'full ltf ltf-' + tone;
     box.innerHTML = `<i class="i ${ic}"></i><span>${txt}${same && l.tf_on ? ` <span class="ltf-by">Checked ${dmy(l.tf_on)}${l.tf_on.length > 10 ? ', ' + hm(l.tf_on.slice(11, 16)) : ''}${l.tf_by ? ' by ' + esc(l.tf_by) : ''}</span>` : ''}${st.value === 'no' && l.id && l.can_edit && !l.customer_id && isActiveLead(l) ? (+l.nofeas ? ' <a href="#/notfe" class="ltf-nf">On the NOT-Fe page</a>' : ' <button type="button" class="btn sec sm ltf-nf">Move to NOT-Fe</button>') : ''}</span>`;
@@ -1086,15 +1087,17 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   const F = [{ k: 'name', l: 'Name' }, { k: 'phone', l: 'Phone', t: 'tel' }, { k: 'email', l: 'Email' }, { k: 'source', l: 'Source', opts: !l.source || S.lead_sources.includes(l.source) ? S.lead_sources : [...S.lead_sources, l.source] /* a source no longer in the list stays on its lead */ }, ...(BA() ? [] : [{ k: 'lead_type', l: 'Lead type', opts: l.meta_id ? [['meta', 'Meta (from the Meta form)']] : LT_OPTS }]), { k: 'city', l: 'City' }, { k: 'location', l: 'Location / address' },
     { k: 'status', l: 'Status', opts: S.lead_statuses }, { k: 'appt', l: 'Appointment date', t: 'date' }, { k: 'kw', l: 'Interested kW', t: 'number' }, ...(FIN() ? [{ k: 'budget', l: 'Budget (₹)', t: 'number' }] : []), ...LTF_F, { html: '<div class="full ltf" id="ltfh"></div>' }, { k: 'remark', l: 'Remark', full: 1, t: 'textarea', rows: 2, spell: 1 }];
   if ((CACHE.camps || []).length) F.splice(4, 0, { k: 'campaign_id', l: 'Meta campaign', opts: opt(CACHE.camps.map(c => [c.id, c.name]), '— none —') });
+  if (modOn('referral')) F.push({ html: '<div class="full"><label>Referred by</label><div id="lrefby"></div></div>', l: 'Referred by', k: '_ref' });
+  /* a calm window (owner 2026-12-24): on a saved lead, where it came from (the source is in the header) and an appointment not made yet wait under More details */
+  const fold = f => RARE_LEAD.has(f.k) ? ['', '0'].includes(String(l[f.k] ?? '').trim()) : !id ? false
+    : f.k === 'source' ? !!l.source : f.k === 'lead_type' ? !!l.lead_type : f.k === 'campaign_id' ? true : f.k === 'appt' ? !l.appt : f.k === '_ref' ? !l.referrer && l.source !== 'Referral' : false;
   const w = canW('leads') && (!id || !!l.can_edit), ntop = !!id && !!String(l.notes || '').trim(); /* saved notes: shown in full at the top */
-  const lock = id ? `<div class="lockbar">${ownerCell(l)}${l.assigned_to ? `<span class="mut">${l.assigned_to == ME.id ? 'This lead is locked to you.' : 'Locked — only the owner can work on it.'}${l.move_block ? ` <span class="lkwhy"><i class="i i-lock"></i>${esc(l.move_block)}.</span>` : ''}${l.claimed_at ? ' Claimed ' + agoStr(l.claimed_at) + '.' : ''}${claimLeft(l) ? ` Unlocks for everyone on ${claimLeft(l).when} unless it becomes a customer.` : ''}</span>${claimChip(l)}` : `<span class="mut">Not claimed yet. Claim it to see the full number and start working on it. ${ME.can_claim ? claimRule() : ''}</span>`}<span class="sp"></span>${l.assigned_to && (isAdm() || l.assigned_to == ME.id) && leadMovable(l) ? '<button class="btn sm sec" id="mul"><i class="i i-lock"></i> Unclaim</button>' : ''}${canReassignLead(l) ? `<button class="btn sm sec" id="mas"><i class="i i-users"></i> ${l.assigned_to ? 'Reassign' : 'Assign'}</button>` : ''}</div>${l.dup ? `<div class="dupbar"><i class="i i-copy"></i><span><b>Duplicate</b> · ${esc(dupTxt(l.dup))}</span></div>` : ''}` : '';
-  const m = modal(`<div class="lmh"><div class="lmt"><div><small class="mut">${id ? 'Lead' : 'New lead'}${id && l.source ? ' · ' + esc(l.source) : ''}<span class="lrefp"${l.referrer && modOn('referral') ? '' : ' hidden'}><i class="i i-userplus"></i>Refer &amp; Earn</span><span class="lrefp lwebp" hidden><i class="i i-globe"></i>Website enquiry</span></small><h2>${id ? esc(l.name || 'Lead') : 'Add a new lead'}</h2></div>${id && w && !l.customer_id && l.status !== 'Lost' ? '<button class="btn sec sm lmlost" id="llost" title="Take it off the Active leads list (it stays under Lost leads)"><i class="i i-x"></i> Mark lost</button>' : ''}${id && w && l.status === 'Lost' ? '<span class="pill r lmlostp">Lost</span><button class="btn sec sm lmlost" id="lreop" title="Back to the Active leads list"><i class="i i-refresh"></i> Reopen</button>' : ''}<button class="lvx" id="cx2" title="Close (Esc)"><i class="i i-x"></i></button></div>${lock}${leadTabs(l)}</div>
-   <div class="lmb"><div class="ltp ltp-d">${ntop ? leadNotesBox(l, w) : ''}${moreSplit(F, f => RARE_LEAD.has(f.k) && ['', '0'].includes(String(l[f.k] ?? '').trim()), f => f.html || fld(f, l), f => f.l, 'two', 1)}${modOn('referral') ? '<label>Referred by</label><div id="lrefby"></div>' : ''}${ntop ? '' : `<label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea>`}</div>${leadSitePane(l)}${leadPlantPane(l)}
-   ${id ? `<div class="ltp-d"><p class="mut u-fs12">Added by ${esc(l.added_by || '—')} on ${dmy(l.created)}</p>` + (canR('tasks') ? '<div class="card u-mt10" id="ltsk"></div>' : '') + noteBox('leads', id, l.notes_log) + `<div class="card u-mt10"><h3>Messages sent</h3>${(l.messages || []).map(x => `<div class="act">${esc(x.text)}<br><small>${esc(x.user)} · ${x.created}</small></div>`).join('') || '<p class="mut">None</p>'}</div></div>` : ''}</div>
-   <div class="lmf">${w ? '<button class="btn" id="sv">Save</button>' : ''}<button class="btn sec" id="cx">Close</button>${id && w ? `<button class="btn sec${l.callback_at && l.callback_at <= cbNow() ? ' cbdue' : ''}" id="lcbk">${cbBtnTxt(l)}</button>` : ''}
-   ${id && l.can_edit !== 0 ? '<button class="btn sec" id="lds"><i class="i i-chat"></i> Discussion</button>' : ''}${id && w ? `<button class="btn sec${l.appt && l.appt < today() && isActiveLead(l) ? ' cbdue' : ''}" id="lappt" title="${esc(l.appt_note || '')}">${apBtnTxt(l)}</button>` : ''}${id && l.phone && w ? '<a class="btn call" href="tel:' + esc(l.phone) + '"><i class="i i-phone"></i> Call</a>' : ''}
-   ${id && w && !l.customer_id ? '<button class="btn sec" id="cv">Convert to customer</button>' : ''}${l.customer_id ? `<a class="btn sec" href="#/customers/${l.customer_id}" id="oc">Open customer</a>` : ''}
-   ${id && canW('quotes') && w ? '<button class="btn sec" id="qt">Create quotation</button>' : ''}<span class="sp"></span>${id && w ? '<button class="btn bad" id="dl">Delete</button>' : ''}</div>`, 1);
+  /* one quiet line under the name; the claim rules are behind the i, the rest is in the hover text */
+  const lock = id ? `<div class="lockbar">${ownerCell(l)}${l.assigned_to ? `${claimChip(l)}${l.assigned_to == ME.id || w ? '' : '<span class="mut">Only the owner can work on it.</span>'}${l.move_block ? `<span class="lkwhy"><i class="i i-lock"></i>${esc(l.move_block)}</span>` : ''}` : ME.can_claim ? `<span class="mut">${w ? 'Not claimed yet' : 'Claim it to see the full number'}</span><button type="button" class="lki" id="lki" title="${esc(claimRule())}" aria-label="How claiming works">i</button>` : ''}<span id="lplan"></span></div>${l.dup ? `<div class="dupbar"><i class="i i-copy"></i><span><b>Duplicate</b> · ${esc(dupTxt(l.dup))}</span></div>` : ''}` : '';
+  const m = modal(`<div class="lmh"><div class="lmt"><div><small class="mut">${id ? 'Lead' : 'New lead'}${id && l.source ? ' · ' + esc(l.source) : ''}<span class="lrefp"${l.referrer && modOn('referral') ? '' : ' hidden'}><i class="i i-userplus"></i>Refer &amp; Earn</span><span class="lrefp lwebp" hidden><i class="i i-globe"></i>Website enquiry</span></small><h2>${id ? esc(l.name || 'Lead') : 'Add a new lead'}</h2></div>${id && w && l.status === 'Lost' ? '<span class="pill r lmlostp">Lost</span>' : ''}<button class="lvx" id="cx2" title="Close (Esc)"><i class="i i-x"></i></button></div>${lock}${leadTabs(l)}</div>
+   <div class="lmb"><div class="ltp ltp-d">${ntop ? leadNotesBox(l, w) : ''}${moreSplit(F, fold, f => f.html || fld(f, l), f => f.l, 'two', 1)}${ntop ? '' : `<label>Notes</label><textarea data-k="notes" rows="2" ${SPELL}>${esc(l.notes || '')}</textarea>`}</div>${leadSitePane(l)}${leadPlantPane(l)}
+   ${id ? `<div class="ltp-d"><p class="mut u-fs12">Added by ${esc(l.added_by || '—')} on ${dmy(l.created)}</p>` + (canR('tasks') ? '<div class="card u-mt10" id="ltsk"></div>' : '') + noteBox('leads', id, l.notes_log) + ((l.messages || []).length ? `<div class="card u-mt10"><h3>Messages sent</h3>${l.messages.map(x => `<div class="act">${esc(x.text)}<br><small>${esc(x.user)} · ${x.created}</small></div>`).join('')}</div>` : '') + '</div>' : ''}</div>
+   <div class="lmf">${w ? '<button class="btn" id="sv">Save</button>' : '<button class="btn sec" id="cx">Close</button>'}${id && l.phone && w ? '<a class="btn sec" href="tel:' + esc(l.phone) + '"><i class="i i-phone"></i> Call</a>' : ''}${id && w && !l.customer_id ? '<button class="btn sec" id="cv">Convert to customer</button>' : ''}${l.customer_id ? `<a class="btn sec" href="#/customers/${l.customer_id}" id="oc">Open customer</a>` : ''}<span class="sp"></span>${id ? '<button class="btn sec" id="lmore" aria-haspopup="menu"><i class="i i-dots"></i> More</button>' : ''}</div>`, 1);
   m.classList.add('lmod');
   /* Refer & Earn: a lead someone referred opens in a green-tinted window with a Refer & Earn tag (app.css .lref), and the tint
      follows the Referred by box at once when a referrer is set or removed (onChange below) */
@@ -1104,8 +1107,9 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   const refTint = r => { refOn = !!r; tint(); };
   tint(); $('[data-k="source"]', m).addEventListener('change', e => { src = e.target.value; tint(); });
   $('#cx2', m).onclick = () => m.remove();
-  const esc2 = e => { if (e.key === 'Escape' && document.body.contains(m) && !document.querySelector('.modal:not(.lmod)')) { m.remove(); document.removeEventListener('keydown', esc2); } }; document.addEventListener('keydown', esc2);
-  $('#cx', m).onclick = () => m.remove();
+  const esc2 = e => { if (!document.body.contains(m)) return document.removeEventListener('keydown', esc2); /* an earlier, closed window */ if (e.key === 'Escape' && $('#pmenu')) return $('#pmenu').remove(); if (e.key === 'Escape' && document.body.contains(m) && !document.querySelector('.modal:not(.lmod)')) { m.remove(); document.removeEventListener('keydown', esc2); } }; document.addEventListener('keydown', esc2);
+  if ($('#cx', m)) $('#cx', m).onclick = () => m.remove();
+  if ($('#lki', m)) $('#lki', m).onclick = () => modal(`<h3 class="u-mt0">How claiming works</h3><p>${esc(claimRule())}</p>`);
   if (id && !w) $$('[data-k]', m).forEach(e => e.disabled = true);
   if (!id || w) phoneSameWatch(m, { mod: 'leads', lead: id || 0 });
   bindLeadTabs(m, l, w); ltfBind(m, l);
@@ -1118,27 +1122,33 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   const srcSel = $('[data-k="source"]', m), rfh = $('#lrefby', m) && typeof refField === 'function' ? refField($('#lrefby', m), { lead_id: id || 0, referrer: l.referrer || null, can: w, who: l.name || '', source: () => srcSel ? srcSel.value : '', onChange: r => { refTint(r); if (id && location.hash.startsWith('#/leads')) route(); } }) : null; /* the list behind shows the new name */
   if (srcSel && rfh) srcSel.addEventListener('change', () => rfh.redraw());
   const cl = $('.lockbar .claim', m); if (cl) cl.onclick = async () => { if (await claimLead(id, l.name)) { m.remove(); leadModal(id, true); if (location.hash.startsWith('#/leads')) route(); } };
-  if ($('#mul', m)) $('#mul', m).onclick = async () => { if (await unlockLead(id, l.assigned_to == ME.id)) { m.remove(); route(); } };
-  if ($('#mas', m)) $('#mas', m).onclick = async () => { if (await assignLead(l)) { m.remove(); route(); } };
   if ($('#oc', m)) $('#oc', m).onclick = () => m.remove();
   if (w) $('#sv', m).onclick = async () => { const o = { ...l, id, ...collect(m), ...leadExtra(m) }; if (!o.name) return sayBad('Name required'); if (BA()) o.lead_type = 'own';
     if (!o.lead_type) { const lt = $('[data-k="lead_type"]', m); if (lt) { lt.focus(); lt.classList.add('bad'); } return sayBad('Choose the lead type: Own lead, Office or Meta'); } delete o.referrer; delete o.referrer_id; if (!id && rfh && rfh.id()) { o.referrer_id = rfh.id(); o.referrer_phone = rfh.phone(); }
     const sv = await api('leads', 'save', o); if (id && o.status === 'Lost' && l.status !== 'Lost') toast((o.name || 'The lead') + ' marked lost · under Lost leads'); if (sv.referrer_error) sayBad('The lead is saved, but “Referred by” was not set: ' + sv.referrer_error); m.remove(); route(); };
-  if ($('#lcbk', m)) $('#lcbk', m).onclick = () => callbackBox(l, () => { const b = $('#lcbk', m); if (b) { b.innerHTML = cbBtnTxt(l); b.classList.toggle('cbdue', !!l.callback_at && l.callback_at <= cbNow()); } });
-  if ($('#lappt', m)) $('#lappt', m).onclick = () => apptBox(l, () => { const b = $('#lappt', m), f = $('[data-k="appt"]', m);
-    if (b) { b.innerHTML = apBtnTxt(l); b.title = l.appt_note || ''; b.classList.toggle('cbdue', !!l.appt && l.appt < today()); }
-    if (f) f.value = l.appt || ''; /* the Details form's Appointment date follows, so Save keeps it */
-    if (location.hash.startsWith('#/leads')) route(); });
-  if ($('#lds', m)) $('#lds', m).onclick = () => { m.remove(); discOpen({ lead_id: id }); };
+  /* a call back or an appointment that is set shows under the name (red when it is due); a click opens it. Not set: they are in More. */
+  const plan = () => { const b = $('#lplan', m); if (!b) return; b.innerHTML = !w ? '' : `${l.callback_at ? `<button type="button" class="lpl${l.callback_at <= cbNow() ? ' due' : ''}" data-pl="cb">${cbBtnTxt(l)}</button>` : ''}${l.appt ? `<button type="button" class="lpl${l.appt < today() && isActiveLead(l) ? ' due' : ''}" data-pl="ap" title="${esc(l.appt_note || '')}">${apBtnTxt(l)}</button>` : ''}`;
+    $$('[data-pl]', b).forEach(x => x.onclick = () => act[x.dataset.pl]()); };
+  const again2 = async p => { if (await p) { m.remove(); route(); } };
+  const act = {
+    cb: () => callbackBox(l, plan),
+    ap: () => apptBox(l, () => { const f = $('[data-k="appt"]', m); plan(); if (f) f.value = l.appt || ''; /* the Details form's Appointment date follows, so Save keeps it */ if (location.hash.startsWith('#/leads')) route(); }),
+    ds: () => { m.remove(); discOpen({ lead_id: id }); },
+    qt: () => { m.remove(); sessionStorage.lead2quote = JSON.stringify({ lead_id: id, customer_id: l.customer_id || '', name: l.name }); location.hash = '#/quotes/new'; },
+    as: () => again2(assignLead(l)), ul: () => again2(unlockLead(id, l.assigned_to == ME.id)),
+    lost: () => again2(markLost({ ...l, id })), reop: () => again2(reopenLead({ ...l, id })),
+    ldel: async () => { /* its own quotations go to the Recycle bin with it (api/trash.php trash_spec_lead) */
+      const oq = l.own_quotes || {}, n = +oq.n || 0;
+      if (n && !canW('quotes')) return sayBad('This lead has ' + (n === 1 ? 'a quotation' : n + ' quotations') + ' — ask someone with Quotations access to delete it.');
+      if (await ask('Delete this lead?' + (n ? '\n\n' + leadQuotesGo(n, +oq.signed || 0) : ''))) { await api('leads', 'delete', { id }); m.remove(); route(); } }
+  };
+  plan();
+  const items = !id ? [] : [w && !l.callback_at ? ['cb', 'phone', 'Call back reminder'] : null, w && !l.appt ? ['ap', 'calendar', 'Schedule appointment'] : null, l.can_edit !== 0 ? ['ds', 'chat', 'Discussion'] : null,
+    w && canW('quotes') ? ['qt', 'receipt', 'Create quotation'] : null, canReassignLead(l) ? ['as', 'users', l.assigned_to ? 'Reassign' : 'Assign'] : null, l.assigned_to && (isAdm() || l.assigned_to == ME.id) && leadMovable(l) ? ['ul', 'lock', 'Unclaim'] : null,
+    w && !l.customer_id && l.status !== 'Lost' ? ['lost', 'x', 'Mark lost'] : null, w && l.status === 'Lost' ? ['reop', 'refresh', 'Reopen'] : null, w ? ['ldel', 'trash', 'Delete'] : null].filter(Boolean);
+  if ($('#lmore', m)) { $('#lmore', m).hidden = !items.length; $('#lmore', m).onclick = e => popMenu(e.currentTarget, items.filter(x => !(x[0] === 'cb' && l.callback_at) && !(x[0] === 'ap' && l.appt)), a => act[a]()); }
   const fv = k => { const e = $(`[data-k="${k}"]`, m); return e ? e.value : l[k]; }; /* the transformer check as the form shows it */
   if ($('#cv', m)) $('#cv', m).onclick = () => convertBox({ id, name: l.name, phone: l.phone, tf_status: fv('tf_status'), tf_kw: fv('tf_kw'), kw: fv('kw') }, r => { m.remove(); location.hash = '#/customers/' + r.customer_id; });
-  if ($('#qt', m)) $('#qt', m).onclick = () => { m.remove(); sessionStorage.lead2quote = JSON.stringify({ lead_id: id, customer_id: l.customer_id || '', name: l.name }); location.hash = '#/quotes/new'; };
-  if ($('#dl', m)) $('#dl', m).onclick = async () => { /* its own quotations go to the Recycle bin with it (api/trash.php trash_spec_lead) */
-    const oq = l.own_quotes || {}, n = +oq.n || 0;
-    if (n && !canW('quotes')) return sayBad('This lead has ' + (n === 1 ? 'a quotation' : n + ' quotations') + ' — ask someone with Quotations access to delete it.');
-    if (await ask('Delete this lead?' + (n ? '\n\n' + leadQuotesGo(n, +oq.signed || 0) : ''))) { await api('leads', 'delete', { id }); m.remove(); route(); } };
-  if ($('#llost', m)) $('#llost', m).onclick = async () => { if (await markLost({ ...l, id })) { m.remove(); route(); } };
-  if ($('#lreop', m)) $('#lreop', m).onclick = async () => { if (await reopenLead({ ...l, id })) { m.remove(); route(); } };
   if (w) bindNote('leads', id, () => { m.remove(); leadModal(id, true); }); else if ($('#an', m)) $('#an', m).closest('.bar').remove();
 }
 
