@@ -1,0 +1,73 @@
+/* Accounts › Tax bill (assets/app76.js; owner 2026-12-24): every final tax bill of the chosen month or financial year with its number,
+   downloads for the GST return (lists for Excel, the bills as PDF in one ZIP) and a mark for the bills already filed: one by one, or all
+   up to a date. Data: acc/ac_tax, acc/tax_filed, acc/tax_zip (api/accounts.php). Uses the Accounts helpers of app33.js. */
+const ACTX = { q: '', st: '' };
+const acTaxB2b = r => r.gstin ? 'B2B' : 'B2C', acTaxPos = r => r.inter ? 'Other state' : '32-Kerala';
+/* [CGST, SGST, IGST] of an amount of tax; the two halves always add up */
+const acTaxSplit = (r, t) => { t = ACC.r2(t); if (r.inter) return [0, 0, t]; const c = ACC.r2(t / 2); return [c, ACC.r2(t - c), 0]; };
+const acTaxCsv = (name, rows) => { if (rows.length) csvDownload(name, Object.keys(rows[0]), rows); };
+function acTaxLists(rows) {
+  const n = v => (+v || 0).toFixed(2), head = r => ({ 'Invoice no': r.number, 'Invoice date': r.date, Customer: r.bill_name, 'Customer GSTIN': r.gstin, Type: acTaxB2b(r), 'Place of supply': acTaxPos(r) });
+  const gst = (r, t) => { const [c, s, i] = acTaxSplit(r, t); return { CGST: n(c), SGST: n(s), IGST: n(i) }; }, H = {};
+  rows.forEach(r => r.lines.forEach(l => { const k = l.hsn + '|' + l.gst, h = H[k] = H[k] || { hsn: l.hsn, gst: l.gst, qty: 0, tv: 0, c: 0, s: 0, i: 0 }, [c, s, i] = acTaxSplit(r, l.t);
+    h.qty += +l.qty || 0; h.tv += l.tv; h.c += c; h.s += s; h.i += i; }));
+  return {
+    bills: rows.map(r => ({ ...head(r), 'Taxable value': n(r.taxable), ...gst(r, r.tax), 'Total GST': n(r.tax), 'Invoice total': n(r.grand), 'Filed on': r.filed_at ? acDay(r.filed_at) : '' })),
+    rates: rows.flatMap(r => r.lines.map(l => ({ ...head(r), 'HSN/SAC': l.hsn, Qty: ACC.r2(l.qty), 'GST rate %': l.gst, 'Taxable value': n(l.tv), ...gst(r, l.t), 'Invoice total': n(r.grand) }))),
+    hsn: Object.values(H).sort((a, b) => a.hsn < b.hsn ? -1 : a.hsn > b.hsn ? 1 : a.gst - b.gst).map(h => ({ 'HSN/SAC': h.hsn, 'GST rate %': h.gst, Qty: ACC.r2(h.qty), 'Taxable value': n(h.tv), CGST: n(h.c), SGST: n(h.s), IGST: n(h.i), 'Total GST': n(h.c + h.s + h.i) })) };
+}
+/* the PDF copy of a bill in the customer's Documents: made here when there is none yet, from the customer's own Tax bill page. Gives the file id or 0. */
+async function acTaxPdf(r) {
+  if (r.file_id) return r.file_id;
+  try { const c = await api('customers', 'get', undefined, '&id=' + r.customer_id), t = await renderTax(document.createElement('div'), c, r.customer_id), k = t && await t.keep(); r.file_id = k ? +k.id : 0; } catch (e) { }
+  return r.file_id;
+}
+const acTaxGo = url => { const a = document.createElement('a'); a.href = url; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); };
+ACCT_TABS.tax = async (box, P) => {
+  const load = () => api('acc', 'ac_tax', undefined, acPer(P)), w = canW('accounts'), pdf = canR('files') && canR('customers');
+  let d = await load(); if (!box.isConnected) return;
+  box.innerHTML = `<div class="acx-view"><div class="acx-tiles" data-tx-tiles></div>
+    <div class="bar acx-fbar"><div class="tabs" data-tx-st></div><input type="search" data-tx-q placeholder="Search bill no., customer, GSTIN…" value="${esc(ACTX.q)}" autocomplete="off" aria-label="Search tax bills"><span class="sp"></span>
+      ${w ? '<button type="button" class="btn sec sm" data-tx-till><i class="i i-check"></i> Mark filed till…</button>' : ''}<button type="button" class="btn sm" data-tx-dl aria-haspopup="menu"><i class="i i-download"></i> Download</button></div>
+    <div class="card tw"><table class="acx-tx" data-min="1040"><thead><tr><th>Bill no.</th><th>Date</th><th>Customer</th><th class="num">Taxable value</th><th class="num">GST</th><th class="num">Bill total</th><th>GST filing</th><th><span class="acx-sr">Actions</span></th></tr></thead><tbody></tbody></table></div>
+    <p class="acx-note">Final tax bills dated in ${esc(P.label)}; drafts are not listed. Download gives the bills shown here. Confirm the figures with your accountant before filing.</p></div>`;
+  const tb = $('table', box), sum = (L, k) => ACC.r2(L.reduce((s, r) => s + (+r[k] || 0), 0));
+  const list = () => { const q = acQ(ACTX.q); return d.rows.filter(r => (!ACTX.st || (ACTX.st === 'filed') === !!r.filed_at) && q.every(t => [r.number, r.customer, r.bill_name, r.gstin, acDt(r.date)].join(' ').toLowerCase().includes(t))); };
+  const rowHtml = r => { const [c, s, i] = acTaxSplit(r, r.tax);
+    return `<tr data-id="${r.id}"><td><b>${esc(r.number)}</b></td><td>${acDt(r.date)}</td><td class="acx-cn"><a href="#/customers/${r.customer_id}">${esc(r.bill_name)}</a>${r.gstin ? `<small class="acx-cp">GSTIN ${esc(r.gstin)}</small>` : ''}</td>
+      <td class="num">${inr2(r.taxable)}</td><td class="num" title="${r.inter ? 'IGST ' + inr2(i) : `CGST ${inr2(c)} + SGST ${inr2(s)}`}">${inr2(r.tax)}</td><td class="num">${inr2(r.grand)}</td>
+      <td>${r.filed_at ? `<span class="pill g">Filed</span> <span class="mut">${acDt(acDay(r.filed_at))}${r.filed_by ? ' · ' + esc(r.filed_by) : ''}</span>${r.changed ? '<small class="acx-late acx-cp">Bill changed after filing</small>' : ''}` : '<span class="pill y">Not filed</span>'}</td>
+      <td class="acx-act">${w ? `<button type="button" class="btn sec sm" data-tx="file">${r.filed_at ? 'Undo' : '<i class="i i-check"></i> Mark filed'}</button>` : ''}${pdf ? '<button type="button" class="btn sec sm" data-tx="pdf" title="Download the bill"><i class="i i-download"></i> PDF</button>' : ''}<button type="button" class="btn sec sm" data-tx="open" title="Open the customer’s Tax bill page">Open</button></td></tr>`; };
+  const draw = () => { if (!box.isConnected) return;
+    const R = d.rows, nf = R.filter(r => !r.filed_at), older = d.open.filter(x => x < P.from).length;
+    $('[data-tx-tiles]', box).innerHTML = acTile('Tax bills', R.length, `in ${esc(P.label)}`) + acTile('Taxable value', inrW(sum(R, 'taxable')), 'before GST') + acTile('GST', inrW(sum(R, 'tax')), `bill total ${inrW(sum(R, 'grand'))}`)
+      + acTile('Not filed', nf.length, older ? `+ ${acPl(older, 'older bill')} not filed` : nf.length ? `GST ${inrW(sum(nf, 'tax'))}` : R.length ? 'all filed' : 'no bills', nf.length || older ? 'acx-warn' : '');
+    $('[data-tx-st]', box).innerHTML = [['', 'All', R.length], ['open', 'Not filed', nf.length], ['filed', 'Filed', R.length - nf.length]].map(([k, l, n]) => `<button type="button" data-st="${k}" class="${ACTX.st === k ? 'on' : ''}">${l} (${n})</button>`).join('');
+    $$('[data-st]', box).forEach(b => b.onclick = () => { ACTX.st = b.dataset.st; draw(); });
+    acFill(tb, list(), rowHtml, R.length ? 'Nothing matches.' : `No tax bill is dated in ${esc(P.label)}.`); };
+  const reload = async () => { try { d = await load(); } catch (e) { return; } draw(); };
+  $('[data-tx-q]', box).oninput = debounce(e => { ACTX.q = $('[data-tx-q]', box).value; draw(); }, 120);
+  tb.onclick = async e => { const b = e.target.closest('[data-tx]'), tr = b && b.closest('tr[data-id]'), r = tr && d.rows.find(x => x.id === +tr.dataset.id); if (!r || b.disabled) return;
+    if (b.dataset.tx === 'open') { PFT = 'tax'; PFT_ID = r.customer_id; location.hash = '#/customers/' + r.customer_id; return; }
+    if (b.dataset.tx === 'file' && r.filed_at && !await ask(`Take back the filed mark of tax bill ${r.number}?`)) return;
+    b.disabled = true;
+    try {
+      if (b.dataset.tx === 'file') { const on = !r.filed_at; await api('acc', 'tax_filed', { id: r.id, filed: on ? 1 : 0 }); toast(on ? `Tax bill ${r.number} marked as filed` : `Tax bill ${r.number} is not filed`); await reload(); }
+      else if (await acTaxPdf(r)) acTaxGo(fileUrl({ id: r.file_id }, 1)); else toast('The PDF could not be made. Open the bill and use Print.', true);
+    } catch (x) { } finally { b.disabled = false; } };
+  if (w) $('[data-tx-till]', box).onclick = () => { const now = today(), m = modal(`<h3 class="u-mt0">Mark filed till a date</h3><p class="mut u-mtn6">Every tax bill dated up to this day is marked as filed, also from earlier months.</p>
+      <label for="txd">Filed till</label><input type="date" id="txd" max="${now}" value="${P.to < now ? P.to : now}"><p id="txn"></p><div class="bar u-mt12"><button class="btn" id="txs">Mark as filed</button><button class="btn sec" id="txx">Cancel</button></div>`);
+    const cnt = () => { const n = d.open.filter(x => x <= $('#txd', m).value).length; $('#txn', m).textContent = n ? `${acPl(n, 'bill')} will be marked as filed.` : 'No bill up to this day is waiting.'; $('#txs', m).disabled = !n; };
+    $('#txd', m).oninput = cnt; cnt(); $('#txx', m).onclick = () => m.remove();
+    $('#txs', m).onclick = async e => { const b = e.currentTarget; b.disabled = true; try { const r = await api('acc', 'tax_filed', { till: $('#txd', m).value }); m.remove(); toast(`${acPl(r.n, 'tax bill')} marked as filed`); reload(); } catch (x) { b.disabled = false; } }; };
+  const dl = $('[data-tx-dl]', box);
+  dl.onclick = () => { const L = list(); if (!L.length) return toast('There is no bill to download here', true);
+    popMenu(dl, [['bills', 'receipt', 'Bill list (Excel)'], ['rates', 'file', 'Bills by HSN and GST rate (Excel)'], ['hsn', 'file', 'HSN summary (Excel)'], pdf ? ['zip', 'download', 'All bills as PDF (ZIP)'] : null], async k => {
+      const nm = `${P.label}${ACTX.st === 'open' ? ' - not filed' : ACTX.st === 'filed' ? ' - filed' : ''}`;
+      if (k !== 'zip') return acTaxCsv(`Tax bills ${({ bills: 'list', rates: 'by GST rate', hsn: 'HSN summary' })[k]} - ${nm}.csv`, acTaxLists(L)[k]);
+      const miss = L.filter(r => !r.file_id), h = dl.innerHTML; dl.disabled = true;
+      try { for (let i = 0; i < miss.length; i++) { dl.textContent = `Making PDF ${i + 1} of ${miss.length}…`; await acTaxPdf(miss[i]); if (!box.isConnected) return; } } finally { dl.disabled = false; dl.innerHTML = h; }
+      const ok = L.filter(r => r.file_id); if (ok.length < L.length) toast(`${acPl(L.length - ok.length, 'bill')} could not be made as PDF: ${L.filter(r => !r.file_id).map(r => r.number).join(', ')}`, true);
+      if (ok.length) acTaxGo(`api.php?m=acc&a=tax_zip${acPer(P)}&ids=${ok.map(r => r.id).join(',')}`); }); };
+  draw();
+};

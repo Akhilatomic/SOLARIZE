@@ -272,3 +272,4 @@ table.acx-mt.stack td.acs-an::before{display:none}
 .acx-uh .acx-link{padding:0;font-size:var(--fs-c2)}
 .acx-uok{margin:0;padding:14px;border-radius:12px;background:var(--green-tint);color:var(--green-text);font-size:var(--fs-c1)}
 .acx-usum{margin:10px 0 0;min-height:18px;color:var(--text)}
+.acx-tx:not(.stack) td.acx-cn{display:table-cell;vertical-align:middle}.acx-tx .acx-cp{display:block}

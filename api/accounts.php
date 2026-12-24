@@ -462,6 +462,33 @@ function acc_track_set($cid, $done) {
     [(int)$cid, $done ? 1 : 0, $done ? gmdate('Y-m-d H:i:s') : '', $done ? (string)($_SESSION['name'] ?? '') : '']);
 }
 
+/* Accounts > Tax bill (owner 2026-12-24): every final tax bill with its number, for the GST return, and a mark for the ones already filed.
+   acc_tax_calc = the amounts of a bill by HSN and GST rate, as the bill itself works them out (assets/app18.js calc). */
+function acc_tax_calc($d) {
+  $r2 = fn($x) => round((float)$x, 2); $L = []; $inter = !empty($d['interstate']); $p = $d['parts'] ?? null;
+  if (is_array($p) && !empty($p['a'])) {
+    $sh = min(100, max(0, (float)($p['share'] ?? 0))); $ga = (float)($p['a']['gst'] ?? 0); $gb = (float)($p['b']['gst'] ?? 0);
+    $T = $r2((float)($p['total'] ?? 0) / (1 + ($sh * $ga + (100 - $sh) * $gb) / 10000)); $a = $r2($T * $sh / 100);
+    foreach ([['a', $a, $ga], ['b', $r2($T - $a), $gb]] as [$k, $tv, $g]) if ($tv > 0)
+      $L[] = ['hsn' => (string)($p[$k]['hsn'] ?? ''), 'gst' => $g, 'qty' => 1, 'tv' => $tv, 't' => $inter ? $r2($tv * $g / 100) : 2 * $r2($tv * $g / 200)];
+  } else foreach ((array)($d['items'] ?? []) as $x) { if (!is_array($x) || trim((string)($x['desc'] ?? '')) === '') continue;
+    $tv = (float)($x['qty'] ?? 0) * (float)($x['rate'] ?? 0); $g = (float)($x['gst'] ?? 0);
+    $L[] = ['hsn' => (string)($x['hsn'] ?? ''), 'gst' => $g, 'qty' => (float)($x['qty'] ?? 0), 'tv' => $tv, 't' => $tv * $g / 100]; }
+  $m = []; foreach ($L as $x) { $k = $x['hsn'] . '|' . $x['gst']; if (!isset($m[$k])) $m[$k] = $x; else foreach (['qty', 'tv', 't'] as $f) $m[$k][$f] += $x[$f]; }
+  $tx = $r2(array_sum(array_column($L, 'tv'))); $tt = $r2(array_sum(array_column($L, 't')));
+  return ['inter' => $inter ? 1 : 0, 'lines' => array_map(fn($x) => ['tv' => $r2($x['tv']), 't' => $r2($x['t'])] + $x, array_values($m)),
+    'taxable' => isset($d['taxable']) ? $r2($d['taxable']) : $tx, 'tax' => isset($d['tax']) ? $r2($d['tax']) : $tt, 'grand' => isset($d['grand']) ? $r2($d['grand']) : round($tx + $tt)];
+}
+function acc_tax_rows($f, $t) {
+  return array_map(function ($g) { $d = json_decode((string)$g['data'], true) ?: [];
+    return ['id' => (int)$g['id'], 'customer_id' => (int)$g['customer_id'], 'customer' => $g['customer'], 'bill_name' => (string)($d['bill_name'] ?? '') ?: $g['customer'], 'gstin' => (string)($d['cust_gstin'] ?? ''),
+      'number' => (string)$g['number'], 'date' => $g['issued_on'], 'filed_at' => (string)$g['filed_at'], 'filed_by' => (string)$g['filed_by'],
+      'changed' => (string)$g['filed_at'] !== '' && (string)$g['updated'] > (string)$g['filed_at'] ? 1 : 0, /* an admin edited the bill after it was filed */
+      'file_id' => (int)$g['file_id']] + acc_tax_calc($d); },
+    rows("SELECT g.*, c.name customer, COALESCE((SELECT MAX(id) FROM files WHERE customer_id=g.customer_id AND gen='tax'),0) file_id
+      FROM gen_docs g JOIN customers c ON c.id=g.customer_id WHERE g.kind='tax' AND g.issued_on >= ? AND g.issued_on <= ? AND " . cust_scope('c') . ' ORDER BY g.issued_on, g.id', [$f, $t]));
+}
+
 function handle_acc($a) {
   /* receipts, templates and the share log are also open to the Payments roles; everything else needs Accounts.
      ac_receipt returns the price and amounts, so it also needs Finance; the writes (receipt_no, log) need write access. */
@@ -886,6 +913,36 @@ function handle_acc($a) {
     case 'ac_profit': {
       [$f, $t] = acc_range();
       out(acc_profit_get($f, $t));
+    }
+
+    case 'ac_tax': { /* the tax bills of the period; open = the dates of every bill not filed yet, whatever the period */
+      need('finance'); [$f, $t] = acc_range();
+      out(['rows' => acc_tax_rows($f, $t), 'open' => array_column(rows("SELECT g.issued_on FROM gen_docs g JOIN customers c ON c.id=g.customer_id WHERE g.kind='tax' AND COALESCE(g.filed_at,'')='' AND " . cust_scope('c') . ' ORDER BY g.issued_on'), 'issued_on')]);
+    }
+
+    case 'tax_filed': { /* POST {id, filed: 1 | 0} = one bill; {till: 'YYYY-MM-DD'} = every bill dated up to that day that is not filed yet */
+      need('accounts', true); need('finance');
+      $me = (string)($_SESSION['name'] ?? ''); $now = gmdate('Y-m-d H:i:s'); $till = (string)($in['till'] ?? '');
+      if ($till !== '') {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $till) || date('Y-m-d', strtotime($till)) !== $till) fail('Choose the date');
+        if ($till > date('Y-m-d')) fail('The date cannot be in the future');
+        $n = q("UPDATE gen_docs SET filed_at=?, filed_by=? WHERE kind='tax' AND COALESCE(filed_at,'')='' AND issued_on <= ? AND customer_id IN (SELECT c.id FROM customers c WHERE " . cust_scope('c') . ')', [$now, $me, $till])->rowCount();
+        if ($n) audit('tax_filed', 'customers', null, "$n tax bill(s) dated up to $till marked as filed");
+        out(['ok' => true, 'n' => $n]);
+      }
+      $g = row("SELECT g.id, g.number, g.customer_id FROM gen_docs g JOIN customers c ON c.id=g.customer_id WHERE g.kind='tax' AND g.id=? AND " . cust_scope('c'), [(int)($in['id'] ?? 0)]); if (!$g) fail('Tax bill not found', 404);
+      $on = !empty($in['filed']);
+      q('UPDATE gen_docs SET filed_at=?, filed_by=? WHERE id=?', [$on ? $now : '', $on ? $me : '', $g['id']]);
+      audit($on ? 'tax_filed' : 'tax_unfiled', 'customers', (int)$g['customer_id'], $g['number']);
+      out(['ok' => true, 'filed_at' => $on ? $now : '', 'filed_by' => $on ? $me : '']);
+    }
+
+    case 'tax_zip': { /* GET period, ids=1,2,3: the PDF copies of these bills (as kept in the customers' Documents) in one ZIP */
+      need('finance'); need('files'); [$f, $t] = acc_range(); $ids = array_filter(array_map('intval', explode(',', (string)($_GET['ids'] ?? ''))));
+      $fs = []; foreach (acc_tax_rows($f, $t) as $r) if ($r['file_id'] && in_array($r['id'], $ids, true)) $fs[] = row('SELECT * FROM files WHERE id=?', [$r['file_id']]);
+      [$out, $n] = zip_files($fs); if (!$n) fail('No tax bill PDF is kept for these bills', 404);
+      audit('tax_download', 'customers', null, "$n tax bill PDF(s) · $f to $t");
+      zip_send($out, "Tax bills $f to $t.zip");
     }
 
     case 'ac_expenses': {
