@@ -216,7 +216,7 @@ function shell() {
    ${items.map(m => `${m[0] === 'subsidy' ? '<div class="sep">Compliance</div>' : m[0] === 'whatsapp' ? '<div class="sep">Marketing</div>' : m[0] === 'attendance' ? '<div class="sep">Team</div>' : m[0] === sys1 ? '<div class="sep">System</div>' : ''}${m[0] === 'fees' ? feesNav() : `<a href="#/${m[0]}" data-m="${m[0]}" title="${m[1]}"><span class="ft t-${m[0]}">${m[2]}</span><span class="lbl">${m[1]}</span></a>`}`).join('')}
    ${APPLITE ? appVerHtml() : ''}</aside><div class="content"><div class="top"><button class="btn sec burger" id="bg"><i class="i i-menu"></i></button><h2 id="title"></h2>
    <div id="pwb" class="acctw"><button class="acct" id="acct" title="Account"><span class="acav" data-pres="${ME.id}">${avImg(ME.id, ME.avatar, ME.name)}</span><span class="acn">${esc(ME.name)}<small>${esc(ME.role_name || ME.role)}</small></span></button>
-    <div class="card menu acm hide" id="acm"><div class="acmh"><span class="acav big">${avImg(ME.id, ME.avatar, ME.name)}</span><div><b>${esc(ME.name)}</b><small class="mut">${esc(ME.role_name || ME.role)} · @${esc(ME.username || '')}</small></div></div><button id="pdp"><i class="i i-user"></i>Change photo</button><button id="pdr" ${ME.avatar ? '' : 'hidden'}><i class="i i-x"></i>Remove photo</button><button id="pwc"><i class="i i-lock"></i>Change password</button><button id="mtsw" class="mt-sw"><i class="i i-file"></i>Open menus in tabs: ${TABS.off() ? 'Off' : 'On'}</button><button id="lo"><i class="i i-x"></i>Sign out</button></div></div></div><div id="navbk" class="navbk" hidden></div><main id="main"></main></div><div id="scrim"></div></div>`;
+    <div class="card menu acm hide" id="acm"><div class="acmh"><span class="acav big">${avImg(ME.id, ME.avatar, ME.name)}</span><div><b>${esc(ME.name)}</b><small class="mut">${esc(ME.role_name || ME.role)} · @${esc(ME.username || '')}</small></div></div><button id="pdp"><i class="i i-user"></i>Change photo</button><button id="pdr" ${ME.avatar ? '' : 'hidden'}><i class="i i-x"></i>Remove photo</button><button id="pwc"><i class="i i-lock"></i>Change password</button><button id="mtsw" class="mt-sw"><i class="i i-file"></i>Open menus in tabs: ${TABS.off() ? 'Off' : 'On'}</button><button id="lo"><i class="i i-x"></i>Sign out</button></div></div></div><div id="tpw" class="tpw" aria-hidden="true" hidden></div><div id="navbk" class="navbk" hidden></div><main id="main"></main></div><div id="scrim"></div></div>`;
   $('#bg').onclick = () => { $('#side').classList.toggle('open'); document.body.classList.toggle('drawer', $('#side').classList.contains('open')); };
   $('#scrim').onclick = () => { $('#side').classList.remove('open'); document.body.classList.remove('drawer'); };
   $('#acct').onclick = e => { e.stopPropagation(); $('#acm').classList.toggle('hide'); };
@@ -295,6 +295,14 @@ function navTrack() {
   box.innerHTML = `<button type="button" class="navbk-b" title="Back to the page you came from"><i class="i i-chev"></i><span>Back to ${esc(navName(to))}</span></button>`;
   box.firstChild.onclick = () => { if (prev) NAVBACK = true; location.hash = to; };
 }
+/* the calm picture behind the top of every page (owner 2026-12-25; look: .tpw in dash.css): the same on all of them, another one every day and not the one of the admin's dashboard, which has its own (app78.js).
+   It moves on a computer only (app79.js). It stands outside the page itself, so a page drawn again does not start it afresh, and no page waits for it */
+function topPic(mod) {
+  const w = $('#tpw'); if (!w) return;
+  w.hidden = mod === 'dashboard' && ME.role === 'admin'; if (w.hidden) return;
+  need('pic').then(() => { const c = 'dpic cu-bg b' + ((dayPic(today()) + 2) % 6 + 1); if (w.firstChild && w.firstChild.className === c) return;
+    w.innerHTML = `<div class="${c}"></div>`; return picMove(w.firstChild); }).catch(() => { });
+}
 async function route() {
   if (TABS.live) return TABS.route(); /* the outer window only shows tabs; each tab's frame draws its own page */
   if (APPLITE && !/^#\/leads(\/|$)/.test(location.hash)) { const other = /^#\/[a-z]/.test(location.hash) && !/^#\/dashboard/.test(location.hash); history.replaceState(null, '', '#/leads'); if (other && typeof toast === 'function') toast('The app has Leads only. Open the CRM in a browser for the other pages.'); } /* Android app: Leads only */
@@ -306,7 +314,7 @@ async function route() {
   const t = MODS.find(m => m[0] === mod);
   $('#title').innerHTML = t ? `<span class="ft t-${t[0]}">${t[2]}</span><span class="ttl">${esc(t[1])}</span>` : '';
   const main = $('#main'); main.className = 'pg-' + mod; main.innerHTML = typeof moSkeleton === 'function' ? moSkeleton() : '<p class="mut">Loading…</p>';
-  navTrack(); /* the Back button above every page */
+  navTrack(); topPic(mod); /* the Back button above every page, and the picture behind it */
   const pages = { dashboard: () => pgDashboard, leads: () => pgLeads, customers: () => id ? pgCustomer : pgCustomers, projects: () => id ? pgProject : pgPipeline, quotes: () => id ? pgQuote : pgQuotes, service: () => id ? pgTicket : pgService, tasks: () => pgTasks, notfe: () => pgNotfe, folder: () => pgFolder, recycle: () => pgRecycle, auditlog: () => pgAuditLog, email: () => pgEmail, fees: () => pgFees, calendar: () => pgCalendar, attendance: () => pgAttendance, leaves: () => pgLeaves, survey: () => id ? pgSurvey : pgSurveys, subsidy: () => pgSubsidy, kseb: () => pgKseb, bank: () => pgBank, mnre: () => pgMnre, comm: () => pgComm, referrals: () => pgReferrals, accounts: () => pgAccounts, whatsapp: () => pgWa, ads: () => pgAds, settings: () => pgSettings, admin: () => pgAdmin }; /* read only once the page's part is loaded */
   if (!pageOn(mod)) { main.innerHTML = `<div class="card"><h3>${esc(t ? t[1] : 'This page')} is switched off</h3><p class="mut">Nothing is deleted. ${ME.role === 'admin' ? 'Switch it on in <a href="#/settings/modules">Settings › Modules</a>.' : 'The admin can switch it on in Settings › Modules.'}</p></div>`; return; }
   if (t && t[0] !== 'admin' && !canR(t[3])) { main.innerHTML = '<p>Not allowed.</p>'; return; }
@@ -859,16 +867,13 @@ async function claimLead(id, name) {
 async function unlockLead(id, mine) { if (!await ask(mine ? 'Unclaim this lead? It goes back to the unclaimed pool and anyone allowed can claim it.' : 'Unclaim (unlock) this lead? It goes back to the unclaimed pool.')) return false; await api('leads', 'unclaim', { id }); toast('Lead unclaimed — back in the pool'); return true; }
 const canReassignLead = l => canW('leads') && OWN.canReassign(l.assigned_to, ME) && leadMovable(l);
 async function assignLead(l) { return !!(await reassignBox('leads', l)); } // picker in app26.js
-/* the calm picture behind the top of Leads and Customers (owner 2026-12-25): the same on both, another one every day and not the dashboard's of that day; it moves on a computer only (app79.js). The page does not wait for it */
-const TOP_PIC = '<div class="dpic cu-bg" aria-hidden="true"></div>';
-function topPic() { const el = $('.cu-bg'); need('pic').then(() => { el.classList.add('b' + ((dayPic(today()) + 2) % 6 + 1)); return picMove(el); }).catch(() => { }); }
 async function pgLeads() {
   const [allLeads, camps] = await Promise.all([list('leads'), canR('ads') ? list('campaigns') : [], discSummary()]);
   const leads = allLeads.filter(l => !(+l.nofeas && isActiveLead(l))); /* a lead moved to NOT-Fe is on that page only, in no view of this list (owner 2026-12-24); marked lost there, it is under Lost leads */
   CACHE.leads = leads; CACHE.camps = camps; const w = canW('leads');
   if (LF.ownFor !== ME.id) { LF.ownFor = ME.id; LF.own = ownView('leads') === 'me' ? 'me' : ''; } // Me / All remembered per person
   const cities = [...new Set(leads.map(l => l.city).filter(Boolean))].sort();
-  $('#main').innerHTML = TOP_PIC + `<div class="bar pghd"><div><div class="mut pghd-s" id="lcount"></div></div><span class="sp"></span>
+  $('#main').innerHTML = `<div class="bar pghd"><div><div class="mut pghd-s" id="lcount"></div></div><span class="sp"></span>
    <button class="btn sec" id="lref"><i class="i i-refresh"></i> Refresh</button>${w ? `<button class="btn sec${LF.edit ? ' on' : ''}" id="ledit" aria-pressed="${LF.edit ? 'true' : 'false'}" title="Edit any cell right in the table"><i class="i i-pencil"></i> Quick edit: ${LF.edit ? 'On' : 'Off'}</button><button class="btn" id="lnew"><i class="i i-plus"></i> Add Lead</button>` : ''}</div>
    <div class="bar lbar fltbar${fltOpen('leads') ? ' fopen' : ''}" data-fk="leads" style="margin-top:12px">${ownSwitch('leads', LF.own === 'me' ? 'me' : 'all')}<input id="lq" placeholder="Search by name, phone, city, location…" style="max-width:340px" value="${esc(LF.q)}">${fltBtn([LF.status, LF.city, LF.appt, LF.active !== 'active', LF.own && LF.own !== 'me'].filter(Boolean).length, 'lflt')}
    <select id="ls" title="Status"><option value="">All status</option>${S.lead_statuses.map(s => `<option ${LF.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
@@ -879,7 +884,6 @@ async function pgLeads() {
    <div style="position:relative"><button class="btn sec" id="lcol"><i class="i i-menu"></i> Columns</button><div id="lcm" class="card hide" style="position:absolute;z-index:9;top:42px;left:0;width:190px;padding:10px">${LCOLS.map(([k, l]) => `<label style="margin:4px 0;display:flex;gap:8px;align-items:center;color:var(--tx);font-size:14px"><input type="checkbox" style="width:auto" data-col="${k}" ${LHIDE.includes(k) ? '' : 'checked'}>${l}</label>`).join('')}</div></div></div>
    ${w ? `<p class="mut" style="font-size:13px;margin:0 0 10px"><i class="i i-pencil"></i> ${LF.edit ? 'Click any cell to edit it inline.' : 'Click a Remark or Appt cell to edit it. Turn Quick edit on to edit the other columns.'} Click the column headers to sort.</p>` : ''}
    <div class="card tw fitbox u-p0"><table id="ltb" data-min="1000"></table></div>`;
-  topPic();
 
   const filtered = () => {
     const t = LF.q.toLowerCase(), td = today(), now = cbNow();
@@ -1260,7 +1264,7 @@ async function pgCustomers() {
   const [cs] = await Promise.all([list('customers'), discSummary(), feeMembers(), feasLoad()]); cs.forEach(c => c.status = c.stage || 'New');
   const w = canW('customers'); let dense = false; try { dense = localStorage.custDense === '1'; } catch (e) { }
   if (CUF.ownFor !== ME.id) { CUF.ownFor = ME.id; CUF.own = ownView('customers'); } // Me / All remembered per person
-  $('#main').innerHTML = TOP_PIC + `<div class="bar pghd"><div><div class="mut pghd-s" id="ccount"></div></div><span class="sp"></span>
+  $('#main').innerHTML = `<div class="bar pghd"><div><div class="mut pghd-s" id="ccount"></div></div><span class="sp"></span>
    <button class="btn sec" id="cref"><i class="i i-refresh"></i> Refresh</button><button class="btn sec" id="cmore" aria-haspopup="true">More <i class="i i-chev cmch"></i></button>${canW('leads') ? '<button class="btn sec" id="cconv"><i class="i i-userplus"></i> Convert lead</button>' : ''}${w ? '<button class="btn" id="cnew"><i class="i i-userplus"></i> Add Customer</button>' : ''}</div>
    <div class="bar cbar fltbar${fltOpen('customers') ? ' fopen' : ''}" data-fk="customers" style="margin-top:12px">${ownSwitch('customers', CUF.own)}<input id="cq" placeholder="Search by name, consumer no, phone, district…" value="${esc(CUF.q)}">${fltBtn([CUF.st, CUF.sort && CUF.sort !== 'feas', CUF.ow].filter(Boolean).length, 'cflt')}
    <select id="cst"><option value="">All statuses</option>${['New', ...S.project_stages].map(x => `<option ${CUF.st === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
@@ -1269,7 +1273,6 @@ async function pgCustomers() {
   </div>
    <div class="cchips"><div class="cchs" id="cchs" role="group" aria-label="Quick filters"></div><button type="button" class="btn sec cdense" id="cdense" aria-pressed="${dense}" title="Shorter rows, more customers on the screen"><i class="i i-menu"></i> Compact</button></div>
    <div class="card tw fitbox u-p0"><table id="ctb" class="ctb2${dense ? ' dense' : ''}" data-min="680"></table></div>`;
-  topPic();
   const ic = (a, i, t) => `<button class="ib" data-a="${a}" title="${t}" aria-label="${t}"><i class="i i-${i}"></i></button>`;
   /* quick filters with their counts: over the customers the search, Me / All and owner leave (the status choice narrows the list further) */
   const CHIPS = [['', 'All', ''], ['exp', 'Expiring soon', 'Feasibility expired, or ' + RULE('feas_alert_days') + ' days or less left'], ['slow', 'Slow stage', 'More than ' + RULE('slow_days') + ' days in the same stage'], ['fee', 'KSEB fee pending', 'Waiting for the KSEB feasibility or registration fee to be paid'], ['nocno', 'No consumer no.', 'The KSEB consumer number is missing'], ['new', 'New', 'No project started yet']];

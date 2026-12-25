@@ -16,12 +16,23 @@
 .bd-bg~.bdsh .bd-hd{padding-top:26px;margin-bottom:104px;align-items:flex-start}.bd-bg~.bdsh .bd-hi p{color:#24405f}
 /* the same picture again as drawing, so its parts can move slowly (picMove in app79.js) - on a computer only; phones and tablets keep the still picture (owner 2026-12-24) */
 .bd-bg,.cu-bg{overflow:hidden}:is(.bd-bg,.cu-bg)>svg{position:absolute;bottom:0;left:0;width:100%;min-width:960px;max-width:none;height:auto;aspect-ratio:4/1;display:block}
-/* the leads and customers pages (topPic in app.js): the picture of the day across the top, from behind "Back to ..." to the row of buttons; the
-   search, the quick filters and the list stand clear of it. --cu = the height of the Back row above the page (none when it is hidden) */
-#main:has(>.cu-bg){--cu:47px;position:relative}.navbk[hidden]+#main:has(>.cu-bg){--cu:0px}#main>.cu-bg~*{position:relative}.navbk:has(+#main>.cu-bg){position:relative;z-index:1}
-.cu-bg{position:absolute;left:0;right:0;top:calc(-1*var(--cu));height:calc(var(--cu) + 122px);pointer-events:none;background:center bottom/cover no-repeat;-webkit-mask:linear-gradient(#000 74%,transparent);mask:linear-gradient(#000 74%,transparent)}
-#main>.cu-bg+.pghd{margin-top:50px}.cu-bg+.pghd .pghd-s{display:inline-block;padding:4px 11px;border-radius:980px;background:rgba(255,255,255,.86);color:#24405f;font-weight:600}
-@media(max-width:820px){#main:has(>.cu-bg){--cu:43px}#main>.cu-bg+.pghd{margin-top:44px}}
+/* the picture of the day behind the top of every page (topPic in app.js; owner 2026-12-25), from behind "Back to ..." to the first row. Every page starts 50px
+   lower for it. The admin's dashboard has its own (.bd-bg) */
+.tpw{position:relative;height:0}.tpw[hidden],.tpw:has(~main>.bd-bg){display:none}.tpw:not([hidden])~:is(.navbk,main){position:relative}
+.cu-bg{position:absolute;left:0;right:0;top:0;height:169px;pointer-events:none;background:center bottom/cover no-repeat;-webkit-mask:linear-gradient(#000 74%,transparent);mask:linear-gradient(#000 74%,transparent)}
+.tpw:has(+.navbk[hidden]) .cu-bg{height:122px}
+.tpw:not([hidden])~main{padding-top:62px!important}.tpw~main:has(>.bd-bg){padding-top:12px!important}
+/* bare words on the picture stand on a light ground */
+.tpw:not([hidden])~main .pghd .pghd-s:not(:empty){width:fit-content;padding:4px 11px;border-radius:13px;background:rgba(255,255,255,.86);color:#24405f;font-weight:500}
+.tpw:not([hidden])~main :is(.pghd .clabel,.sdk-gear),.tpw:not([hidden])~main>p.mut:first-child{width:fit-content;border-radius:13px;background-color:rgba(255,255,255,.86)}.tpw:not([hidden])~main .pghd .clabel{padding:4px 11px}.tpw:not([hidden])~main>p.mut:first-child{margin-top:-12px;padding:4px 11px}
+.tpw:not([hidden])~main .tabs{background-color:#dfe6ee}
+.tpw:has(~.pg-dashboard) .cu-bg{height:104px}.tpw:not([hidden])~.pg-dashboard>:first-child .mut,.tpw:not([hidden])~.pg-dashboard>:first-child p{color:#24405f} /* the team's dashboard: the greeting */
+/* these begin with a heading of their own: the picture ends above it */
+.tpw:has(~:is(.pg-settings,.pg-quotes)) .cu-bg{height:118px}
+.tpw:not([hidden])~main .emw{height:calc(100vh - 154px);height:calc(100dvh - 154px)} /* the mailbox fills the window */
+@media(max-width:820px){.cu-bg{height:165px}.tpw:not([hidden])~main{padding-top:56px!important}.tpw:has(~:is(.pg-settings,.pg-quotes)) .cu-bg{height:108px}}
+@media(max-width:760px){.tpw:not([hidden])~main .emw{height:calc(100dvh - 136px)}}
+@media print{.tpw{display:none}.tpw:not([hidden])~main{padding-top:0!important}}
 .bp-spin{animation:bpspin var(--d) linear infinite}.bp-sway{animation:bpsway var(--d) ease-in-out infinite alternate}.bp-drift{animation:bpdrift var(--d) ease-in-out infinite alternate}.bp-drift2{animation:bpdrift2 var(--d) ease-in-out infinite}.bp-bob{animation:bpbob var(--d) ease-in-out infinite alternate}
 .bp-glow{animation:bpglow var(--d) ease-in-out infinite alternate}.bp-fly{animation:bpfly var(--d) linear infinite}.bp-flap{animation:bpflap var(--d) ease-in-out infinite}.bp-wing{animation:bpwing var(--d) ease-in-out infinite alternate}.bp-wing2{animation:bpwing2 var(--d) ease-in-out infinite alternate}.bp-ring{animation:bpring var(--d) linear infinite}.bp-fall{animation:bpfall var(--d) linear infinite}.bp-rise{animation:bprise var(--d) ease-in-out infinite}
 .dpic [class^=bp-]{animation-delay:var(--w,0s)}
