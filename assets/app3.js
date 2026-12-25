@@ -46,10 +46,37 @@ const remindMark = () => { try { localStorage.leadRemindAt = String(Date.now());
    interrupted. Leads that arrive while it is open are added to it. Rows and buttons are the same as on the dashboard card
    (nlRow / bindNl): Call, WhatsApp, Open, Mark contacted, or Claim for a lead not claimed yet. */
 let NLP = [];
+/* ---- One at a time (owner, 2026-12-25): what the CRM shows by itself (new lead, feasibility, service visit and site survey pop-ups, bell
+   messages, leave requests) never lies on top of something else of that kind: the next one comes 1 minute after the last one is gone. Bell
+   messages that come in meanwhile are shown together on one card. New leads go first. "Saved" and error notes are answers to a click and do
+   not wait. popFree() = may something show now; popTake(el) = el is what shows now; popNote() = a bell message for the line. */
+const POPQ = { GAP: 60000, last: 0, cur: null, q: [], t: 0 };
+try { POPQ.last = +sessionStorage.popqLast || 0; } catch (e) { }
+function popLook(now = Date.now()) { if (POPQ.cur && !POPQ.cur.isConnected) { POPQ.cur = null; POPQ.last = now; try { sessionStorage.popqLast = String(now); } catch (e) { } } }
+function popFree(lead, now = Date.now()) { popLook(now); return !POPQ.cur && now - POPQ.last >= POPQ.GAP && (!!lead || !NLP.length); }
+function popTake(el) { POPQ.cur = el || null; popStart(); }
+function popStart() { if (!POPQ.t) POPQ.t = setInterval(popTick, 1000); }
+/* text = the message; show() draws it alone; still() = false when it was read in the meantime; key = a newer one takes the place of the older */
+function popNote(text, show, still, key) { if (key) POPQ.q = POPQ.q.filter(x => x.key !== key); POPQ.q.push({ text, show, still, key }); popStart(); popTick(); }
+/* several waiting messages as one: the first three, and how many more */
+const popJoin = l => `${l.length} new notifications\n` + l.slice(0, 3).map(x => '• ' + x.text).join('\n') + (l.length > 3 ? `\n+ ${l.length - 3} more in the bell` : '');
+function popTick() {
+  popLook(); if (document.hidden) return;
+  if (NLP.length && !$('#nlp') && popFree(true)) { const on = new Map(FEED.leads.map(l => [l.id, l])); NLP = NLP.filter(l => on.has(l.id)).map(l => on.get(l.id)); /* claimed or attended while it waited: left out */
+    if (NLP.length) { leadPopDraw(); leadBeep(); return; } }
+  if (!POPQ.q.length || !popFree()) return;
+  const l = POPQ.q.splice(0).filter(x => !x.still || x.still()); if (!l.length) return;
+  if (l.length === 1) l[0].show(); else toast(popJoin(l), false, () => setTimeout(() => { const b = $('#bell'); if (b) b.click(); }), { kind: 'info' });
+  popTake(toastBox().lastElementChild);
+}
 function leadPopClose() { const p = $('#nlp'); if (p) { p.classList.add('bye'); setTimeout(() => p.remove(), 220); } NLP = []; document.removeEventListener('keydown', leadPopKey); }
 function leadPopKey(e) { if (e.key === 'Escape' && $('#nlp') && !$('.modal')) leadPopClose(); }
 function leadPop(fresh) {
+  const free = popFree(true);
   fresh.forEach(l => { if (!NLP.some(x => x.id === l.id)) NLP.unshift(l); });
+  if ($('#nlp') || (free && !document.hidden)) leadPopDraw(); else popStart(); /* something else is showing: popTick() brings it */
+}
+function leadPopDraw() {
   const n = NLP.length, show = NLP.slice(0, 4); let p = $('#nlp');
   if (!p) { p = document.createElement('div'); p.id = 'nlp'; p.className = 'nlp'; p.setAttribute('role', 'alertdialog'); p.setAttribute('aria-live', 'assertive'); document.body.appendChild(p); document.addEventListener('keydown', leadPopKey); }
   else { p.classList.remove('again'); void p.offsetWidth; p.classList.add('again'); } /* already open: a small shake for the new arrival */
@@ -57,7 +84,7 @@ function leadPop(fresh) {
   p.innerHTML = `<div class="nlp-g" aria-hidden="true"></div><div class="nlp-h"><span class="nlp-ping"><i class="i i-bell"></i></span><div class="nlp-t"><b>${n === 1 ? 'New lead just arrived' : n + ' new leads just arrived'}</b><small>The first to respond usually wins the customer</small></div><button type="button" class="nlp-x" id="nlpx" title="Dismiss (Esc)" aria-label="Dismiss"><i class="i i-x"></i></button></div>
     <div class="nlp-l">${show.map(nlRow).join('')}${n > show.length ? `<p class="nlp-m">+ ${n - show.length} more in Leads</p>` : ''}</div>
     <div class="nlp-f"><a class="btn sm" href="#/leads" id="nlpa">View all leads</a><button type="button" class="btn sec sm" id="nlpd">Dismiss</button></div>`;
-  bindNl(p);
+  popTake(p); bindNl(p);
   $('#nlpx', p).onclick = $('#nlpd', p).onclick = leadPopClose; $('#nlpa', p).onclick = () => leadPopClose();
   /* using a lead's button answers the pop-up */
   p.onclick = e => { if (e.target.closest('[data-claim],[data-ack],[data-open],[data-done],[data-wa]')) setTimeout(leadPopClose, 0); };
@@ -78,8 +105,8 @@ async function leadRemind() {
   remindMark();
   const L = FEED.leads.slice(0, 3).map(l => l.name + (l.phone ? ' · ' + l.phone : ''));
   const head = n === 1 ? '1 new lead is waiting — not attended yet' : n + ' new leads are waiting — not attended yet';
-  toast(head + (L.length ? ': ' + L.join(', ') + (n > L.length ? '…' : '') : ''), false, true);
-  leadBeep();
+  { const say = head + (L.length ? ': ' + L.join(', ') + (n > L.length ? '…' : '') : ''); popNote(say, () => { toast(say, false, true); leadBeep(); }, () => FEED.count > 0, 'leads'); }
+  if (document.hidden) leadBeep();
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
       const nt = new Notification('Leads waiting', { body: head + (L.length ? '\n' + L.join('\n') : '') + '\nUnattended leads turn Lost after ' + RULE('lead_lost_hours') + ' hours.', icon: 'assets/logo.png', tag: 'lead-remind', renotify: true });

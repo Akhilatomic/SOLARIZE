@@ -170,8 +170,8 @@ async function refreshNotifs() {
   const ids = DISC.notifs.map(n => n.id);
   if (APPLITE && ids.length) appCall('seenAlert', String(Math.max(...ids.map(Number)))); /* Android app: no second announcement by its background check */
   if (DISC.seen) { const fresh = DISC.notifs.filter(n => !DISC.seen.includes(n.id));
-    if (!FRAME) fresh.slice(0, 3).forEach(n => DISC_MAIL[n.kind] ? toast(DISC_MAIL[n.kind] + ' · ' + n.text, n.kind === 'mail_fail', () => { location.hash = discMailGo(n); }) : DISC_QS[n.kind] ? discQsToast(n) : discIsD(n) ? discTyToast(n.kind === 'mention' ? `${n.from_name} tagged you · ${n.customer_name}` : n.text, n.disc_type, discTgt(n)) : toast(n.text));
-    if (fresh.length && !FRAME) dropSound();
+    if (!FRAME) fresh.forEach(n => popNote(n.kind === 'mention' ? `${n.from_name} tagged you · ${n.customer_name}` : DISC_MAIL[n.kind] ? DISC_MAIL[n.kind] + ' · ' + n.text : n.text, () => DISC_MAIL[n.kind] ? toast(DISC_MAIL[n.kind] + ' · ' + n.text, n.kind === 'mail_fail', () => { location.hash = discMailGo(n); }) : DISC_QS[n.kind] ? discQsToast(n) : discIsD(n) ? discTyToast(n.kind === 'mention' ? `${n.from_name} tagged you · ${n.customer_name}` : n.text, n.disc_type, discTgt(n)) : toast(n.text), () => DISC.notifs.some(x => x.id === n.id)));
+    if (fresh.length && !FRAME && document.hidden) dropSound(); /* a note that shows has its own sound */
     fresh.filter(n => n.kind === 'feas').slice(0, 3).forEach(n => discDesk('Feasibility expiry', n.text, '#/fees/feasibility'));
     fresh.filter(n => n.kind === 'dup').slice(0, 3).forEach(n => discDesk('Duplicate lead', String(n.text).replace(/^Duplicate: (.)/, (_, x) => x.toUpperCase()), n.lead_id ? () => leadModal(n.lead_id) : '#/customers/' + n.customer_id));
     fresh.filter(n => n.kind === 'exec').slice(0, 3).forEach(n => discDesk('Project execution', n.text, '#/customers/' + n.customer_id));
