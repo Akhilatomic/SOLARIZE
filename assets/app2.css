@@ -1955,7 +1955,6 @@ button.sdk-blr{cursor:pointer}button.sdk-blr:hover{background:var(--blue-tint);b
   .sdk-c-wwh{white-space:normal}
 }
 /* Service desk elsewhere (app62.js): the customer profile's Service tab, the pipeline step 4 link bar, calendar visits */
-.t-svcj{--c:var(--teal-text)}
 .sdk-pf{display:flex;flex-direction:column;gap:14px}
 .sdk-pfh{margin:0;gap:8px;flex-wrap:wrap}.sdk-pfh>.mut{font-size:var(--fs-c1)}
 .sdk-pf .sdk-stats{margin:0}
@@ -1968,7 +1967,6 @@ button.sdk-blr{cursor:pointer}button.sdk-blr:hover{background:var(--blue-tint);b
 .dcchk.dcwc>span{font-size:var(--fs-c2);font-weight:600;margin-right:2px}
 .dcchk.dcwc .dcc:not(.ok) .i{background:currentColor}
 /* ---------- Staff tasks (assets/app64.js, api/tasks.php): the #/tasks page, the task window, the Tasks box on a lead / customer / project ---------- */
-.t-tskc{--c:var(--purple-text)} /* calendar: tasks with a due date (read-only) */
 .tsk-tabs{margin-bottom:12px;flex-wrap:wrap}.tsk-n{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--fill-2);color:var(--text-2);font-size:var(--fs-f);line-height:18px;text-align:center}
 .tsk-qa{display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap}.tsk-qa #tskqt{flex:1 1 260px;min-width:0}.tsk-qa input[type=date]{flex:0 0 auto;width:auto}.tsk-qa select{flex:0 1 200px;min-width:0;width:auto}
 .tsk-f{display:flex;gap:8px;align-items:center;margin:0 0 12px;flex-wrap:wrap}.tsk-f input[type=search]{flex:1 1 220px;min-width:0}.tsk-f select{flex:0 1 220px;min-width:0;width:auto}

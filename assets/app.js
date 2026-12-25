@@ -626,7 +626,7 @@ async function dashCal(appts) {
     const y = cm.getFullYear(), mo = cm.getMonth(), dim = new Date(y, mo + 1, 0).getDate(), td = today();
     const on = c => items.filter(i => i.date <= c && i.endDate >= c), ev = on(sel);
     const lead = (cm.getDay() + 6) % 7, cells = Array.from({ length: Math.ceil((lead + dim) / 7) * 7 }, (_, i) => ymd(new Date(y, mo, i + 1 - lead)));
-    const next = ev.length ? null : items.filter(i => i.date > sel && i.date >= td && i.status !== 'Done' && i.status !== 'Cancelled').sort((a, b) => a.date.localeCompare(b.date))[0];
+    const next = ev.length ? null : items.filter(i => i.date > sel && i.date >= td && i.status !== 'Done' && i.status !== 'Cancelled' && i.kind !== 'leave' && i.kind !== 'hol').sort((a, b) => a.date.localeCompare(b.date))[0];
     const day = (c, o) => pdate(c).toLocaleDateString('en-GB', o);
     box.innerHTML = `<div class="dcal-h"><h3>${full ? '<a href="#/calendar" title="Open the Calendar page">' : ''}${cm.toLocaleDateString('en-GB', { month: 'long' })} <span>${y}</span>${full ? '</a>' : ''}</h3>${sel === td ? '' : '<button class="dcal-t" id="ct">Today</button>'}<div class="dcal-n"><button id="cp" aria-label="Previous month"><i class="i i-chev"></i></button><button id="cn" aria-label="Next month"><i class="i i-chev"></i></button></div></div>
      <div class="cg">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<i>${x}</i>`).join('')}${cells.map((c, x) => { if (c.slice(0, 7) !== ymd(cm).slice(0, 7)) return `<span class="dcal-o">${+c.slice(8)}</span>`; const n = on(c);
