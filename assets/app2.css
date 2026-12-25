@@ -1483,6 +1483,8 @@ button.pill.stbtn{border:0;font:inherit;font-size:var(--fs-c2);font-weight:500;c
 /* feasibility about to expire pop-up (app48.js) */
 .fpwm>div{max-width:560px;border-top:4px solid var(--red)}.fpw-h{display:flex;gap:12px;align-items:flex-start}.fpw-h h3{margin:0 0 2px;font-size:var(--fs-t2)}.fpw-i{flex:none;width:40px;height:40px;border-radius:12px;background:var(--red-tint);color:var(--red-text);display:grid;place-items:center}.fpw-i .i{width:22px;height:22px}
 .fpw-l{margin:14px 0 0;max-height:50vh;overflow-y:auto;border-top:1px solid var(--line)}.fpw-r{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.fpw-r>div{flex:1;min-width:0}.fpw-r small{display:block}.fpw-b{margin:14px 0 0}
+/* service visit today */
+.svpm>div{border-top-color:var(--pri)}.svpm .fpw-i{background:var(--blue-tint);color:var(--pri)}.fpw-r.svp-r{display:block;padding:12px 0}.svp-r small{overflow-wrap:anywhere}.svp-t,.svp-b{display:flex;gap:8px;align-items:center}.svp-t b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.svp-b{margin-top:9px;padding-right:2px}.svp-b .sp{flex:1}.svp-b .btn{display:inline-flex;align-items:center;gap:5px}.svp-r:last-child{border-bottom:0}@media(max-width:760px){.svp-b .btn{min-height:40px}}
 
 /* Dashboard › Project pipeline card (app.js dashPipeHtml / dashPipeRun) */
 .dpl .ch{gap:8px}.dpl-live{display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-f);font-weight:600;color:var(--green-text);text-transform:uppercase;letter-spacing:.05em}

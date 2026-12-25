@@ -23,7 +23,7 @@
 const ALOG_DAYS = 7;
 const ALOG_FOLD_MIN = 5;
 /* POSTs that only read, or only mark something as seen: never a line, even when they touch the database */
-const ALOG_SKIP = ['folder/star', 'folder/used', 'disc/seen', 'disc/thread', 'meta/ack', 'fees/feas_seen', 'mail/flag', 'mail/list', 'mail/get', 'mail/folders', 'wa/thread', 'wa/chats', 'auth/status', 'find/go', 'alog/list', 'alog/people'];
+const ALOG_SKIP = ['folder/star', 'folder/used', 'disc/seen', 'disc/thread', 'meta/ack', 'fees/feas_seen', 'service/today_seen', 'service/today_dismiss', 'mail/flag', 'mail/list', 'mail/get', 'mail/folders', 'wa/thread', 'wa/chats', 'auth/status', 'find/go', 'alog/list', 'alog/people'];
 const ALOG_READ = '/^(list|get|find|go|timeline|thread|chats|seen|ack|candidates|summary|next|range|month|days|office|offices|milestone|for_customer|cust_find|customer_summary|restore_check|presence|presence_time|poll|notifs|unread|boot|feed|recent|overview|preview)$|_(list|get|history|moves|serials|prefill|info|fallback)$|^ac_(cost|expenses|margin|overview|pending|profit|received|track|tpl_get|tpls|materials)$/';
 const ALOG_SKIPCOL = '/^(id|created|updated|updated_at|updated_by|seen_at|active_at|sess_ver|claimed_at|callback_sent|notify|edit_by)$/';
 const ALOG_SECRET = '/(aadhaar|pan_no|bank_account|hash|passw|(^|_)pw$|token|secret|otp)/';
