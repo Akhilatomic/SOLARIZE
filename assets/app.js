@@ -1256,7 +1256,8 @@ async function pgCustomers() {
   const [cs] = await Promise.all([list('customers'), discSummary(), feeMembers(), feasLoad()]); cs.forEach(c => c.status = c.stage || 'New');
   const w = canW('customers'); let dense = false; try { dense = localStorage.custDense === '1'; } catch (e) { }
   if (CUF.ownFor !== ME.id) { CUF.ownFor = ME.id; CUF.own = ownView('customers'); } // Me / All remembered per person
-  $('#main').innerHTML = `<div class="bar pghd"><div><div class="mut pghd-s" id="ccount"></div></div><span class="sp"></span>
+  /* a calm picture behind the top of the page (owner 2026-12-25), another one every day and not the dashboard's of that day; it moves on a computer only (app79.js) */
+  $('#main').innerHTML = `<div class="dpic cu-bg" aria-hidden="true"></div><div class="bar pghd"><div><div class="mut pghd-s" id="ccount"></div></div><span class="sp"></span>
    <button class="btn sec" id="cref"><i class="i i-refresh"></i> Refresh</button><button class="btn sec" id="cmore" aria-haspopup="true">More <i class="i i-chev cmch"></i></button>${canW('leads') ? '<button class="btn sec" id="cconv"><i class="i i-userplus"></i> Convert lead</button>' : ''}${w ? '<button class="btn" id="cnew"><i class="i i-userplus"></i> Add Customer</button>' : ''}</div>
    <div class="bar cbar fltbar${fltOpen('customers') ? ' fopen' : ''}" data-fk="customers" style="margin-top:12px">${ownSwitch('customers', CUF.own)}<input id="cq" placeholder="Search by name, consumer no, phone, district…" value="${esc(CUF.q)}">${fltBtn([CUF.st, CUF.sort && CUF.sort !== 'feas', CUF.ow].filter(Boolean).length, 'cflt')}
    <select id="cst"><option value="">All statuses</option>${['New', ...S.project_stages].map(x => `<option ${CUF.st === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
@@ -1265,6 +1266,7 @@ async function pgCustomers() {
   </div>
    <div class="cchips"><div class="cchs" id="cchs" role="group" aria-label="Quick filters"></div><button type="button" class="btn sec cdense" id="cdense" aria-pressed="${dense}" title="Shorter rows, more customers on the screen"><i class="i i-menu"></i> Compact</button></div>
    <div class="card tw fitbox u-p0"><table id="ctb" class="ctb2${dense ? ' dense' : ''}" data-min="680"></table></div>`;
+  const pic = $('.cu-bg'); need('pic').then(() => { pic.classList.add('b' + ((dayPic(today()) + 2) % 6 + 1)); return picMove(pic); }).catch(() => { }); /* the page does not wait for it */
   const ic = (a, i, t) => `<button class="ib" data-a="${a}" title="${t}" aria-label="${t}"><i class="i i-${i}"></i></button>`;
   /* quick filters with their counts: over the customers the search, Me / All and owner leave (the status choice narrows the list further) */
   const CHIPS = [['', 'All', ''], ['exp', 'Expiring soon', 'Feasibility expired, or ' + RULE('feas_alert_days') + ' days or less left'], ['slow', 'Slow stage', 'More than ' + RULE('slow_days') + ' days in the same stage'], ['fee', 'KSEB fee pending', 'Waiting for the KSEB feasibility or registration fee to be paid'], ['nocno', 'No consumer no.', 'The KSEB consumer number is missing'], ['new', 'New', 'No project started yet']];
