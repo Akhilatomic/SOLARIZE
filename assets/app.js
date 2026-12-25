@@ -1153,7 +1153,7 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
     ldel: async () => { /* its own quotations go to the Recycle bin with it (api/trash.php trash_spec_lead) */
       const oq = l.own_quotes || {}, n = +oq.n || 0;
       if (n && !canW('quotes')) return sayBad('This lead has ' + (n === 1 ? 'a quotation' : n + ' quotations') + ' — ask someone with Quotations access to delete it.');
-      if (await ask('Delete this lead?' + (n ? '\n\n' + leadQuotesGo(n, +oq.signed || 0) : ''))) { await api('leads', 'delete', { id }); m.remove(); route(); } }
+      if (await ask('Delete this lead?' + (n || +l.own_survey ? '\n' : '') + (n ? '\n' + leadQuotesGo(n, +oq.signed || 0) : '') + (+l.own_survey ? '\nIts site survey, with the photos, goes to the Recycle bin with it.' : ''))) { await api('leads', 'delete', { id }); m.remove(); route(); } }
   };
   plan();
   const items = !id ? [] : [w && !l.callback_at ? ['cb', 'phone', 'Call back reminder'] : null, w && !l.appt ? ['ap', 'calendar', 'Schedule appointment'] : null, l.can_edit !== 0 ? ['ds', 'chat', 'Discussion'] : null,

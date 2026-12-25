@@ -166,6 +166,7 @@ function handle_crud($t, $a) {
       /* All or nothing: the write lock is taken before the first step, so the delete cannot stop half-way (another request holding
          the database) and leave a record with part of its projects, papers and notes gone. An error undoes every step. */
       db()->exec('BEGIN IMMEDIATE');
+      if ($t === 'leads') sv_keep_for_customer($id); /* already a customer: the site survey stays with the customer */
       trash_crud($t, $id); // snapshot into the Recycle bin first (restorable for 72 hours)
       if ($t === 'customers') {
         q('DELETE FROM kseb_logins WHERE customer_id=?', [$id]); q('DELETE FROM plant WHERE customer_id=?', [$id]); q('DELETE FROM subsidy_log WHERE customer_id=?', [$id]); q('DELETE FROM subsidy_remarks WHERE customer_id=?', [$id]); q('DELETE FROM subsidy_track WHERE customer_id=?', [$id]); q('DELETE FROM fees WHERE customer_id=?', [$id]); q('DELETE FROM gen_docs WHERE customer_id=?', [$id]); q('DELETE FROM commissions WHERE customer_id=?', [$id]); q('DELETE FROM cust_cost WHERE customer_id=?', [$id]); q('DELETE FROM acc_track WHERE customer_id=?', [$id]);
@@ -177,7 +178,7 @@ function handle_crud($t, $a) {
       if ($t === 'projects') { purge_project($id); q('DELETE FROM project_steps WHERE project_id=?', [$id]); q('DELETE FROM stage_data WHERE project_id=?', [$id]); q('DELETE FROM services WHERE project_id=? AND ticket_id IS NULL', [$id]); q('UPDATE tasks SET project_id=NULL WHERE project_id=?', [$id]); /* its tasks stay, linked to the customer */ }
       if ($t === 'leads' || $t === 'customers') { $col = $t === 'leads' ? 'lead_id' : 'customer_id';
         foreach (rows("SELECT id FROM discussions WHERE $col=?", [$id]) as $d) { q('DELETE FROM disc_msgs WHERE discussion_id=?', [$d['id']]); q('DELETE FROM disc_reads WHERE discussion_id=?', [$d['id']]); }
-        q("DELETE FROM discussions WHERE $col=?", [$id]); q("DELETE FROM notifs WHERE $col=?", [$id]); tsk_purge_for($col, $id); /* linked tasks: in the bin with the record */ }
+        q("DELETE FROM discussions WHERE $col=?", [$id]); q("DELETE FROM notifs WHERE $col=?", [$id]); tsk_purge_for($col, $id); /* linked tasks: in the bin with the record */ sv_purge_for($col, $id); /* and the site survey */ }
       if ($t === 'campaigns') { q('DELETE FROM ad_spend WHERE campaign_id=?', [$id]); q('UPDATE leads SET campaign_id=NULL WHERE campaign_id=?', [$id]); }
       if ($t === 'quotes') qs_purge_where('id=?', [$id]);
       if ($t === 'leads') { /* the lead's own quotations go with it (snapshotted into the same Recycle bin entry by trash_spec_lead) */
@@ -230,6 +231,7 @@ function handle_crud($t, $a) {
       q('UPDATE quotes SET lead_id=COALESCE(lead_id, ?), customer_id=NULL WHERE customer_id=?', [$lid, $cu['id']]); // quotes stay with the lead
       q("UPDATE notes SET entity='leads', entity_id=? WHERE entity='customers' AND entity_id=?", [$lid, $cu['id']]);
       q('UPDATE discussions SET lead_id=?, customer_id=NULL WHERE customer_id=?', [$lid, $cu['id']]); q('UPDATE notifs SET lead_id=?, customer_id=NULL WHERE customer_id=?', [$lid, $cu['id']]); // discussions follow it back
+      q('UPDATE surveys SET lead_id=?, customer_id=NULL WHERE customer_id=?', [$lid, $cu['id']]); // so does the site survey
       q('UPDATE messages SET lead_id=COALESCE(lead_id, ?), customer_id=NULL WHERE customer_id=?', [$lid, $cu['id']]); // WhatsApp log stays with the lead
       q('DELETE FROM kseb_logins WHERE customer_id=?', [$cu['id']]); q('DELETE FROM plant WHERE customer_id=?', [$cu['id']]); q('DELETE FROM subsidy_log WHERE customer_id=?', [$cu['id']]); q('DELETE FROM subsidy_remarks WHERE customer_id=?', [$cu['id']]); q('DELETE FROM subsidy_track WHERE customer_id=?', [$cu['id']]); q('DELETE FROM fees WHERE customer_id=?', [$cu['id']]); q('DELETE FROM gen_docs WHERE customer_id=?', [$cu['id']]); q('DELETE FROM commissions WHERE customer_id=?', [$cu['id']]); q('DELETE FROM cust_cost WHERE customer_id=?', [$cu['id']]); q('DELETE FROM acc_track WHERE customer_id=?', [$cu['id']]); q('DELETE FROM customers WHERE id=?', [$cu['id']]);
       audit('revert', 'customers', $cu['id'], "{$cu['name']} → lead $lid" . ($why ? " · $why" : '') . ($gone ? " · deleted $gone" : ''));
@@ -287,7 +289,7 @@ function detail($t, $r) {
   $id = (int)$r['id'];
   $notes = fn() => rows('SELECT * FROM notes WHERE entity=? AND entity_id=? ORDER BY id DESC', [$t, $id]);
   if ($t === 'leads') { $r['notes_log'] = $notes(); $r['messages'] = is_ba() ? [] : rows('SELECT * FROM messages WHERE lead_id=? ORDER BY id DESC', [$id]);
-    $r['own_quotes'] = lead_own_quotes($id); } /* {n, signed}: what the delete prompt says goes to the Recycle bin with the lead */
+    $r['own_quotes'] = lead_own_quotes($id); $r['own_survey'] = $r['customer_id'] ? 0 : (int)row('SELECT COUNT(*) n FROM surveys WHERE lead_id=?', [$id])['n']; } /* {n, signed}: what the delete prompt says goes to the Recycle bin with the lead */
   if ($t === 'projects' && can('survey')) $r['survey'] = sv_brief($r['customer_id']); /* the project page shows where the site survey stands */
   if ($t === 'customers') {
     $r['notes_log'] = $notes();

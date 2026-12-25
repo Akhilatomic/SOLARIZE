@@ -56,7 +56,8 @@ function trash_spec_customer($cid, $withLinked = true) {
   $s = array_merge($s, trash_spec_service($cid)); /* the Service desk rows go with the customer (also on revert to lead: they cannot follow a lead) */
   $s[] = ['tasks', 'customer_id=?', [$cid]]; /* staff tasks linked to the customer or its projects (api/tasks.php), removed by tsk_purge_for */
   $s[] = ['referral_rewards', 'customer_id=?', [$cid]]; /* the referral reward for this customer (api/referral.php), removed by ref_customer_gone */
-  if ($withLinked) { $s[] = ['quotes', 'customer_id=?', [$cid]]; $s[] = ['quote_sign', 'quote_id IN (SELECT id FROM quotes WHERE customer_id=?)', [$cid]]; $s[] = ['quote_log', 'quote_id IN (SELECT id FROM quotes WHERE customer_id=?)', [$cid]]; $s[] = ['messages', 'customer_id=?', [$cid]]; $s[] = ['notes', "entity='customers' AND entity_id=?", [$cid]];
+  if ($withLinked) { $s[] = ['surveys', 'customer_id=?', [$cid]]; $s[] = ['survey_files', 'survey_id IN (SELECT id FROM surveys WHERE customer_id=?)', [$cid]]; /* its site survey with the photos */
+    $s[] = ['quotes', 'customer_id=?', [$cid]]; $s[] = ['quote_sign', 'quote_id IN (SELECT id FROM quotes WHERE customer_id=?)', [$cid]]; $s[] = ['quote_log', 'quote_id IN (SELECT id FROM quotes WHERE customer_id=?)', [$cid]]; $s[] = ['messages', 'customer_id=?', [$cid]]; $s[] = ['notes', "entity='customers' AND entity_id=?", [$cid]];
     $s[] = ['discussions', 'customer_id=?', [$cid]]; $s[] = ['disc_msgs', 'discussion_id IN (SELECT id FROM discussions WHERE customer_id=?)', [$cid]]; }
   return $s;
 }
@@ -89,6 +90,7 @@ function trash_spec_lead($lid) {
   $lq = 'SELECT id FROM quotes WHERE ' . LEAD_OWN_QUOTES;
   /* owner's rule (2026-11-27): deleting a lead deletes its quotations too — with their signed copies, share history and notes, restored together */
   return [['leads', 'id=?', [$lid]], ['notes', "entity='leads' AND entity_id=?", [$lid]], ['discussions', 'lead_id=?', [$lid]], ['disc_msgs', 'discussion_id IN (SELECT id FROM discussions WHERE lead_id=?)', [$lid]],
+    ['surveys', 'lead_id=?', [$lid]], ['survey_files', 'survey_id IN (SELECT id FROM surveys WHERE lead_id=?)', [$lid]], /* its site survey with the photos (api/survey.php) */
     ['tasks', 'lead_id=? AND customer_id IS NULL', [$lid]], /* staff tasks linked to the lead (api/tasks.php); once it is a customer they stay with the customer */
     ['quotes', LEAD_OWN_QUOTES, [$lid]], ['quote_sign', "quote_id IN ($lq)", [$lid]], ['quote_log', "quote_id IN ($lq)", [$lid]], ['notes', "entity='quotes' AND entity_id IN ($lq)", [$lid]]];
 }
