@@ -43,3 +43,11 @@ test('file name: safe for Windows, "blank" without a survey', () => {
   assert.strictEqual(SVF.fileName(null), 'Site survey form - blank.pdf');
   assert.strictEqual(SVF.fileName({ target: { name: 'A/B: C?' } }), 'Site survey form - A-B- C-.pdf');
 });
+
+test('report: the same sections with only what is filled in, and no tick list', () => {
+  const r = SVF.report({ target: { name: 'Demo One' }, survey: { confirmed: 1 }, plant: { capacity: '5' }, site: { roof_type: 'Tile' } }, CFG);
+  assert.deepStrictEqual(r.map(x => x.title), ['', 'Products and structure', 'Roof']);
+  assert.ok(all(r).every(f => f.value));
+  assert.strictEqual(r[1].fields[1].value, 'Products and structure type confirmed with the customer');
+  assert.strictEqual(SVF.reportName({ target: { name: 'Demo One' } }), 'Site survey report - Demo One.pdf');
+});

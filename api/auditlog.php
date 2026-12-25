@@ -23,7 +23,7 @@
 const ALOG_DAYS = 7;
 const ALOG_FOLD_MIN = 5;
 /* POSTs that only read, or only mark something as seen: never a line, even when they touch the database */
-const ALOG_SKIP = ['folder/star', 'folder/used', 'disc/seen', 'disc/thread', 'meta/ack', 'fees/feas_seen', 'service/today_seen', 'service/today_dismiss', 'mail/flag', 'mail/list', 'mail/get', 'mail/folders', 'wa/thread', 'wa/chats', 'auth/status', 'find/go', 'alog/list', 'alog/people'];
+const ALOG_SKIP = ['folder/star', 'folder/used', 'disc/seen', 'disc/thread', 'meta/ack', 'fees/feas_seen', 'service/today_seen', 'service/today_dismiss', 'survey/today_ok', 'mail/flag', 'mail/list', 'mail/get', 'mail/folders', 'wa/thread', 'wa/chats', 'auth/status', 'find/go', 'alog/list', 'alog/people'];
 const ALOG_READ = '/^(list|get|find|go|timeline|thread|chats|seen|ack|candidates|summary|next|range|month|days|office|offices|milestone|for_customer|cust_find|customer_summary|restore_check|presence|presence_time|poll|notifs|unread|boot|feed|recent|overview|preview)$|_(list|get|history|moves|serials|prefill|info|fallback)$|^ac_(cost|expenses|margin|overview|pending|profit|received|track|tpl_get|tpls|materials)$/';
 const ALOG_SKIPCOL = '/^(id|created|updated|updated_at|updated_by|seen_at|active_at|sess_ver|claimed_at|callback_sent|notify|edit_by)$/';
 const ALOG_SECRET = '/(aadhaar|pan_no|bank_account|hash|passw|(^|_)pw$|token|secret|otp)/';
@@ -54,7 +54,7 @@ function alog_target($m, $a, $in) {
   if ($id > 0) {
     if (isset($T[$m])) return [$T[$m], $id, 1];
     if ($m === 'calendar' && in_array($a, ['save', 'status', 'move', 'delete'], true)) return ($in['kind'] ?? '') === 'appt' ? ['leads', $id, 1] : ['events', $id, 1];
-    if ($m === 'survey' && in_array($a, ['save', 'skip', 'delete'], true)) return ['surveys', $id, 1];
+    if ($m === 'survey' && in_array($a, ['save', 'skip', 'postpone', 'delete'], true)) return ['surveys', $id, 1];
     if ($m === 'service' && in_array($a, ['save', 'status', 'delete', 'note'], true)) return ['tickets', $id, 1];
     if ($m === 'admin' && in_array($a, ['user_save', 'user_active', 'user_signout', 'user_delete'], true)) return ['users', $id, 1];
   }

@@ -11,7 +11,7 @@ async function svAddBox(who) {
    <div class="lvh"><span class="lvi"><i class="i i-pin"></i></span><div><h2>Add to site survey</h2><small>${esc(who.name || '')}</small></div><button class="lvx" id="svx" title="Close"><i class="i i-x"></i></button></div>
    <div class="lvb">
     <div><label>Site survey by</label><select id="svu">${b.users.map(u => `<option value="${u.id}" ${u.id == b.default_user ? 'selected' : ''}>${esc(u.name)}${u.id == ME.id ? ' (me)' : ''}</option>`).join('')}</select></div>
-    <div><label>Planned visit date <span class="mut u-fw400">· optional</span></label><input type="date" id="svd"></div>
+    <div><label>Visit date</label><input type="date" id="svd" min="${today()}"><small class="mut">The person above is reminded the day before, on the morning, and that evening to update the survey. Without a date there is no reminder.</small></div>
     <div><label>Note for the surveyor <span class="mut u-fw400">· optional</span></label><textarea id="svn" rows="2" placeholder="Landmark, best time to visit, what to check…"></textarea></div>
    </div>
    <div class="lvf"><button class="btn sec" id="svc">Cancel</button><button class="btn" id="svs">Add to site survey</button></div></div>`);
@@ -21,6 +21,24 @@ async function svAddBox(who) {
     try { const r = await api('survey', 'add', { lead_id: who.lead_id || 0, customer_id: who.customer_id || 0, assigned_to: +$('#svu', m).value, visit_date: $('#svd', m).value, note: $('#svn', m).value });
       m.remove(); toast(r.new ? 'Added to site survey' : 'Already on the survey list · handed to the person you chose', false, () => location.hash = '#/survey/' + r.id); }
     catch (e) { btn.disabled = false; } };
+}
+
+// "Change date" window: the survey is put off to another day, with the reason. done() runs after it is saved. s = { id, visit_date, name }
+function svPostpone(s, done) {
+  const m = modal(`<div class="lvm">
+   <div class="lvh"><span class="lvi"><i class="i i-calendar"></i></span><div><h2>Change the visit date</h2><small>${esc(s.name || '')}${s.visit_date ? ' · now ' + svDate(s.visit_date) : ''}</small></div><button class="lvx" id="svpx" title="Close"><i class="i i-x"></i></button></div>
+   <div class="lvb">
+    <div><label>New date</label><input type="date" id="svpd" min="${today()}"></div>
+    <div><label>Reason</label><textarea id="svpr" rows="3" maxlength="300" ${SPELL} placeholder="Why is the survey put off?"></textarea>
+     <div class="sv-why">${['Customer not available', 'Rain', 'Surveyor not available', 'Asked by the customer'].map(x => `<button type="button" class="btn sec sm">${x}</button>`).join('')}</div></div>
+   </div>
+   <div class="lvf"><button class="btn sec" id="svpc">Cancel</button><button class="btn" id="svps">Save new date</button></div></div>`);
+  m.classList.add('lvmod');
+  $$('.sv-why button', m).forEach(b => b.onclick = () => { $('#svpr', m).value = b.textContent; });
+  $('#svpx', m).onclick = $('#svpc', m).onclick = () => m.remove();
+  $('#svps', m).onclick = async () => { const b = $('#svps', m), date = $('#svpd', m).value, reason = $('#svpr', m).value.trim();
+    if (!date) return sayBad('Pick the new date'); if (!reason) return sayBad('Write the reason');
+    b.disabled = true; try { await api('survey', 'postpone', { id: s.id, date, reason }); m.remove(); toast('Visit moved to ' + svDate(date)); done && done(); } catch (e) { b.disabled = false; } };
 }
 
 // ---------- list ----------
@@ -47,11 +65,13 @@ async function svShrink(file) {
     const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file; } catch (e) { return file; }
 }
+/* a survey that is only looked at: the values as text; empty ones are left out (the hidden field keeps the counts and the PDFs right) */
+const svShow = (g, k, l, v, o) => { v = String(v || '').trim(); return `<div class="sv-v${o.full ? ' full' : o.wide ? ' wide' : ''}"${v ? '' : ' hidden'}><label>${l}</label><p>${esc(o.date && /^\d{4}-\d\d-\d\d$/.test(v) ? dmy(v) : v)}</p><input type="hidden" data-g="${g}" data-k="${k}" value="${esc(v)}"></div>`; };
 async function pgSurvey(id) {
   let d; try { d = await api('survey', 'get', undefined, '&id=' + (+id)); } catch (e) { $('#main').innerHTML = '<p class="mut">This site survey could not be opened. <a href="#/survey">Back to the list</a></p>'; return; }
   const s = d.survey, t = d.target, done = s.status === 'Done' || s.status === 'Skipped', skipped = s.status === 'Skipped', ed = !!d.can_edit && !done, P = d.products || {};
   const files = k => d.files.filter(f => f.slot === k), isPdf = f => /\.pdf$/i.test(f.name);
-  const fld = (g, k, l, o = {}) => `<div${o.full ? ' class="full"' : o.wide ? ' class="wide"' : ''}><label>${l}</label>${o.area ? `<textarea data-g="${g}" data-k="${k}" rows="2" ${ed ? '' : 'disabled'}>${esc(d[g][k] || '')}</textarea>` : `<input data-g="${g}" data-k="${k}" value="${esc(d[g][k] || '')}" ${o.n ? 'inputmode="decimal"' : ''} ${o.date ? 'type="date"' : ''} ${o.list ? `list="svl-${k}"` : ''} ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${ed ? '' : 'disabled'}>`}${o.list ? `<datalist id="svl-${k}">${o.list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}</div>`;
+  const fld = (g, k, l, o = {}) => !ed ? svShow(g, k, l, d[g][k], o) : `<div${o.full ? ' class="full"' : o.wide ? ' class="wide"' : ''}><label>${l}</label>${o.area ? `<textarea data-g="${g}" data-k="${k}" rows="2" ${ed ? '' : 'disabled'}>${esc(d[g][k] || '')}</textarea>` : `<input data-g="${g}" data-k="${k}" value="${esc(d[g][k] || '')}" ${o.n ? 'inputmode="decimal"' : ''} ${o.date ? 'type="date"' : ''} ${o.list ? `list="svl-${k}"` : ''} ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${ed ? '' : 'disabled'}>`}${o.list ? `<datalist id="svl-${k}">${o.list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}</div>`;
   const thumbs = k => files(k).map(f => `<div class="sv-ph">${isPdf(f) ? `<a class="sv-pdf" href="${svImg(f.id)}" target="_blank" title="${esc(f.name)}"><i class="i i-file"></i><span>${esc(f.name)}</span></a>` : `<a href="${svImg(f.id)}" target="_blank" title="${esc(f.name)} · ${esc(f.user || '')}"><img loading="lazy" src="${svImg(f.id)}" alt="${esc(d.slots[k])}"></a>`}${ed ? `<button class="sv-del" data-svdel="${f.id}" title="Delete"><i class="i i-x"></i></button>` : ''}</div>`).join('');
   /* The page: a header card (who, where, who surveys and when), a strip with the four steps and how far each is, then the steps.
      A step's number turns green when it is complete: the three photo sets, products confirmed, plan uploaded, every site detail filled. */
@@ -65,10 +85,12 @@ async function pgSurvey(id) {
      <div class="sv-hl"><a class="sv-back" href="#/survey"><i class="i i-chev"></i> Site survey</a>
       <h2>${esc(t.name)} ${pill(s.status, SV_ST[s.status])}</h2>
       <div class="sv-meta"><span>${t.kind === 'lead' ? 'Lead' : 'Customer'}</span>${t.phone ? `<a href="tel:${esc(String(t.phone).replace(/[^\d+]/g, ''))}"><i class="i i-phone"></i>${esc(t.phone)}</a>` : ''}${t.place ? `<span><i class="i i-pin"></i>${esc(t.place)}</span>` : ''}${d.project ? `<a href="#/projects/${+d.project.id}" title="Pipeline stage"><i class="i i-project"></i>${esc(d.project.stage)}</a>` : ''}<a href="#/${t.kind === 'lead' ? 'leads' : 'customers/' + t.id}">${t.kind === 'lead' ? 'Open leads' : 'Open customer'}</a></div>
-      ${s.note ? `<div class="sv-note">${esc(s.note)}</div>` : ''}</div>
+      ${s.note ? `<div class="sv-note">${esc(s.note)}</div>` : ''}
+      ${(s.moves || []).map(v => `<div class="sv-mv"><i class="i i-calendar"></i><span><b>${v.from ? svDate(v.from) : 'No date'} → ${svDate(v.to)}</b> · ${esc(v.why)}<small class="mut"> · ${esc(v.by)}, ${dmy(v.at)}</small></span></div>`).join('')}</div>
      <div class="sv-hr"><div class="sv-ctl"><div><label>Survey by</label>${d.can_assign && !done ? `<select id="svby">${d.users.map(u => `<option value="${u.id}" ${u.id == s.assigned_to ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : `<b class="sv-by">${esc(s.assigned_name || '—')}</b>`}</div>
-      <div><label>Visit date</label><input type="date" id="svvd" value="${esc(s.visit_date || '')}" ${ed ? '' : 'disabled'}></div></div>
-      <button class="btn sec" id="svpdf" title="This survey as a paper form: name, place and what is already entered are printed in, the rest is filled by hand at the site"><i class="i i-download"></i> Paper form (PDF)</button></div></div>
+      <div><label>Visit date</label>${ed && !s.visit_date ? '<input type="date" id="svvd">' : `<b class="sv-by">${s.visit_date ? svDate(s.visit_date) : '—'}</b>`}</div>${ed && s.visit_date ? '<button class="btn sec" id="svmv" type="button"><i class="i i-calendar"></i> Change date</button>' : ''}</div>
+      ${s.status === 'Done' ? '<button class="btn" id="svrep" type="button" title="Everything in this survey with all its photos and drawings"><i class="i i-download"></i> Survey report (PDF)</button>' : ''}
+      <button class="btn sec${s.status === 'Done' ? ' hide' : ''}" id="svpdf" title="This survey as a paper form: name, place and what is already entered are printed in, the rest is filled by hand at the site"><i class="i i-download"></i> Paper form (PDF)</button></div></div>
    ${skipped ? `<div class="sv-done sv-skp"><span><b>Survey skipped</b> — no site visit needed${s.skip_reason ? ' · ' + esc(s.skip_reason) : ''}<small class="mut"> · ${esc(s.skip_by || 'Admin')}${s.done_at ? ', ' + dmy(s.done_at.slice(0, 10)) : ''}</small></span>${d.can_skip ? ' <button class="btn sec sm" id="svunskip"><i class="i i-undo"></i> Undo skip</button>' : ''}</div>`
      : done ? `<div class="sv-done"><i class="i i-check"></i> Survey marked done${s.done_at ? ' on ' + dmy(s.done_at.slice(0, 10)) : ''}.${d.can_edit ? ' <button class="btn sec sm" id="svre">Reopen</button>' : ''}</div>` : ''}
    <nav class="sv-nav" aria-label="Survey steps">${STEPS.map((x, i) => `<button type="button" data-svgo="${i + 1}"><span class="sv-no">${i + 1}</span><span class="sv-nt"><b>${x}</b><small data-svnv="${i + 1}"></small></span></button>`).join('')}</nav>
@@ -100,9 +122,9 @@ async function pgSurvey(id) {
 
   const grab = g => Object.fromEntries($$(`[data-g="${g}"]`).map(i => [i.dataset.k, i.value]));
   /* the paper form takes what is on the screen now (typed but not saved yet too) */
-  $('#svpdf').onclick = e => svFormDownload({ ...d, site: grab('site'), plant: grab('plant'), plan: grab('plan'), survey: { ...s, visit_date: $('#svvd').value, confirmed: $('#svok').checked ? 1 : 0, assigned_name: $('#svby') ? $('#svby').selectedOptions[0].textContent : s.assigned_name } }, e.currentTarget);
+  $('#svpdf').onclick = e => svFormDownload({ ...d, site: grab('site'), plant: grab('plant'), plan: grab('plan'), survey: { ...s, visit_date: $('#svvd') ? $('#svvd').value : s.visit_date, confirmed: $('#svok').checked ? 1 : 0, assigned_name: $('#svby') ? $('#svby').selectedOptions[0].textContent : s.assigned_name } }, e.currentTarget);
   let dirty = false; $$('#main [data-g], #svok').forEach(i => i.addEventListener('input', () => { dirty = true; if ($('#svmsg')) $('#svmsg').textContent = 'Not saved yet'; }));
-  const save = async extra => { await api('survey', 'save', { id: s.id, site: grab('site'), plant: grab('plant'), plan: grab('plan'), confirmed: $('#svok').checked ? 1 : 0, visit_date: $('#svvd').value, ...(extra || {}) }); dirty = false; };
+  const save = async extra => { await api('survey', 'save', { id: s.id, site: grab('site'), plant: grab('plant'), plan: grab('plan'), confirmed: $('#svok').checked ? 1 : 0, ...($('#svvd') ? { visit_date: $('#svvd').value } : {}), ...(extra || {}) }); dirty = false; };
   const keep = async () => { if (dirty && ed) { try { await save(); } catch (e) { return false; } } return true; }; /* typed values are saved before the page redraws */
   if ($('#svsave')) $('#svsave').onclick = async e => { const b = e.currentTarget; b.disabled = true; try { await save(); toast('Survey saved'); pgSurvey(id); } catch (x) { b.disabled = false; } };
   if ($('#svdone')) $('#svdone').onclick = async e => { const b = e.currentTarget; /* read before any await: the browser clears currentTarget once the click is over */
@@ -119,7 +141,12 @@ For an old customer whose site was seen before the CRM: no visit is needed, so i
   if ($('#svunskip')) $('#svunskip').onclick = async e => { e.currentTarget.disabled = true; try { await api('survey', 'skip', { id: s.id, undo: 1 }); toast('Skip undone · back on the To do list'); } finally { pgSurvey(id); } };
   if ($('#svre')) $('#svre').onclick = async () => { await api('survey', 'save', { id: s.id, status: 'In progress' }); pgSurvey(id); };
   if ($('#svby')) $('#svby').onchange = async e => { if (!await keep()) return; try { await api('survey', 'save', { id: s.id, assigned_to: +e.target.value }); toast('Survey handed to ' + e.target.selectedOptions[0].textContent); } finally { pgSurvey(id); } };
-  if (ed) $('#svvd').onchange = () => { dirty = true; keep().then(ok => ok && toast('Visit date saved')); };
+  if (ed && $('#svvd')) $('#svvd').onchange = () => { dirty = true; keep().then(ok => { if (ok) { toast('Visit date saved'); pgSurvey(id); } }); };
+  if ($('#svmv')) $('#svmv').onclick = async () => { if (await keep()) svPostpone({ id: s.id, visit_date: s.visit_date, name: t.name }, () => pgSurvey(id)); };
+  if ($('#svrep')) $('#svrep').onclick = e => svReportDownload(d, e.currentTarget);
+  /* only looked at: a sub-heading with nothing under it is left out, and a step with no details says so */
+  if (!ed) $$('#main .sv-sub').forEach(h => { const g = h.nextElementSibling; if (g && !$('.sv-v:not([hidden])', g)) { h.hidden = true; g.hidden = true; } });
+  if (!ed && !$('#svs4 .sv-v:not([hidden])')) $('#svs4 .card').insertAdjacentHTML('beforeend', '<div class="sv-empty">No site details were entered.</div>');
   $$('[data-svup]').forEach(b => b.onclick = () => { const k = b.dataset.svup, i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = k === 'plan' ? 'image/*,.pdf' : 'image/*';
     i.onchange = async () => { const list = [...i.files]; if (!list.length) return; if (!await keep()) return; b.disabled = true; let n = 0;
       for (const f of list) { b.textContent = `Uploading ${n + 1} of ${list.length}…`; try { const fd = new FormData(); fd.append('id', s.id); fd.append('slot', k); fd.append('file', await svShrink(f)); await api('survey', 'upload', fd); n++; } catch (e) { } }

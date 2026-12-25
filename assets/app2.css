@@ -2616,3 +2616,7 @@ button.nf-cn{cursor:pointer}button.nf-cn:hover{border-color:var(--blue)}.nf-cn .
 #pmenu [data-m="ldel"]:hover{color:var(--white)}
 @media(max-width:600px){.lmh .lockbar{flex-wrap:wrap;padding:0}.lmh .lockbar>span.mut{display:inline}.lmod .lmf #lmore{margin-left:auto}}
 .lmf .btn{display:inline-flex;align-items:center;gap:5px}
+
+/* Site survey: looked at only (done), date changes, reasons */
+.sv-v p{margin:0;font-size:var(--fs-b);overflow-wrap:anywhere;white-space:pre-line}.sv-v label{color:var(--mut)}#main .sv-v[hidden],#main .sv-sub[hidden],#main .sv-fg[hidden]{display:none}
+.sv-mv{display:flex;gap:7px;align-items:flex-start;margin-top:8px;font-size:var(--fs-c1);color:var(--text-2)}.sv-mv .i{width:14px;height:14px;flex:none;margin-top:2px;color:var(--faint)}.sv-mv span{min-width:0;overflow-wrap:anywhere}.sv-why{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}

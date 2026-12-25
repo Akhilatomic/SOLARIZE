@@ -12,7 +12,7 @@ function startFeasPop() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) feasPopCheck(); });
 }
 async function feasPopCheck() {
-  if (FEASPOP.open || FEASPOP.busy || document.hidden || !ME || !canR('fees')) return;
+  if (FEASPOP.open || SVCPOP.open || SVYPOP.open || FEASPOP.busy || document.hidden || !ME || !canR('fees')) return;
   FEASPOP.busy = true;
   try {
     const d = await api('fees', 'feas_alerts');
@@ -84,7 +84,7 @@ async function svcPopCheck() {
     const d = await api('service', 'today'); SVCPOP.next = Date.now() + svcPopWait(d);
     if (!d.rows.length || d.now - d.seen < d.every) return;
     if (document.hidden) { if (Date.now() - SVCPOP.desk >= d.every * 1000) { SVCPOP.desk = Date.now(); svcPopDesk(d); } SVCPOP.next = Date.now() + 60000; }
-    else if (FEASPOP.open) SVCPOP.next = 0;
+    else if (FEASPOP.open || SVYPOP.open) SVCPOP.next = 0;
     else if (svcPopBusy() && Date.now() - (SVCPOP.hold = SVCPOP.hold || Date.now()) < 120000) SVCPOP.next = 0; /* asked again at the next check */
     else { SVCPOP.hold = 0; svcPopShow(d); }
   } catch (e) { SVCPOP.next = Date.now() + 60000; } finally { SVCPOP.busy = false; }
@@ -112,5 +112,44 @@ function svcPopShow(d) {
   if ($('#svpa', m)) $('#svpa', m).onclick = () => dismiss(d.rows.map(r => r.id));
   $('#svpl', m).onclick = () => m.remove(); $$('[data-go]', m).forEach(a => a.addEventListener('click', () => m.remove()));
   m.addEventListener('keydown', e => { if (e.key === 'Escape') m.remove(); }); setTimeout(() => $('#svpl', m)?.focus());
+  dropSound();
+}
+
+/* ---- Site survey reminders (owner, 2026-12-25): the surveyor sees a pop-up the day before, on the morning, that evening when the survey is
+   not marked done, and when it is late (the rule: sv_stage in api/survey.php; the bell gets the same). OK ends that reminder; closing the
+   window any other way brings it back in an hour. */
+const SVYPOP = { open: false, busy: false, next: 0, hold: 0 };
+const SVY_ST = { eve: ['Tomorrow', 'b', 'Call the customer to arrange the visit.'], day: ['Today', 'g', 'The visit is today.'], late: ['Update this evening', 'y', 'Update the survey now, or change the date.'], miss: ['Not updated', 'r', 'The visit date has passed. Update the survey, or change the date.'] };
+function startSvyPop() {
+  if (typeof FRAME !== 'undefined' && FRAME) return; /* menu tabs: only the outer window asks */
+  if (!canR('survey') || !modOn('survey') || BA()) return;
+  setInterval(svyPopCheck, 20000); setTimeout(svyPopCheck, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) svyPopCheck(); });
+}
+async function svyPopCheck() {
+  if (SVYPOP.open || SVYPOP.busy || document.hidden || Date.now() < SVYPOP.next || !ME || !canR('survey')) return;
+  SVYPOP.busy = true;
+  try {
+    const d = await api('survey', 'today'); SVYPOP.next = Date.now() + 300000; if (!d.rows.length) return;
+    if (FEASPOP.open || SVCPOP.open || (svcPopBusy() && Date.now() - (SVYPOP.hold = SVYPOP.hold || Date.now()) < 120000)) { SVYPOP.next = 0; return; } /* after the other pop-up; 2 minutes at the most for someone typing */
+    SVYPOP.hold = 0; svyPopShow(d);
+  } catch (e) { SVYPOP.next = Date.now() + 60000; } finally { SVYPOP.busy = false; }
+}
+function svyPopShow(d) {
+  SVYPOP.open = true; const n = d.rows.length;
+  const m = modal(`<div class="fpw"><div class="fpw-h"><span class="fpw-i"><i class="i i-pin"></i></span><div><h3>${n === 1 ? 'Site survey' : n + ' site surveys'} for you</h3>
+      <small class="mut">${n === 1 ? SVY_ST[d.rows[0].stage][2] : 'Arrange the visit, do it, and update it the same evening.'}</small></div></div>
+    <div class="fpw-l">${d.rows.map(r => { const tel = String(r.phone || '').replace(/[^\d+]/g, ''), st = SVY_ST[r.stage]; return `<div class="fpw-r svp-r" data-svy="${r.id}"><div class="svp-t"><b>${esc(r.name)}</b><span class="pill ${st[1]}">${st[0]}</span></div>
+      <small>${esc([dmy(r.date), r.phone].filter(Boolean).join(' · '))}</small>${r.place ? `<small class="mut">${esc(r.place)}</small>` : ''}${r.note ? `<small class="mut">${esc(r.note)}</small>` : ''}
+      <div class="svp-b"><a href="#/survey/${r.id}" class="btn sm" data-go="${r.id}">${r.stage === 'late' || r.stage === 'miss' ? 'Update survey' : 'Open survey'}</a>${tel.length > 5 ? `<a class="btn sec sm" href="tel:${esc(tel)}"><i class="i i-phone"></i> Call</a>` : ''}${canW('survey') ? `<button class="btn sec sm" type="button" data-mv="${r.id}">Change date</button>` : ''}</div></div>`; }).join('')}</div>
+    <div class="bar fpw-b"><span class="sp"></span><button class="btn" id="svyok" type="button">OK</button></div></div>`);
+  m.classList.add('fpwm', 'svpm');
+  const ob = new MutationObserver(() => { if (!document.body.contains(m)) { ob.disconnect(); SVYPOP.open = false; SVYPOP.next = Date.now() + 3600000; } });
+  ob.observe(document.body, { childList: true });
+  const ok = ids => api('survey', 'today_ok', { ids }).catch(() => { });
+  $('#svyok', m).onclick = () => { ok(d.rows.map(r => r.id)); m.remove(); };
+  $$('[data-go]', m).forEach(a => a.addEventListener('click', () => { ok([+a.dataset.go]); m.remove(); }));
+  $$('[data-mv]', m).forEach(b => b.onclick = () => { const r = d.rows.find(x => x.id == b.dataset.mv); svPostpone({ id: r.id, visit_date: r.date, name: r.name }, () => { $(`[data-svy="${r.id}"]`, m)?.remove(); if (!$('.svp-r', m)) m.remove(); if (location.hash.startsWith('#/survey')) route(); }); });
+  m.addEventListener('keydown', e => { if (e.key === 'Escape') m.remove(); }); setTimeout(() => $('#svyok', m)?.focus());
   dropSound();
 }

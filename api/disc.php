@@ -179,6 +179,7 @@ function handle_disc($a) {
     case 'notifs': // my unseen notifications (bell)
       try { callback_alerts(); } catch (Throwable $e) { }
       try { svc_alerts(); } catch (Throwable $e) { error_log('service alerts: ' . $e->getMessage()); } /* overdue tickets every poll; the AMC part at most every 10 minutes */
+      try { sv_alerts(); } catch (Throwable $e) { error_log('survey alerts: ' . $e->getMessage()); } /* site surveys: the day before, the morning, the evening (api/survey.php) */
       try { tasks_alerts(); } catch (Throwable $e) { error_log('task alerts: ' . $e->getMessage()); } /* staff tasks due now (api/tasks.php), once each */
       try { disc_autoend(); } catch (Throwable $e) { error_log('discussions auto end: ' . $e->getMessage()); } /* quiet for 48 hours: ended, before anyone is reminded about it */
       try { disc_reminders(); } catch (Throwable $e) { error_log('discussion reminders: ' . $e->getMessage()); } /* hourly reminders about unread discussions while office is open */

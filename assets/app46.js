@@ -36,6 +36,9 @@ const SVF = (() => {
     out.push({ title: '', fields: [f(site, 'site_remarks', 'Site remarks', { area: 3 })] });
     return out.filter(sec => sec.checks || (sec.fields && sec.fields.length));
   };
+  /* the report of a finished survey (owner, 2026-12-25): the same sections, only what is filled in */
+  F.report = (d, cfg) => F.sections(d, cfg).filter(x => x.fields).map(x => ({ title: x.title.replace(/^\d - (Site details: )?/, ''), sub: false, fields: x.fields.filter(f => f.value).map(f => f.tick ? { label: '', value: f.label, tick: 1, full: 1 } : { ...f, label: f.label.replace(/ \(e\.g\. .*\)$/, '') }) })).filter(x => x.fields.length);
+  F.reportName = d => 'Site survey report - ' + F.fileName(d).replace(/^Site survey form - /, '');
   F.fileName = d => ('Site survey form - ' + (d && d.target && d.target.name ? F.clean(d.target.name) : 'blank')).replace(/[\\/:*?"<>|]+/g, '-').slice(0, 150) + '.pdf';
   return F;
 })();
@@ -108,4 +111,58 @@ async function svFormDownload(d, btn) {
     toast(d ? 'Paper form downloaded - fill it at the site, then type it in here' : 'Blank survey form downloaded'); }
   catch (e) { sayBad('The form could not be made: ' + (e && e.message ? e.message : 'try again')); }
   if (btn) btn.disabled = false;
+}
+
+/* ---------- Site survey report (PDF): the details, then every photo by place, then the drawings one to a page; a drawing that is a PDF
+   goes in with its own pages. d = survey/get. Pictures are made smaller first, so the file can be sent by mail or WhatsApp. ---------- */
+async function svReportPdf(d, step) {
+  const L = await kdLibs(), pdf = await L.PDFDocument.create(), R = await pdf.embedFont(L.StandardFonts.Helvetica), B = await pdf.embedFont(L.StandardFonts.HelveticaBold);
+  const W = 595.28, H = 841.89, M = 40, GAP = 16, CW = (W - 2 * M - GAP) / 2, rgb = L.rgb, INK = rgb(.11, .11, .12), GREY = rgb(.43, .43, .45), LINE = rgb(.82, .82, .84), RED = rgb(.84, .23, .24), GREEN = rgb(.1, .5, .25);
+  const c = SVF.clean, co = c((typeof S !== 'undefined' && S.company && S.company.name) || 'Jasper Solar'), who = c(d.target && d.target.name), own = [], failed = [];
+  let pg, y;
+  const txt = (s, x, yy, size, font, color) => pg.drawText(s, { x, y: yy, size, font: font || R, color: color || INK });
+  const wrap = (s, w, size, font) => { const out = []; let l = ''; c(s).split(' ').forEach(x => { while (font.widthOfTextAtSize(x, size) > w) { let n = x.length; while (n > 1 && font.widthOfTextAtSize(x.slice(0, n), size) > w) n--; if (l) { out.push(l); l = ''; } out.push(x.slice(0, n)); x = x.slice(n); } const t = l ? l + ' ' + x : x; if (font.widthOfTextAtSize(t, size) > w) { out.push(l); l = x; } else l = t; }); if (l) out.push(l); return out; };
+  const page = () => { pg = pdf.addPage([W, H]); own.push(pg); y = H - M; txt(co, M, y - 10, 13, B); const t = 'SITE SURVEY REPORT'; txt(t, W - M - B.widthOfTextAtSize(t, 11), y - 10, 11, B, RED);
+    pg.drawLine({ start: { x: M, y: y - 18 }, end: { x: W - M, y: y - 18 }, thickness: .8, color: RED }); y -= 32; };
+  const need = h => { if (y - h < M + 16) page(); };
+  const head = t => { txt(t, M, y - 11, 11.5, B, RED); y -= 20; };
+  /* a row of one or two values; both sides are as high as the longer one */
+  const cells = fs => { const w = fs.length === 1 && fs[0].full ? W - 2 * M : CW, ls = fs.map(f => wrap(f.value, w, 10.5, f.tick ? B : R)), h = 12 + Math.max(...ls.map(l => l.length)) * 13.5 + 5; need(h);
+    fs.forEach((f, i) => { const x = M + i * (CW + GAP), top = f.label ? 11 : 0; if (f.label) txt(f.label, x, y - 7, 8, R, GREY); ls[i].forEach((l, j) => txt(l, x, y - 9.5 - top - j * 13.5, 10.5, f.tick ? B : R, f.tick ? GREEN : INK)); }); y -= h; };
+  const fields = list => { let hold = null; list.forEach(f => { const big = f.full || f.area || R.widthOfTextAtSize(f.value, 10.5) > CW * 2; if (big) { if (hold) { cells([hold]); hold = null; } cells([{ ...f, full: 1 }]); } else if (hold) { cells([hold, f]); hold = null; } else hold = f; }); if (hold) cells([hold]); };
+  const get = async f => { const r = await fetch(`api.php?m=survey&a=img&id=${+f.id}`); if (!r.ok) throw new Error('not found'); return r.blob(); };
+  const pic = async (f, max) => { const bmp = await createImageBitmap(await get(f)), k = Math.min(1, max / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(bmp.width * k)); cv.height = Math.max(1, Math.round(bmp.height * k));
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height); const b = await new Promise(r => cv.toBlob(r, 'image/jpeg', .82)); return pdf.embedJpg(new Uint8Array(await b.arrayBuffer())); };
+  const put = (im, x, top, w, h) => { const k = Math.min(w / im.width, h / im.height), iw = im.width * k, ih = im.height * k; pg.drawImage(im, { x: x + (w - iw) / 2, y: top - h + (h - ih) / 2, width: iw, height: ih }); };
+  const all = d.files || [], isPdf = f => /\.pdf$/i.test(f.name); let n = 0; const tick = () => step && step(++n, all.length);
+
+  page();
+  const secs = SVF.report({ ...d, survey: { ...d.survey, done_on: '' } }, { site: typeof LS_SITE !== 'undefined' ? LS_SITE : [], opts: typeof LS_OPTS !== 'undefined' ? LS_OPTS : {} });
+  if (secs[0] && d.survey.done_at) secs[0].fields.push({ label: 'Survey completed', value: d.survey.done_at.slice(0, 10).split('-').reverse().join('-') });
+  secs.forEach(x => { need(x.title ? 62 : 34); if (x.title) { y -= 6; head(x.title); } fields(x.fields); });
+
+  for (const [slot, name] of Object.entries(d.slots)) { if (slot === 'plan') continue; const fs = all.filter(f => f.slot === slot && !isPdf(f)); if (!fs.length) continue;
+    const BH = 184; need(BH + 50); y -= 6; head(c(name));
+    for (let i = 0; i < fs.length; i += 2) { need(BH + 22); const row = fs.slice(i, i + 2);
+      for (let j = 0; j < row.length; j++) { const x = M + j * (CW + GAP); let im = null; try { im = await pic(row[j], 1300); } catch (e) { failed.push(row[j].name); }
+        pg.drawRectangle({ x, y: y - BH, width: CW, height: BH, borderWidth: .5, borderColor: LINE }); if (im) put(im, x + 3, y - 3, CW - 6, BH - 6); else txt('This photo could not be read', x + 10, y - BH / 2, 9, R, GREY);
+        txt(c(name) + ' ' + (i + j + 1), x, y - BH - 11, 8, R, GREY); tick(); }
+      y -= BH + 22; } }
+  let k = 0; const plans = all.filter(f => f.slot === 'plan');
+  for (const f of plans) { k++; const title = 'Site plan' + (plans.length > 1 ? ' ' + k + ' of ' + plans.length : '');
+    try { if (isPdf(f)) { const src = await L.PDFDocument.load(await (await get(f)).arrayBuffer()); (await pdf.copyPages(src, src.getPageIndices())).forEach(p => pdf.addPage(p)); }
+      else { const im = await pic(f, 2200); page(); head(title); put(im, M, y, W - 2 * M, y - M - 20); } }
+    catch (e) { failed.push(f.name); page(); head(title); txt('This drawing could not be put in the report. Open it in the CRM: ' + c(f.name).slice(0, 60), M, y - 12, 9.5, R, GREY); }
+    tick(); }
+  const pages = pdf.getPages(); pages.forEach((p, i) => { if (!own.includes(p)) return; pg = p; const b = 'Page ' + (i + 1) + ' of ' + pages.length; txt(who.slice(0, 70), M, M - 14, 8, R, GREY); txt(b, W - M - R.widthOfTextAtSize(b, 8), M - 14, 8, R, GREY); });
+  pdf.setTitle('Site survey report' + (who ? ' - ' + who : '')); pdf.setCreator('Solarize CRM');
+  return { bytes: await pdf.save(), failed };
+}
+async function svReportDownload(d, btn) {
+  const was = btn && btn.innerHTML; if (btn) btn.disabled = true;
+  try { const r = await svReportPdf(d, (n, of) => { if (btn) btn.textContent = `Adding picture ${n} of ${of}…`; }), url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/pdf' })), a = document.createElement('a');
+    a.href = url; a.download = SVF.reportName(d); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+    toast(r.failed.length ? 'Report downloaded, but not added: ' + r.failed.join(', ') : 'Site survey report downloaded', !!r.failed.length); }
+  catch (e) { sayBad('The report could not be made: ' + (e && e.message ? e.message : 'try again')); }
+  if (btn) { btn.disabled = false; btn.innerHTML = was; }
 }
