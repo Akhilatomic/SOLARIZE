@@ -69,6 +69,7 @@ RC=0
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/att_auto_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/leave_sync_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/survey_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/survey_gone_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/survey_remind_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_sup_load_test.php" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_sup_v2_test.php" || RC=1

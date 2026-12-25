@@ -20,6 +20,22 @@ function sv_row($id) {
   if (!sv_all() && (int)$s['assigned_to'] !== uid() && (int)$s['created_by'] !== uid() && !sv_lead_mine($s)) fail('This site survey is with someone else', 403);
   return $s;
 }
+/* ---- a deleted lead or customer takes its site survey along (owner, 2026-12-25) ----
+   The survey and its photos go into the same Recycle bin entry (trash_spec_lead / trash_spec_customer) and come back with it. Surveys left
+   over from earlier deletes are not listed and not reminded of: SV_ALIVE; they show again if the lead or customer is restored. */
+const SV_ALIVE = '(EXISTS(SELECT 1 FROM leads x WHERE x.id=s.lead_id) OR EXISTS(SELECT 1 FROM customers x WHERE x.id=s.customer_id))';
+/* the lead became a customer: its survey stays, now the customer's, with the site and plant details that were read from the lead */
+function sv_keep_for_customer($lid) {
+  $l = row('SELECT l.id, l.site, l.plant, l.customer_id FROM leads l JOIN customers c ON c.id=l.customer_id WHERE l.id=?', [(int)$lid]); if (!$l) return;
+  foreach (rows('SELECT id, data FROM surveys WHERE lead_id=?', [$l['id']]) as $s) { $d = json_decode((string)$s['data'], true) ?: [];
+    foreach (['site', 'plant'] as $k) $d[$k] = (json_decode((string)$l[$k], true) ?: []) + (array)($d[$k] ?? []);
+    q('UPDATE surveys SET customer_id=?, lead_id=NULL, data=? WHERE id=?', [(int)$l['customer_id'], json_encode($d, JSON_UNESCAPED_UNICODE), $s['id']]); }
+}
+/* after trash_put() kept them: remove the surveys of a deleted lead (lead_id) or customer (customer_id) */
+function sv_purge_for($col, $id) {
+  foreach (rows("SELECT id FROM surveys WHERE $col=?", [(int)$id]) as $s) { q("DELETE FROM notifs WHERE kind='survey' AND ref_id=?", [$s['id']]);
+    q('DELETE FROM survey_files WHERE survey_id=?', [$s['id']]); q('DELETE FROM surveys WHERE id=?', [$s['id']]); audit('survey_delete', 'surveys', $s['id'], 'with the ' . ($col === 'lead_id' ? 'lead' : 'customer')); }
+}
 function sv_clean($raw, array $keys) { $v = is_array($raw) ? $raw : []; $o = [];
   foreach ($keys as $k) { $x = trim((string)($v[$k] ?? '')); if ($x !== '') $o[$k] = mb_substr($x, 0, in_array($k, ['site_remarks', 'plant_remarks', 'plan_note']) ? 1000 : 120); } return $o; }
 /* the admin can skip the survey of an old customer whose site was seen before the CRM: it leaves the To do list, can be undone */
@@ -72,7 +88,7 @@ function sv_stage($date, $now) { /* '' | eve | day | late | miss; $now = 'Y-m-d 
 }
 function sv_open_due($more = '', array $arg = []) {
   $td = date('Y-m-d');
-  return rows("SELECT * FROM surveys WHERE status IN ('To visit','In progress') AND visit_date BETWEEN ? AND ? $more ORDER BY visit_date, id",
+  return rows("SELECT * FROM surveys s WHERE " . SV_ALIVE . " AND status IN ('To visit','In progress') AND visit_date BETWEEN ? AND ? $more ORDER BY visit_date, id",
     array_merge([date('Y-m-d', strtotime("$td 12:00 -" . SV_LATE_DAYS . ' days')), date('Y-m-d', strtotime("$td 12:00 +1 day"))], $arg));
 }
 function sv_alerts() {
@@ -127,7 +143,7 @@ function handle_survey($a) {
         (SELECT COUNT(*) FROM survey_files f WHERE f.survey_id=s.id) files,
         (SELECT p.stage FROM projects p WHERE p.customer_id=COALESCE(s.customer_id, l.customer_id) ORDER BY p.id DESC LIMIT 1) stage
         FROM surveys s LEFT JOIN users u ON u.id=s.assigned_to LEFT JOIN leads l ON l.id=s.lead_id LEFT JOIN customers c ON c.id=s.customer_id
-        WHERE $w ORDER BY CASE WHEN s.status IN ('Done','Skipped') THEN 1 ELSE 0 END, CASE WHEN s.visit_date='' THEN 1 ELSE 0 END, s.visit_date, s.id DESC LIMIT 500")]);
+        WHERE $w AND " . SV_ALIVE . " ORDER BY CASE WHEN s.status IN ('Done','Skipped') THEN 1 ELSE 0 END, CASE WHEN s.visit_date='' THEN 1 ELSE 0 END, s.visit_date, s.id DESC LIMIT 500")]);
     case 'get':
       need('survey'); $s = sv_row($_GET['id'] ?? 0); $t = sv_target($s); if (!$t) fail('The lead or customer of this survey was deleted', 404);
       $d = json_decode((string)$s['data'], true) ?: [];
