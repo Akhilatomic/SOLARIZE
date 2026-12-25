@@ -141,7 +141,8 @@ function handle_survey($a) {
           'skip_by' => $d['skip_by'] ?? '', 'skip_at' => $d['skip_at'] ?? '', 'skip_reason' => $d['skip_reason'] ?? '', 'moves' => array_values((array)($d['moves'] ?? []))],
         'project' => can('projects') ? sv_project($s) : null, 'target' => $t, 'site' => (object)$site, 'plant' => (object)$plant, 'plan' => (object)($d['plan'] ?? []),
         'files' => rows('SELECT id, slot, name, size, user, created FROM survey_files WHERE survey_id=? ORDER BY id', [$s['id']]),
-        'slots' => SV_SLOTS, 'products' => (object)$prod, 'users' => sv_users(), 'can_edit' => can('survey', true) ? 1 : 0, 'can_assign' => sv_all() || (int)$s['created_by'] === $uid || sv_lead_mine($s) ? 1 : 0, 'can_skip' => sv_can_skip() ? 1 : 0]);
+        'slots' => SV_SLOTS, 'products' => (object)$prod, 'users' => sv_users(), 'can_edit' => can('survey', true) ? 1 : 0, 'can_assign' => sv_all() || (int)$s['created_by'] === $uid || sv_lead_mine($s) ? 1 : 0, 'can_skip' => sv_can_skip() ? 1 : 0,
+        'can_delete' => can('survey', true) && (sv_all() || (int)$s['created_by'] === $uid) ? 1 : 0]); /* the same rule as 'delete' */
     case 'add': /* from a lead's or a customer's action menu */
       need('survey', true);
       $lid = (int)($in['lead_id'] ?? 0); $cid = (int)($in['customer_id'] ?? 0);

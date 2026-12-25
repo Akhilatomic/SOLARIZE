@@ -22,8 +22,8 @@ async function hrPending() {
   try { HR.pend = (await api('hr', 'pending')).rows; } catch (e) { return; }
   const ids = HR.pend.map(x => x.id);
   if (HR.pendSeen) { const fresh = HR.pend.filter(x => !HR.pendSeen.includes(x.id));
-    fresh.slice(0, 3).forEach(x => toast(`Leave request from ${x.user_name}: ${x.type} · ${lvRange(x)}`));
-    if (fresh.length) dropSound();
+    fresh.forEach(x => { const say = `Leave request from ${x.user_name}: ${x.type} · ${lvRange(x)}`; popNote(say, () => toast(say), () => HR.pend.some(y => y.id === x.id)); });
+    if (fresh.length && document.hidden) dropSound(); /* a note that shows has its own sound */
     if (fresh.length && 'Notification' in window && Notification.permission === 'granted' && document.hidden) try { new Notification('Leave request', { body: fresh.map(x => x.user_name + ' · ' + x.type + ' · ' + lvRange(x)).join('\n') }); } catch (e) { } }
   HR.pendSeen = ids;
   if (typeof drawBell === 'function') drawBell();

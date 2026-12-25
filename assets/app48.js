@@ -3,20 +3,21 @@
    shows in one pop-up; it comes back every 3 hours (counted per person on the server, so every tab and device agrees) until the
    person dismisses a customer's one, or that feasibility is renewed (a new payment date), the registration fee is paid or the
    project completes. "Remind me in 3 hours" just closes it for now. Checked when the CRM opens and every 5 minutes after that. */
-const FEASPOP = { t: null, open: false, busy: false };
+const FEASPOP = { t: null, open: false, busy: false, next: 0 };
 function startFeasPop() {
   if (typeof FRAME !== 'undefined' && FRAME) return; /* menu tabs: only the outer window asks, so it shows once */
   if (!canR('fees')) return;
-  clearInterval(FEASPOP.t); FEASPOP.t = setInterval(feasPopCheck, 5 * 60000);
+  clearInterval(FEASPOP.t); FEASPOP.t = setInterval(feasPopCheck, 20000);
   setTimeout(feasPopCheck, 4000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) feasPopCheck(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { FEASPOP.next = 0; feasPopCheck(); } });
 }
 async function feasPopCheck() {
-  if (FEASPOP.open || SVCPOP.open || SVYPOP.open || FEASPOP.busy || document.hidden || !ME || !canR('fees')) return;
+  if (FEASPOP.open || FEASPOP.busy || document.hidden || Date.now() < FEASPOP.next || !ME || !canR('fees') || !popFree()) return; /* popFree: one at a time, 1 minute apart (app3.js) */
   FEASPOP.busy = true;
   try {
-    const d = await api('fees', 'feas_alerts');
-    if (d.rows && d.rows.length && d.now - d.seen >= d.every) feasPopShow(d);
+    const d = await api('fees', 'feas_alerts'); FEASPOP.next = Date.now() + 5 * 60000;
+    if (!d.rows || !d.rows.length || d.now - d.seen < d.every) return;
+    if (popFree()) feasPopShow(d); else FEASPOP.next = 0; /* another one came first */
   } catch (e) { } finally { FEASPOP.busy = false; }
 }
 /* a short two-tone warning (no sound file needed); follows the bell's sound switch only when it was turned off on purpose */
@@ -39,7 +40,7 @@ function feasPopShow(d) {
       <span class="pill r">${when(r.days_left)}</span><button class="btn sec sm" type="button" data-dis="${r.id}" title="No more pop-ups for this customer until the feasibility is paid again">Dismiss</button></div>`).join('')}</div>
     <div class="bar fpw-b"><a href="#/fees/feasibility" class="btn sec" data-go>Open Feasibility fee</a><span class="sp"></span>
       <button class="btn sec" id="fpwl" type="button">Remind me in 3 hours</button>${d.rows.length > 1 ? '<button class="btn bad" id="fpwa" type="button">Dismiss all</button>' : ''}</div></div>`);
-  m.classList.add('fpwm');
+  m.classList.add('fpwm'); popTake(m);
   let closed = false;
   const close = () => { if (closed) return; closed = true; FEASPOP.open = false; ob.disconnect(); m.remove(); };
   const later = () => { api('fees', 'feas_seen', {}).catch(() => { }); close(); };
@@ -78,13 +79,13 @@ function startSvcPop() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { SVCPOP.next = 0; svcPopCheck(); } });
 }
 async function svcPopCheck() {
-  if (SVCPOP.open || SVCPOP.busy || Date.now() < SVCPOP.next || !ME || !canR('service')) return;
+  if (SVCPOP.open || SVCPOP.busy || Date.now() < SVCPOP.next || !ME || !canR('service') || (!document.hidden && !popFree())) return;
   SVCPOP.busy = true;
   try {
     const d = await api('service', 'today'); SVCPOP.next = Date.now() + svcPopWait(d);
     if (!d.rows.length || d.now - d.seen < d.every) return;
     if (document.hidden) { if (Date.now() - SVCPOP.desk >= d.every * 1000) { SVCPOP.desk = Date.now(); svcPopDesk(d); } SVCPOP.next = Date.now() + 60000; }
-    else if (FEASPOP.open || SVYPOP.open) SVCPOP.next = 0;
+    else if (!popFree()) SVCPOP.next = 0;
     else if (svcPopBusy() && Date.now() - (SVCPOP.hold = SVCPOP.hold || Date.now()) < 120000) SVCPOP.next = 0; /* asked again at the next check */
     else { SVCPOP.hold = 0; svcPopShow(d); }
   } catch (e) { SVCPOP.next = Date.now() + 60000; } finally { SVCPOP.busy = false; }
@@ -103,7 +104,7 @@ function svcPopShow(d) {
       <small>${esc([r.no, r.type, r.title].filter(Boolean).join(' · '))}</small><small class="mut">${esc([r.place, r.mine ? '' : r.who ? 'given to ' + r.who : 'given to nobody yet'].filter(Boolean).join(' · '))}</small>
       <div class="svp-b"><a href="#/service/${r.id}" class="btn sm" data-go>Open ticket</a>${tel.length > 5 ? `<a class="btn sec sm" href="tel:${esc(tel)}"><i class="i i-phone"></i> Call</a>` : ''}<span class="sp"></span><button class="btn sec sm" type="button" data-dis="${r.id}">Dismiss</button></div></div>`; }).join('')}</div>
     <div class="bar fpw-b"><button class="btn sec" id="svpl" type="button">Remind me in ${Math.round(d.every / 60)} minutes</button><span class="sp"></span>${n > 1 ? '<button class="btn sec" id="svpa" type="button">Dismiss all</button>' : ''}</div></div>`);
-  m.classList.add('fpwm', 'svpm');
+  m.classList.add('fpwm', 'svpm'); popTake(m);
   const ob = new MutationObserver(() => { if (!document.body.contains(m)) { ob.disconnect(); SVCPOP.open = false; seen(); } });
   ob.observe(document.body, { childList: true }); /* however it is closed: 15 minutes from then */
   const dismiss = async ids => { try { await api('service', 'today_dismiss', { ids }); } catch (e) { return; }
@@ -127,11 +128,11 @@ function startSvyPop() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) svyPopCheck(); });
 }
 async function svyPopCheck() {
-  if (SVYPOP.open || SVYPOP.busy || document.hidden || Date.now() < SVYPOP.next || !ME || !canR('survey')) return;
+  if (SVYPOP.open || SVYPOP.busy || document.hidden || Date.now() < SVYPOP.next || !ME || !canR('survey') || !popFree()) return;
   SVYPOP.busy = true;
   try {
     const d = await api('survey', 'today'); SVYPOP.next = Date.now() + 300000; if (!d.rows.length) return;
-    if (FEASPOP.open || SVCPOP.open || (svcPopBusy() && Date.now() - (SVYPOP.hold = SVYPOP.hold || Date.now()) < 120000)) { SVYPOP.next = 0; return; } /* after the other pop-up; 2 minutes at the most for someone typing */
+    if (!popFree() || (svcPopBusy() && Date.now() - (SVYPOP.hold = SVYPOP.hold || Date.now()) < 120000)) { SVYPOP.next = 0; return; } /* after the other pop-up; 2 minutes at the most for someone typing */
     SVYPOP.hold = 0; svyPopShow(d);
   } catch (e) { SVYPOP.next = Date.now() + 60000; } finally { SVYPOP.busy = false; }
 }
@@ -143,7 +144,7 @@ function svyPopShow(d) {
       <small>${esc([dmy(r.date), r.phone].filter(Boolean).join(' · '))}</small>${r.place ? `<small class="mut">${esc(r.place)}</small>` : ''}${r.note ? `<small class="mut">${esc(r.note)}</small>` : ''}
       <div class="svp-b"><a href="#/survey/${r.id}" class="btn sm" data-go="${r.id}">${r.stage === 'late' || r.stage === 'miss' ? 'Update survey' : 'Open survey'}</a>${tel.length > 5 ? `<a class="btn sec sm" href="tel:${esc(tel)}"><i class="i i-phone"></i> Call</a>` : ''}${canW('survey') ? `<button class="btn sec sm" type="button" data-mv="${r.id}">Change date</button>` : ''}</div></div>`; }).join('')}</div>
     <div class="bar fpw-b"><span class="sp"></span><button class="btn" id="svyok" type="button">OK</button></div></div>`);
-  m.classList.add('fpwm', 'svpm');
+  m.classList.add('fpwm', 'svpm'); popTake(m);
   const ob = new MutationObserver(() => { if (!document.body.contains(m)) { ob.disconnect(); SVYPOP.open = false; SVYPOP.next = Date.now() + 3600000; } });
   ob.observe(document.body, { childList: true });
   const ok = ids => api('survey', 'today_ok', { ids }).catch(() => { });
