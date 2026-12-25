@@ -13,8 +13,10 @@ const SVC_EVE_HOURS = [0, 16, 17, 18, 19, 20]; /* 0 = off */
 const SVC_EVE_DEFAULT = 18;
 const SVC_EVE_LAST = 22; /* no evening reminder from this hour on */
 const SVC_MORN = [6, 11]; /* the morning catch-up: from, till (hours) */
-const SVC_DIGEST_GET = ['month_report'];
-const SVC_DIGEST_ACTIONS = ['month_report', 'eve_send'];
+const SVC_DIGEST_GET = ['month_report', 'today'];
+const SVC_DIGEST_ACTIONS = ['month_report', 'eve_send', 'today', 'today_seen', 'today_dismiss'];
+const SVC_POP_MIN = 15; /* minutes between two pop-ups */
+const SVC_POP_BACK = 7; /* a visit nobody dismissed or did keeps coming back for so many days after its date */
 
 /* ---------- 4. the visit reminder ---------- */
 /* which day to remind of now, or null: [day, 'eve' | 'morn']. $last = the last day already covered ('' = none) */
@@ -108,8 +110,44 @@ function svc_rep_months() {
   return $out;
 }
 
+/* ---------- the pop-up on the visit's day (owner, 2026-12-25) ----------
+   On the scheduled date of a ticket a pop-up comes every 15 minutes until the person dismisses it. Who gets it: the technician of the visit
+   (or of the ticket) and whoever made the ticket; when it is given to nobody, the service managers. It ends by itself once the visit is
+   started, done or cancelled or the ticket is finished; a new date brings it back. The person who made a ticket is left alone for the first
+   15 minutes. Kept per person in settings svcpop_<user id> {seen, dis: {ticket id: date}}, so phone and computer agree. */
+function svc_today_rows($uid) {
+  $td = date('Y-m-d'); $from = date('Y-m-d', strtotime("$td 12:00 -" . SVC_POP_BACK . ' days')); $mgr = svc_manager() ? 1 : 0; $out = [];
+  $live = "t.status NOT IN ('Resolved','Closed','Cancelled')"; $cols = 't.id id, t.no, t.title, t.category, t.priority, t.created_by, t.created, c.name customer, c.phone, c.address, c.district';
+  $rs = rows("SELECT $cols, s.date date, s.type type, COALESCE(s.assigned_to, t.assigned_to) who FROM services s JOIN tickets t ON t.id=s.ticket_id LEFT JOIN customers c ON c.id=t.customer_id
+      WHERE s.status='Scheduled' AND s.date BETWEEN ? AND ? AND $live
+    UNION ALL SELECT $cols, t.visit_date date, '' type, t.assigned_to who FROM tickets t LEFT JOIN customers c ON c.id=t.customer_id
+      WHERE t.status IN ('Open','Assigned','Visit scheduled') AND t.visit_date BETWEEN ? AND ? AND NOT EXISTS(SELECT 1 FROM services s WHERE s.ticket_id=t.id AND s.status<>'Cancelled')
+    ORDER BY date DESC, id", [$from, $td, $from, $td]);
+  foreach ($rs as $r) {
+    $who = (int)$r['who']; $made = (int)$r['created_by'] === $uid;
+    if ($who !== $uid && !$made && !(!$who && $mgr)) continue;
+    if ($made && strtotime($r['created'] . ' UTC') > time() - SVC_POP_MIN * 60) continue;
+    if (isset($out[(int)$r['id']])) continue; /* one line per ticket */
+    $out[(int)$r['id']] = ['id' => (int)$r['id'], 'no' => $r['no'], 'title' => $r['title'] !== '' ? $r['title'] : $r['category'], 'type' => $r['type'], 'priority' => $r['priority'], 'date' => $r['date'], 'days' => (int)round((strtotime("$td 12:00") - strtotime($r['date'] . ' 12:00')) / 86400),
+      'customer' => (string)$r['customer'], 'phone' => (string)$r['phone'], 'place' => implode(', ', array_filter([trim((string)$r['address']), trim((string)$r['district'])])), 'mine' => $who === $uid ? 1 : 0, 'who' => $who ? owner_name($who) : ''];
+  }
+  return array_values($out);
+}
+function svc_pop_get() { $s = kv_get('svcpop_' . uid(), []); return ['seen' => (int)($s['seen'] ?? 0), 'dis' => (array)($s['dis'] ?? [])]; }
+
 function svc_digest_handle($a, $in) {
   switch ($a) {
+    case 'today': /* GET: this person's visits to be reminded of now */
+      need('service'); if (is_ba()) out(['rows' => [], 'seen' => 0, 'every' => SVC_POP_MIN * 60, 'now' => time()]);
+      $st = svc_pop_get(); $rs = array_values(array_filter(svc_today_rows(uid()), fn($r) => ($st['dis'][$r['id']] ?? '') !== $r['date']));
+      out(['rows' => $rs, 'seen' => $st['seen'], 'every' => SVC_POP_MIN * 60, 'now' => time()]);
+    case 'today_seen': /* POST: shown or closed — the next one 15 minutes from now, on every device */
+      need('service'); $st = svc_pop_get(); $st['seen'] = time(); kv_set('svcpop_' . uid(), $st); out(['ok' => true]);
+    case 'today_dismiss': /* POST {ids: [ticket id, …]}: no more pop-ups for these visits, unless they get a new date */
+      need('service'); $st = svc_pop_get(); $ids = array_map('intval', (array)($in['ids'] ?? []));
+      foreach (svc_today_rows(uid()) as $r) if (in_array($r['id'], $ids, true)) $st['dis'][$r['id']] = $r['date'];
+      $old = date('Y-m-d', strtotime('-' . (SVC_POP_BACK + 1) . ' days')); $st['dis'] = array_filter($st['dis'], fn($d) => $d >= $old); /* forget the old ones */
+      kv_set('svcpop_' . uid(), $st); out(['ok' => true]);
     case 'month_report': /* GET month = YYYY-MM (default this month): managers */
       need('service'); if (!svc_manager()) fail('Only the admin or an assistant manager can see the monthly report', 403);
       $m = svc_rep_month($_GET['month'] ?? ''); $co = function_exists('acc_company') ? acc_company() : [];

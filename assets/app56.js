@@ -205,7 +205,7 @@ async function sdkNewTicket(pre = {}) {
     <div class="two"><div><label>Category</label><select id="sdkcat">${opts([['', 'Choose…'], ...b.categories.map(c => [c, c])], pre.category)}</select></div>
      <div><label>Priority</label><select id="sdkpr">${opts(b.priorities.map(p => [p, p]), pre.priority || 'Normal')}</select></div>
      <div><label>Came by</label><select id="sdksrc">${opts(b.sources.map(s => [s, s]), pre.source || 'Call')}</select></div>
-     <div><label>Visit date <span class="mut u-fw400">· optional</span></label><input type="date" id="sdkvd" value="${esc(pre.visit_date || '')}"></div></div>
+     <div><label>Visit date <span class="mut u-fw400">· optional</span></label><input type="date" id="sdkvd" value="${esc(pre.visit_date || '')}"><small class="mut">On this day a reminder pops up every 15 minutes until it is dismissed.</small></div></div>
     <div><label>Problem in short <em>*</em></label><input id="sdkti" maxlength="160" ${SPELL} placeholder="e.g. Inverter shows grid fault since morning" value="${esc(pre.title || '')}"></div>
     <div><label>Details <span class="mut u-fw400">· optional</span></label><textarea id="sdkde" rows="3" ${SPELL} placeholder="What the customer said, error codes, best time to visit…"></textarea></div>
     <div><label>Give to</label><select id="sdkto">${opts([['', 'Not yet'], ...b.users.map(u => [u.id, u.name + (u.id == ME.id ? ' (me)' : '')])], pre.assigned_to)}</select><small class="mut" id="sdktoh"></small></div>

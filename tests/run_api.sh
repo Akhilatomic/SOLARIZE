@@ -37,6 +37,7 @@ RC=0
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/lead_rules_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/lead_tf_test.php" "http://localhost:$PORT" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/notfe_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/calendar_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/tax_filed_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/dash_boss_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/lead_appt_test.php" "http://localhost:$PORT" || RC=1
@@ -68,6 +69,7 @@ RC=0
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/att_auto_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/leave_sync_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/survey_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/survey_remind_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_sup_load_test.php" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_sup_v2_test.php" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/acc_sup_v3_test.php" || RC=1
@@ -101,6 +103,7 @@ RC=0
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_qr_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_quality_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_digest_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
+"$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/service_today_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/tasks_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/referral_api_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1
 "$PHP" -d date.timezone=Asia/Kolkata "$TMP/tests/inc_scheme_test.php" "http://localhost:$PORT" "$(cygpath -m "$TMP" 2>/dev/null || echo "$TMP")/data/crm.sqlite" || RC=1

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 111; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 112; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -232,6 +232,7 @@ function migrate($db) {
   /* v68: site survey (api/survey.php) — one row per lead / customer, its photos and site plan in survey_files */
   $db->exec("CREATE TABLE IF NOT EXISTS surveys(id INTEGER PRIMARY KEY AUTOINCREMENT, lead_id INTEGER, customer_id INTEGER, assigned_to INTEGER, status TEXT DEFAULT 'To visit', visit_date TEXT DEFAULT '', note TEXT DEFAULT '', data TEXT DEFAULT '', created_by INTEGER, done_at TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP)");
   $db->exec("CREATE TABLE IF NOT EXISTS survey_files(id INTEGER PRIMARY KEY AUTOINCREMENT, survey_id INTEGER, slot TEXT, name TEXT, path TEXT, size INTEGER, user TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)");
+  if (!in_array('alerted', array_column($db->query('PRAGMA table_info(surveys)')->fetchAll(), 'name'))) { try { $db->exec("ALTER TABLE surveys ADD COLUMN alerted TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } } /* 112: the last reminder sent, 'date|stage' (sv_alerts) */
   $db->exec('CREATE INDEX IF NOT EXISTS ix_surveys_lead ON surveys(lead_id)'); $db->exec('CREATE INDEX IF NOT EXISTS ix_surveys_cust ON surveys(customer_id)');
   $db->exec('CREATE INDEX IF NOT EXISTS ix_surveys_to ON surveys(assigned_to)'); $db->exec('CREATE INDEX IF NOT EXISTS ix_svfiles_s ON survey_files(survey_id)');
   /* v67: leave types are Emergency / Sick / Personal only. Runs once (settings hr_types_rev): a saved type list is replaced, and
