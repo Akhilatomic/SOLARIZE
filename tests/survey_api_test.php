@@ -85,6 +85,7 @@ $r = call($eng, 'survey', 'save', ['id' => $s1, 'status' => 'Done']);
 chk($r['_code'] === 200 && $r['status'] === 'Done' && (int)$db->query("SELECT COUNT(*) c FROM notifs WHERE kind='survey' AND user_id=$sid AND text LIKE 'Site survey done%'")->fetch()['c'] === 1, 'marked done; the person who added it is told');
 chk(call($eng, 'survey', 'save', ['id' => $s1, 'plan' => ['plan_panels' => '12']])['_code'] !== 200, 'a done survey cannot be changed');
 chk(call($eng, 'survey', 'save', ['id' => $s1, 'status' => 'In progress'])['_code'] === 200 && call($eng, 'survey', 'save', ['id' => $s1, 'plan' => ['plan_panels' => '12']])['_code'] === 200, 'until it is reopened');
+chk((int)call($eng, 'survey', 'get', null, "&id=$s1")['can_delete'] === 0 && (int)call($sal, 'survey', 'get', null, "&id=$s1")['can_delete'] === 1, 'Delete button: for the person who added it, not for the surveyor');
 chk(call($eng, 'survey', 'delete', ['id' => $s1])['_code'] === 403, 'the surveyor cannot remove a survey');
 chk(call($sal, 'survey', 'delete', ['id' => $s1])['_code'] === 200 && !$db->query("SELECT 1 FROM surveys WHERE id=$s1")->fetch() && !$db->query("SELECT 1 FROM survey_files WHERE survey_id=$s1")->fetch(), 'the person who added it removes it (Recycle bin)');
 
