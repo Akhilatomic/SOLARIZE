@@ -859,13 +859,16 @@ async function claimLead(id, name) {
 async function unlockLead(id, mine) { if (!await ask(mine ? 'Unclaim this lead? It goes back to the unclaimed pool and anyone allowed can claim it.' : 'Unclaim (unlock) this lead? It goes back to the unclaimed pool.')) return false; await api('leads', 'unclaim', { id }); toast('Lead unclaimed — back in the pool'); return true; }
 const canReassignLead = l => canW('leads') && OWN.canReassign(l.assigned_to, ME) && leadMovable(l);
 async function assignLead(l) { return !!(await reassignBox('leads', l)); } // picker in app26.js
+/* the calm picture behind the top of Leads and Customers (owner 2026-12-25): the same on both, another one every day and not the dashboard's of that day; it moves on a computer only (app79.js). The page does not wait for it */
+const TOP_PIC = '<div class="dpic cu-bg" aria-hidden="true"></div>';
+function topPic() { const el = $('.cu-bg'); need('pic').then(() => { el.classList.add('b' + ((dayPic(today()) + 2) % 6 + 1)); return picMove(el); }).catch(() => { }); }
 async function pgLeads() {
   const [allLeads, camps] = await Promise.all([list('leads'), canR('ads') ? list('campaigns') : [], discSummary()]);
   const leads = allLeads.filter(l => !(+l.nofeas && isActiveLead(l))); /* a lead moved to NOT-Fe is on that page only, in no view of this list (owner 2026-12-24); marked lost there, it is under Lost leads */
   CACHE.leads = leads; CACHE.camps = camps; const w = canW('leads');
   if (LF.ownFor !== ME.id) { LF.ownFor = ME.id; LF.own = ownView('leads') === 'me' ? 'me' : ''; } // Me / All remembered per person
   const cities = [...new Set(leads.map(l => l.city).filter(Boolean))].sort();
-  $('#main').innerHTML = `<div class="bar pghd"><div><div class="mut pghd-s" id="lcount"></div></div><span class="sp"></span>
+  $('#main').innerHTML = TOP_PIC + `<div class="bar pghd"><div><div class="mut pghd-s" id="lcount"></div></div><span class="sp"></span>
    <button class="btn sec" id="lref"><i class="i i-refresh"></i> Refresh</button>${w ? `<button class="btn sec${LF.edit ? ' on' : ''}" id="ledit" aria-pressed="${LF.edit ? 'true' : 'false'}" title="Edit any cell right in the table"><i class="i i-pencil"></i> Quick edit: ${LF.edit ? 'On' : 'Off'}</button><button class="btn" id="lnew"><i class="i i-plus"></i> Add Lead</button>` : ''}</div>
    <div class="bar lbar fltbar${fltOpen('leads') ? ' fopen' : ''}" data-fk="leads" style="margin-top:12px">${ownSwitch('leads', LF.own === 'me' ? 'me' : 'all')}<input id="lq" placeholder="Search by name, phone, city, location…" style="max-width:340px" value="${esc(LF.q)}">${fltBtn([LF.status, LF.city, LF.appt, LF.active !== 'active', LF.own && LF.own !== 'me'].filter(Boolean).length, 'lflt')}
    <select id="ls" title="Status"><option value="">All status</option>${S.lead_statuses.map(s => `<option ${LF.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
@@ -876,6 +879,7 @@ async function pgLeads() {
    <div style="position:relative"><button class="btn sec" id="lcol"><i class="i i-menu"></i> Columns</button><div id="lcm" class="card hide" style="position:absolute;z-index:9;top:42px;left:0;width:190px;padding:10px">${LCOLS.map(([k, l]) => `<label style="margin:4px 0;display:flex;gap:8px;align-items:center;color:var(--tx);font-size:14px"><input type="checkbox" style="width:auto" data-col="${k}" ${LHIDE.includes(k) ? '' : 'checked'}>${l}</label>`).join('')}</div></div></div>
    ${w ? `<p class="mut" style="font-size:13px;margin:0 0 10px"><i class="i i-pencil"></i> ${LF.edit ? 'Click any cell to edit it inline.' : 'Click a Remark or Appt cell to edit it. Turn Quick edit on to edit the other columns.'} Click the column headers to sort.</p>` : ''}
    <div class="card tw fitbox u-p0"><table id="ltb" data-min="1000"></table></div>`;
+  topPic();
 
   const filtered = () => {
     const t = LF.q.toLowerCase(), td = today(), now = cbNow();
@@ -1256,8 +1260,7 @@ async function pgCustomers() {
   const [cs] = await Promise.all([list('customers'), discSummary(), feeMembers(), feasLoad()]); cs.forEach(c => c.status = c.stage || 'New');
   const w = canW('customers'); let dense = false; try { dense = localStorage.custDense === '1'; } catch (e) { }
   if (CUF.ownFor !== ME.id) { CUF.ownFor = ME.id; CUF.own = ownView('customers'); } // Me / All remembered per person
-  /* a calm picture behind the top of the page (owner 2026-12-25), another one every day and not the dashboard's of that day; it moves on a computer only (app79.js) */
-  $('#main').innerHTML = `<div class="dpic cu-bg" aria-hidden="true"></div><div class="bar pghd"><div><div class="mut pghd-s" id="ccount"></div></div><span class="sp"></span>
+  $('#main').innerHTML = TOP_PIC + `<div class="bar pghd"><div><div class="mut pghd-s" id="ccount"></div></div><span class="sp"></span>
    <button class="btn sec" id="cref"><i class="i i-refresh"></i> Refresh</button><button class="btn sec" id="cmore" aria-haspopup="true">More <i class="i i-chev cmch"></i></button>${canW('leads') ? '<button class="btn sec" id="cconv"><i class="i i-userplus"></i> Convert lead</button>' : ''}${w ? '<button class="btn" id="cnew"><i class="i i-userplus"></i> Add Customer</button>' : ''}</div>
    <div class="bar cbar fltbar${fltOpen('customers') ? ' fopen' : ''}" data-fk="customers" style="margin-top:12px">${ownSwitch('customers', CUF.own)}<input id="cq" placeholder="Search by name, consumer no, phone, district…" value="${esc(CUF.q)}">${fltBtn([CUF.st, CUF.sort && CUF.sort !== 'feas', CUF.ow].filter(Boolean).length, 'cflt')}
    <select id="cst"><option value="">All statuses</option>${['New', ...S.project_stages].map(x => `<option ${CUF.st === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
@@ -1266,7 +1269,7 @@ async function pgCustomers() {
   </div>
    <div class="cchips"><div class="cchs" id="cchs" role="group" aria-label="Quick filters"></div><button type="button" class="btn sec cdense" id="cdense" aria-pressed="${dense}" title="Shorter rows, more customers on the screen"><i class="i i-menu"></i> Compact</button></div>
    <div class="card tw fitbox u-p0"><table id="ctb" class="ctb2${dense ? ' dense' : ''}" data-min="680"></table></div>`;
-  const pic = $('.cu-bg'); need('pic').then(() => { pic.classList.add('b' + ((dayPic(today()) + 2) % 6 + 1)); return picMove(pic); }).catch(() => { }); /* the page does not wait for it */
+  topPic();
   const ic = (a, i, t) => `<button class="ib" data-a="${a}" title="${t}" aria-label="${t}"><i class="i i-${i}"></i></button>`;
   /* quick filters with their counts: over the customers the search, Me / All and owner leave (the status choice narrows the list further) */
   const CHIPS = [['', 'All', ''], ['exp', 'Expiring soon', 'Feasibility expired, or ' + RULE('feas_alert_days') + ' days or less left'], ['slow', 'Slow stage', 'More than ' + RULE('slow_days') + ' days in the same stage'], ['fee', 'KSEB fee pending', 'Waiting for the KSEB feasibility or registration fee to be paid'], ['nocno', 'No consumer no.', 'The KSEB consumer number is missing'], ['new', 'New', 'No project started yet']];

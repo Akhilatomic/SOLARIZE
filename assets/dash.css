@@ -16,7 +16,7 @@
 .bd-bg~.bdsh .bd-hd{padding-top:26px;margin-bottom:104px;align-items:flex-start}.bd-bg~.bdsh .bd-hi p{color:#24405f}
 /* the same picture again as drawing, so its parts can move slowly (picMove in app79.js) - on a computer only; phones and tablets keep the still picture (owner 2026-12-24) */
 .bd-bg,.cu-bg{overflow:hidden}:is(.bd-bg,.cu-bg)>svg{position:absolute;bottom:0;left:0;width:100%;min-width:960px;max-width:none;height:auto;aspect-ratio:4/1;display:block}
-/* the customers page (pgCustomers in app.js): the picture of the day across the top, from behind "Back to ..." to the row of buttons; the
+/* the leads and customers pages (topPic in app.js): the picture of the day across the top, from behind "Back to ..." to the row of buttons; the
    search, the quick filters and the list stand clear of it. --cu = the height of the Back row above the page (none when it is hidden) */
 #main:has(>.cu-bg){--cu:47px;position:relative}.navbk[hidden]+#main:has(>.cu-bg){--cu:0px}#main>.cu-bg~*{position:relative}.navbk:has(+#main>.cu-bg){position:relative;z-index:1}
 .cu-bg{position:absolute;left:0;right:0;top:calc(-1*var(--cu));height:calc(var(--cu) + 122px);pointer-events:none;background:center bottom/cover no-repeat;-webkit-mask:linear-gradient(#000 74%,transparent);mask:linear-gradient(#000 74%,transparent)}
