@@ -2057,6 +2057,7 @@ button.sdk-blr{cursor:pointer}button.sdk-blr:hover{background:var(--blue-tint);b
 .adt-days button.on{background:var(--text);border-color:var(--text);color:var(--white)}
 .adt-days button.on small{color:rgba(255,255,255,.7)}
 .adt-days button:disabled{opacity:.45;cursor:default}
+@media(max-width:700px){.adt-days{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;position:relative}.adt-days::-webkit-scrollbar{display:none}.adt-days button{flex:none}}
 .adt-ppl{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
 .adt-ppl button{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 3px;border:1px solid var(--line);border-radius:980px;background:var(--white);color:var(--text-2);font:inherit;font-size:var(--fs-c2);cursor:pointer}
 .adt-ppl button small{color:var(--faint);font-variant-numeric:tabular-nums}

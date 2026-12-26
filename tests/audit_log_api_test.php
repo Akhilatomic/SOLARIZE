@@ -1,5 +1,5 @@
 <?php
-// Audit log: every change by every user, field changes, 7 days, seen by admin / assistant manager / people the admin ticks.
+// Audit log: every change by every user, field changes, 20 days, seen by admin / assistant manager / people the admin ticks.
 // Usage: php tests/audit_log_api_test.php http://localhost:8094 <path to crm.sqlite>
 $base = rtrim($argv[1] ?? 'http://localhost:8094', '/');
 $dbPath = $argv[2] ?? '';
@@ -105,7 +105,7 @@ chk(strpos((string)$db->query('SELECT GROUP_CONCAT(chg) FROM audit_log')->fetchC
 
 /* who can see it */
 $A = $list($admin);
-chk($A['_code'] === 200 && count($A['days'] ?? []) === 7 && ($A['days'][0]['d'] ?? '') === $day && ($A['days'][0]['n'] ?? 0) > 0, 'admin: the 7 days with counts, today first');
+chk($A['_code'] === 200 && count($A['days'] ?? []) === 20 && ($A['days'][0]['d'] ?? '') === $day && ($A['days'][0]['n'] ?? 0) > 0, 'admin: the 20 days with counts, today first');
 chk(count($find($A, fn($x) => $x['action'] === 'update' && $x['entity'] === 'leads')) >= 1 && ($A['rows'][0]['name'] ?? '') !== '', 'admin: today\'s lines with names');
 chk(count($find($A, fn($x) => $x['action'] === 'view')) === 2, 'opens are listed (one lead folded ×2, one customer)');
 chk($list($am)['_code'] === 200, 'assistant manager can see the log (default)');
@@ -137,18 +137,21 @@ chk($pl && $pl[2] === '4', 'a JSON field lists the key that changed (plant.capac
 call($sales, 'auth', 'logout', []);
 chk((bool)$one("SELECT 1 FROM audit_log WHERE action='logout' AND uid=?", [$sId]), 'signing out is recorded');
 
-/* only the last 7 days */
-chk($list($admin, date('Y-m-d', strtotime('-7 day')))['_code'] === 400, 'a day older than 7 days is refused');
-$db->exec("INSERT INTO audit_log(user,action,entity,entity_id,detail,created) VALUES('boss','login_failed','security',NULL,'nine days ago',datetime('now','-9 days'))");
-$db->exec("INSERT INTO audit_log(user,action,entity,entity_id,detail,created,auto) VALUES('boss','add','leads',$lid,'nine days ago auto',datetime('now','-9 days'),1)");
-$db->exec("INSERT INTO audit_log(user,action,entity,entity_id,detail,created) VALUES('boss','reassign','customers',$cid,'nine days ago history',datetime('now','-9 days'))");
+/* only the last 20 days */
+chk($list($admin, date('Y-m-d', strtotime('-20 day')))['_code'] === 400, 'a day older than 20 days is refused');
+chk($list($admin, date('Y-m-d', strtotime('-19 day')))['_code'] === 200, 'the 20th day opens');
+$db->exec("INSERT INTO audit_log(user,action,entity,entity_id,detail,created) VALUES('boss','login_failed','security',NULL,'kept nineteen days',datetime('now','-19 days'))");
+$db->exec("INSERT INTO audit_log(user,action,entity,entity_id,detail,created) VALUES('boss','login_failed','security',NULL,'three weeks ago',datetime('now','-21 days'))");
+$db->exec("INSERT INTO audit_log(user,action,entity,entity_id,detail,created,auto) VALUES('boss','add','leads',$lid,'three weeks ago auto',datetime('now','-21 days'),1)");
+$db->exec("INSERT INTO audit_log(user,action,entity,entity_id,detail,created) VALUES('boss','reassign','customers',$cid,'three weeks ago history',datetime('now','-21 days'))");
 $db->exec("UPDATE settings SET v='0' WHERE k='hk_last'");
 call($admin, 'alog', 'list', null, "&day=$day"); /* any request runs the hourly jobs */
-$left = array_column($db->query("SELECT detail FROM audit_log WHERE detail LIKE 'nine days ago%'")->fetchAll(), 'detail');
-chk(!in_array('nine days ago', $left) && !in_array('nine days ago auto', $left), 'lines older than 7 days are deleted');
-chk(in_array('nine days ago history', $left), '…except the customer history the timeline reads');
+$left = array_column($db->query("SELECT detail FROM audit_log WHERE detail LIKE 'three weeks ago%'")->fetchAll(), 'detail');
+chk((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE detail='kept nineteen days'")->fetchColumn() === 1, 'a line 19 days old is kept');
+chk(!in_array('three weeks ago', $left) && !in_array('three weeks ago auto', $left), 'lines older than 20 days are deleted');
+chk(in_array('three weeks ago history', $left), '…except the customer history the timeline reads');
 $tl = call($admin, 'profile', 'timeline', null, "&customer_id=$cid");
-chk(count(array_filter($tl['events'] ?? [], fn($e) => str_contains((string)($e['detail'] ?? ''), 'nine days ago history'))) === 1, 'the customer timeline still shows it');
+chk(count(array_filter($tl['events'] ?? [], fn($e) => str_contains((string)($e['detail'] ?? ''), 'three weeks ago history'))) === 1, 'the customer timeline still shows it');
 $sys = $one("SELECT * FROM audit_log WHERE user='System' AND uid IS NULL ORDER BY id DESC");
 chk(!$one("SELECT 1 FROM audit_log WHERE action IN ('docs_expired','leads_autolost') AND user<>'System'"), 'hourly jobs write as System, not as the person whose request ran them');
 

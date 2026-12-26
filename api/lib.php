@@ -19,7 +19,7 @@ $E = [
 // role => [read modules, write modules]; '*' = everything
 // Permission modules. 'finance' = every money figure (project values, payments, balances, ad spend, dashboard money cards).
 const MODULES = ['dashboard','calendar','attendance','leaves','leads','customers','projects','checklist','loans','files','folder','whatsapp','quotes','payments','ads','finance','settings','recycle','fees','email','incentive','accounts','survey','service','tasks','auditlog'];
-// 'auditlog': Audit log — who did what in the CRM, the last 7 days (api/auditlog.php). View only. The admin can also tick single people on the page.
+// 'auditlog': Audit log — who did what in the CRM, the last 20 days (api/auditlog.php). View only. The admin can also tick single people on the page.
 // 'tasks': Staff tasks — a to-do list (api/tasks.php). View = see the tasks given to you or by you (managers: everyone's); Edit = add, edit, mark done. A BA's tasks are personal (only for themself, only their own leads / customers).
 // 'service': Service desk - complaints / tickets, technician jobs, AMC, warranty claims, spares, generation (api/service*.php). View = see every ticket; Edit = log, assign, update. Money parts also need 'finance'.
 // 'survey': Site survey — the first stage of a project (api/survey.php). View = see the surveys given to you; Edit = add to survey, fill it in, upload photos

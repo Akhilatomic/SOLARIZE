@@ -1,4 +1,4 @@
-/* Audit log (System menu, also Admin panel › Audit log): who did what in the CRM, one day at a time, the last 7 days, newest first.
+/* Audit log (System menu, also Admin panel › Audit log): who did what in the CRM, one day at a time, the last 20 days, newest first.
    Every change anyone makes is recorded by the server (api/auditlog.php): the record, the fields that changed (old → new), sign-ins,
    and who opened which customer page or lead.
    Seen by the admin, roles with View on "Audit log" in Settings › User access (assistant manager by default) and the people the
@@ -122,6 +122,7 @@ async function alogView(box) {
    <div class="card tw fitbox u-p0"><table id="alt" data-min="760"><colgroup><col style="width:92px"><col style="width:210px"><col style="width:150px"><col></colgroup>
      <thead><tr><th>Time</th><th>Person</th><th>Area</th><th>What happened</th></tr></thead><tbody></tbody></table></div>
    ${d.more ? '<p class="mut">Showing the latest 5,000 entries of this day.</p>' : ''}`;
+  const dd = $('.adt-days', box), on = $('button.on', dd); if (on && dd.scrollWidth > dd.clientWidth) dd.scrollLeft = on.offsetLeft - dd.offsetLeft - 60; /* phone: one row that slides, the open day in view */
   const tb = $('#alt', box), body = tb.tBodies[0];
   let list = [];
   const draw = () => {

@@ -1,6 +1,6 @@
 <?php
-/* Audit log — who did what in the CRM, kept 7 days (owner, 2026-12-03: "update each and every change / action performed on this CRM
-   by all users, visible only to manager and admin or selected users, activity by timestamp, keep records up to 7 days"; improve the
+/* Audit log — who did what in the CRM, kept 20 days (owner, 2026-12-03: "update each and every change / action performed on this CRM
+   by all users, visible only to manager and admin or selected users, activity by timestamp, keep records up to 7 days", 2026-12-26: "keep the history for 20 days"; improve the
    existing Admin › Audit log rather than add a second one).
 
    Opening a customer page or a lead is recorded too (alog_open, action 'view'; owner asked 2026-12-03).
@@ -17,10 +17,10 @@
    Seeing it. Admin; roles with View on 'auditlog' in Settings → User access (default: assistant manager); single people the admin
    ticks on the page (settings key alog_people). Business Associates never (ROLE_NEVER).
 
-   Keeping. housekeeping() (hourly) deletes lines older than 7 days, except the customer and lead history lines written by audit()
+   Keeping. housekeeping() (hourly) deletes lines older than ALOG_DAYS (20) days, except the customer and lead history lines written by audit()
    that the customer / lead timelines read — those stay for the timelines but are no longer listed here. */
 
-const ALOG_DAYS = 7;
+const ALOG_DAYS = 20;
 const ALOG_FOLD_MIN = 5;
 /* POSTs that only read, or only mark something as seen: never a line, even when they touch the database */
 const ALOG_SKIP = ['folder/star', 'folder/used', 'disc/seen', 'disc/thread', 'meta/ack', 'fees/feas_seen', 'service/today_seen', 'service/today_dismiss', 'survey/today_ok', 'mail/flag', 'mail/list', 'mail/get', 'mail/folders', 'wa/thread', 'wa/chats', 'auth/status', 'find/go', 'alog/list', 'alog/people'];
@@ -170,19 +170,19 @@ function alog_open($t, $id, $name) {
   } catch (Throwable $e) { error_log('audit log open: ' . $e->getMessage()); }
 }
 
-/* hourly (housekeeping): lines older than 7 days go, the customer / lead history the timelines read stays */
+/* hourly (housekeeping): lines older than ALOG_DAYS go, the customer / lead history the timelines read stays */
 function alog_purge() {
   q("DELETE FROM audit_log WHERE created < datetime('now', ?) AND NOT (COALESCE(auto,0)=0 AND entity IN ('customers','leads'))", ['-' . ALOG_DAYS . ' days']);
 }
 
-/* the last 7 days, today first (local dates) */
+/* the last ALOG_DAYS days, today first (local dates) */
 function alog_days() { $d = []; for ($i = 0; $i < ALOG_DAYS; $i++) $d[] = date('Y-m-d', strtotime("-$i day")); return $d; }
 
 function handle_alog($a) {
   if (!alog_can()) fail('Not allowed for your role', 403);
   $in = body();
   switch ($a) {
-    case 'list': /* GET ?day=YYYY-MM-DD (local) — that day's lines, newest first, and how many lines each of the 7 days has */
+    case 'list': /* GET ?day=YYYY-MM-DD (local) — that day's lines, newest first, and how many lines each kept day has */
       $days = alog_days(); $day = (string)($_GET['day'] ?? $days[0]);
       if (!in_array($day, $days, true)) fail('The audit log keeps the last ' . ALOG_DAYS . ' days only');
       $adm = is_admin(); $fin = can('finance'); $inc = $adm || can('incentive', true);
