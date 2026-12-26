@@ -516,6 +516,17 @@ function acc_tax_rows($f, $t) {
   return $L;
 }
 
+/* customers whose payment is complete (paid in full, or moved to Completed) but who have no final tax bill in the CRM, whatever the period:
+   the Tax bill page lists them under the bills, so nobody who has paid is missed. number = a bill made outside the CRM (Plant details), draft = a saved draft */
+function acc_tax_waiting() {
+  $L = array_values(array_filter(array_merge(acc_track_rows(false), acc_track_rows(true)), fn($r) => $r['tax_no'] === '' && ($r['full'] || $r['done']))); if (!$L) return [];
+  $dr = array_flip(array_map('intval', array_column(rows("SELECT customer_id FROM gen_docs WHERE kind='taxd'"), 'customer_id'))); $nos = acc_tax_nos();
+  $L = array_map(fn($r) => ['customer_id' => $r['customer_id'], 'customer' => $r['customer'], 'kw' => $r['kw'], 'cost' => $r['cost'], 'paid' => $r['paid'], 'due' => $r['due'], 'last_pay' => (string)$r['last_pay'],
+    'draft' => isset($dr[$r['customer_id']]) ? 1 : 0, 'number' => $nos[$r['customer_id']]['number'] ?? ''], $L);
+  usort($L, fn($a, $b) => [$a['number'] !== '', $b['last_pay'], $a['customer_id']] <=> [$b['number'] !== '', $a['last_pay'], $b['customer_id']]); /* bills still to be made first, latest payment on top */
+  return $L;
+}
+
 function handle_acc($a) {
   /* receipts, templates and the share log are also open to the Payments roles; everything else needs Accounts.
      ac_receipt returns the price and amounts, so it also needs Finance; the writes (receipt_no, log) need write access. */
@@ -944,7 +955,7 @@ function handle_acc($a) {
 
     case 'ac_tax': { /* the tax bills of the period; open = the dates of every bill not filed yet, whatever the period */
       need('finance'); [$f, $t] = acc_range();
-      out(['rows' => acc_tax_rows($f, $t), 'open' => array_column(rows("SELECT g.issued_on FROM gen_docs g JOIN customers c ON c.id=g.customer_id WHERE g.kind='tax' AND COALESCE(g.filed_at,'')='' AND " . cust_scope('c') . ' ORDER BY g.issued_on'), 'issued_on')]);
+      out(['rows' => acc_tax_rows($f, $t), 'waiting' => acc_tax_waiting(), 'open' => array_column(rows("SELECT g.issued_on FROM gen_docs g JOIN customers c ON c.id=g.customer_id WHERE g.kind='tax' AND COALESCE(g.filed_at,'')='' AND " . cust_scope('c') . ' ORDER BY g.issued_on'), 'issued_on')]);
     }
 
     case 'tax_filed': { /* POST {id, filed: 1 | 0} = one bill; {till: 'YYYY-MM-DD'} = every bill dated up to that day that is not filed yet */
