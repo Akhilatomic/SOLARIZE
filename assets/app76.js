@@ -30,7 +30,7 @@ ACCT_TABS.tax = async (box, P) => {
     <div class="bar acx-fbar"><div class="tabs" data-tx-st></div><input type="search" data-tx-q placeholder="Search bill no., customer, GSTIN…" value="${esc(ACTX.q)}" autocomplete="off" aria-label="Search tax bills"><button type="button" class="btn sec sm acx-txs" data-tx-ord></button><span class="sp"></span>
       ${w ? '<button type="button" class="btn sec sm" data-tx-till><i class="i i-check"></i> Mark filed till…</button>' : ''}${adm ? '<button type="button" class="btn sec sm" data-tx-match><i class="i i-users"></i> Match old bills</button>' : ''}<button type="button" class="btn sm" data-tx-dl aria-haspopup="menu"><i class="i i-download"></i> Download</button></div>
     <div class="card tw"><table class="acx-tx" data-min="1040"><thead><tr><th data-tx-th><button type="button" class="acx-txo" data-tx-ord>Bill no.</button></th><th>Date</th><th>Customer</th><th class="num">Taxable value</th><th class="num">GST</th><th class="num">Bill total</th><th>GST filing</th><th><span class="acx-sr">Actions</span></th></tr></thead><tbody></tbody></table></div>
-    <p class="acx-note">Final tax bills dated in ${esc(P.label)}; drafts are not listed. Download gives the bills shown here. Confirm the figures with your accountant before filing.</p></div>`;
+    <p class="acx-note">Final tax bills dated in ${esc(P.label)}; drafts are not listed. Download gives the bills shown here. Confirm the figures with your accountant before filing.</p><div data-tx-wait></div></div>`;
   const tb = $('table', box), sum = (L, k) => ACC.r2(L.reduce((s, r) => s + (+r[k] || 0), 0));
   const list = () => { const q = acQ(ACTX.q); return (ACTX.desc ? [...d.rows].reverse() : d.rows).filter(r => (!ACTX.st || (ACTX.st === 'filed') === !!r.filed_at) && q.every(t => [r.number, r.customer, r.bill_name, r.gstin, acDt(r.date)].join(' ').toLowerCase().includes(t))); };
   const rowHtml = r => { const [c, s, i] = acTaxSplit(r, r.tax);
@@ -38,7 +38,18 @@ ACCT_TABS.tax = async (box, P) => {
       <td class="num">${inr2(r.taxable)}</td><td class="num" title="${r.inter ? 'IGST ' + inr2(i) : `CGST ${inr2(c)} + SGST ${inr2(s)}`}">${inr2(r.tax)}</td><td class="num">${inr2(r.grand)}</td>
       <td>${r.filed_at ? `<span class="pill g">Filed</span> <span class="mut">${acDt(acDay(r.filed_at))}${r.filed_by ? ' · ' + esc(r.filed_by) : ''}</span>${r.changed ? '<small class="acx-late acx-cp">Bill changed after filing</small>' : ''}` : '<span class="pill y">Not filed</span>'}</td>
       <td class="acx-act">${w ? `<button type="button" class="btn sec sm" data-tx="file">${r.filed_at ? 'Undo' : '<i class="i i-check"></i> Mark filed'}</button>` : ''}${pdf ? '<button type="button" class="btn sec sm" data-tx="pdf" title="Download the bill"><i class="i i-download"></i> PDF</button>' : ''}<button type="button" class="btn sec sm" data-tx="open" title="Open the customer’s Tax bill page">Open</button></td></tr>`; };
-  const draw = () => { if (!box.isConnected) return;
+  /* payment complete but no final bill in the CRM (any month): under the bills, so a customer who has paid is never missing here */
+  const waitHtml = r => `<tr data-cid="${r.customer_id}"><td class="acx-cn"><a href="#/customers/${r.customer_id}">${esc(r.customer)}</a></td><td class="num">${acKw(r.kw) ? esc(acKw(r.kw)) + ' kW' : '<span class="mut">—</span>'}</td>
+      <td class="num">${inrW(r.paid)}${+r.due > 1 ? `<small class="acx-late acx-cp">${inrW(r.due)} still due</small>` : ''}</td><td>${r.last_pay ? acDt(r.last_pay) : '<span class="mut">—</span>'}</td>
+      <td>${r.number ? `<span class="pill b">Made outside the CRM</span> <span class="mut">No. ${esc(r.number)}</span>` : r.draft ? '<span class="pill y">Draft, not final</span>' : '<span class="pill y">Not made yet</span>'}</td>
+      <td class="acx-act"><button type="button" class="btn sec sm" data-txw>${r.number ? 'Open' : r.draft ? 'Finish bill' : 'Make bill'}</button></td></tr>`;
+  const drawWait = () => { const el = $('[data-tx-wait]', box), W = d.waiting || [], q = acQ(ACTX.q), L = W.filter(r => q.every(t => [r.number, r.customer].join(' ').toLowerCase().includes(t)));
+    if (!W.length) { el.innerHTML = ''; return; }
+    el.innerHTML = `<h3>Payment completed, no final tax bill here (${W.length})</h3><div class="card tw"><table class="acx-tx" data-min="860"><thead><tr><th>Customer</th><th class="num">Plant</th><th class="num">Received</th><th>Last payment</th><th>Tax bill</th><th><span class="acx-sr">Actions</span></th></tr></thead><tbody></tbody></table></div>
+      <p class="acx-note">All months. These are not in the totals or downloads above. A bill joins the list above, in the month of its date, once it is final.</p>`;
+    acFill($('table', el), L, waitHtml, 'Nothing matches.');
+    $('table', el).onclick = e => { const b = e.target.closest('[data-txw]'); if (!b) return; const id = +b.closest('tr').dataset.cid; PFT = 'tax'; PFT_ID = id; location.hash = '#/customers/' + id; }; };
+  const draw = () => { if (!box.isConnected) return; drawWait();
     const R = d.rows, nf = R.filter(r => !r.filed_at), older = d.open.filter(x => x < P.from).length;
     $('[data-tx-tiles]', box).innerHTML = acTile('Tax bills', R.length, `in ${esc(P.label)}`) + acTile('Taxable value', inrW(sum(R, 'taxable')), 'before GST') + acTile('GST', inrW(sum(R, 'tax')), `bill total ${inrW(sum(R, 'grand'))}`)
       + acTile('Not filed', nf.length, older ? `+ ${acPl(older, 'older bill')} not filed` : nf.length ? `GST ${inrW(sum(nf, 'tax'))}` : R.length ? 'all filed' : 'no bills', nf.length || older ? 'acx-warn' : '');

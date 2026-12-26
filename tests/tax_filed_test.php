@@ -85,6 +85,20 @@ $pn = fn($c) => json_decode((string)($db->query("SELECT data FROM plant WHERE cu
 chk(array_column($r['rows'], 'ok') === [1, 1, 0] && strpos($r['rows'][2]['error'], 'Taxfile Two') !== false && $pn($cust[4]) === '', 'a number in use is left out, the others are saved');
 chk(isset($m['INV-FY25-000014']) && $pn($cust[0]) === 'INV-FY25-000014' && $pn($cust[3]) === 'INV-FY25-000015', 'on the tax bill, or in Plant details when there is none');
 chk(call($admin, 'acc', 'tax_match_save', ['rows' => [['customer_id' => $cust[4], 'number' => 'inv-fy25-000015']]])['rows'][0]['ok'] === 0, 'a number kept only in Plant details counts as used');
+// Payment complete but no final bill: listed whatever the period, until the bill is final
+$W = function () use ($admin) { return array_column(call($admin, 'acc', 'ac_tax', null, '&period=2025-05')['waiting'] ?? [], null, 'customer_id'); };
+foreach (['Full', 'Part'] as $i => $n) { call($admin, 'customers', 'save', ['name' => "Taxwait $n", 'phone' => '900007730' . $i, 'no_quote' => 1, 'plant_cost' => 100000]);
+  $w = (int)($db->query("SELECT id FROM customers WHERE phone='900007730$i'")->fetch()['id'] ?? 0); $cust[] = $w;
+  $db->exec("INSERT INTO projects(customer_id,title,cost) VALUES($w,'Taxwait',100000)"); $p = (int)$db->lastInsertId();
+  $db->exec("INSERT INTO payments(project_id,date,amount,mode) VALUES($p,'2026-01-05'," . ($i ? 40000 : 100000) . ",'Cash')"); }
+[$wf, $wp] = array_slice($cust, -2); $x = $W();
+chk(isset($x[$wf]) && $x[$wf]['number'] === '' && $x[$wf]['draft'] === 0 && !isset($x[$wp]), 'paid in full without a bill: listed; part paid: not');
+call($admin, 'gen', 'draft', ['kind' => 'tax', 'customer_id' => $wf, 'issued_on' => '2026-01-06', 'number' => '', 'data' => ['bill_name' => 'x', 'grand' => 1]]);
+chk(($W()[$wf]['draft'] ?? 0) === 1, 'a draft bill is shown as a draft');
+call($admin, 'acc', 'tax_match_save', ['rows' => [['customer_id' => $wf, 'number' => 'OUTSIDE-7']]]);
+chk(($W()[$wf]['number'] ?? '') === 'OUTSIDE-7', 'a bill made outside the CRM is shown with its number');
+$r = $bill($wf, 'TXW/01', '2025-05-20', ['bill_name' => 'Taxwait Full', 'grand' => 100000]); [$m] = $L('2025-05');
+chk($r['_code'] === 200 && isset($m['TXW/01']) && !isset($W()[$wf]), 'once final it moves to the bills of its month');
 foreach ($cust as $c) call($admin, 'customers', 'delete', ['id' => $c, 'confirm' => 1]);
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);
