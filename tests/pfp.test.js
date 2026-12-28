@@ -9,7 +9,7 @@ const PHP = {
   reg: ['application_no', 'application_date', 'applied_kw', 'etoken_id', 'approved_kw', 'approved_on', 'sanction_no', 'ei_approval_no', 'ei_approval_date', 'kseb_reg_no', 'spin', 'installed_on', 'inspected_on', 'netmeter_on', 'commissioned_on', 'subsidy_amount'],
   bank: ['bank_holder', 'bank_name', 'bank_branch', 'bank_account', 'bank_ifsc', 'jansamarth_id', 'loan_bank', 'loan_branch', 'loan_amount', 'loan_sanctioned_on', 'loan_bank_email', 'loan_mgr_name', 'loan_mgr_phone']
 };
-const PLANT = ['capacity', 'panel_make', 'panel_type', 'panel_wattage', 'panel_count', 'panel_model', 'panel_efficiency', 'inverter_make', 'inverter_capacity', 'inverter_dc_voltage', 'meter_make', 'meter_serial', 'meter_reading', 'cell_invoice_no', 'cell_maker', 'dcr_no', 'dcr_date', 'dcr_po_no', 'dcr_po_date'];
+const PLANT = ['capacity', 'panel_make', 'panel_type', 'panel_wattage', 'panel_count', 'panel_model', 'panel_efficiency', 'inverter_make', 'inverter_capacity', 'inverter_dc_voltage', 'meter_make', 'meter_serial', 'meter_reading', 'meter2_make', 'meter2_serial', 'meter2_reading', 'cell_invoice_no', 'cell_maker', 'dcr_no', 'dcr_date', 'dcr_po_no', 'dcr_po_date'];
 
 function ctx(o) {
   o = o || {};
@@ -177,4 +177,14 @@ test('the third number is listed and counted only once it is filled', function (
   assert.strictEqual(PFP.listed(f, ctx({ c: { alt_phone2: '9000000003' } })), true);
   assert.strictEqual(PFP.listed(alt, ctx({ c: {} })), true);
   assert.ok(miss('contact', ctx({ c: {} })).indexOf('alt_phone2') < 0);
+});
+
+test('a second energy meter is asked for on hybrid plants only', () => {
+  const pg = PFP.PAGES.find(p => p.key === 'plant').sections[0].fields, f = pg.find(x => x.k === 'meter2_serial');
+  assert.equal(PFP.docsFor(f, { p: { system_type: 'On-grid' } }).length, 0);
+  assert.deepEqual(PFP.docsFor(f, { p: { system_type: 'Hybrid' } }), ['cov', 'agr']);
+  assert.ok(PFP.hybrid({ inverter_type: 'Hybrid' }) && PFP.hybrid({ inverters: [{ type: 'hybrid' }] }) && !PFP.hybrid({}) && !PFP.hybrid(null));
+  assert.equal(PFP.listed(f, { p: { system_type: 'Hybrid' } }), false);
+  assert.equal(PFP.listed(f, { p: { meter2_serial: 'M2' } }), true);
+  assert.deepEqual(PFP.meters({ meter_serial: 'A', meter2_serial: 'B', meter2_make: 'L&T' }).map(m => [m.no, m.make, m.serial]), [[1, '', 'A'], [2, 'L&T', 'B']]);
 });

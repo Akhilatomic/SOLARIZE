@@ -19,6 +19,8 @@ const PL_SECTIONS = [
   ['DCR', 'shield', [['dcr_no', 'DCR certificate no.'], ['dcr_date', 'DCR certificate date', 'd'], ['dcr_po_no', 'Purchase order / invoice no.'], ['dcr_po_date', 'Purchase order / invoice date', 'd'], ['cell_maker', 'Cell manufacturer'], ['cell_invoice_no', 'Cell GST invoice no.']]],
   ['Test results', 'check', [['ir_total', 'Insulation resistance, whole installation (MΩ)', 'n'], ['ir_earth', 'Insulation resistance, conductor to earth (MΩ)', 'n'], ['ir_between', 'Insulation resistance, between conductors (MΩ)', 'n'], ['earth_resistance', 'Earth electrode resistance (Ω)', 'n'], ['earth_max', 'Maximum earthing resistance (Ω)', 'n']]],
 ];
+/* a hybrid system has two energy meters (owner, 2026-12-28): the second one's boxes open by themselves on a hybrid plant, or with "Add second energy meter" */
+const PL_METER2 = [['meter2_make', 'Meter 2 make'], ['meter2_serial', 'Meter 2 serial no.'], ['meter2_reading', 'Meter 2 initial reading (kWh)', 'n']];
 const cpv = (v, l) => v ? `<button class="pfv" data-cp="${esc(v)}" data-l="${esc(l)}" title="Click to copy">${esc(v)}<i class="i i-copy"></i></button>` : '<em class="mut">—</em>';
 const bindCopy = root => $$('[data-cp]', root).forEach(b => b.onclick = e => { e.preventDefault(); copyText(b.dataset.cp, b.dataset.l || ''); b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), 900); });
 /* gap-free card grid (.msn in app.css): each card spans as many 1px rows as it is tall + the 14px gap, so the grid puts the next card
@@ -53,7 +55,7 @@ async function renderPlant(box, c, id, edit, st, onSaved) {
     <div class="plcols">
      ${sec(PL_SECTIONS[0], `<div class="pfsub">Panels (${d.panels.length})${need('panel_serials')}${pw ? ` · ${(pw / 1000).toFixed(2)} kWp total` : ''}</div>${serialList(d.panels, 'Panel', [['make', 'Make'], ['wattage', 'W', ' W']])}`)}
      ${sec(PL_SECTIONS[1], `<div class="pfsub">Inverters (${d.inverters.length})${need('inverter_serials')}</div>${serialList(d.inverters, 'Inverter', [['make', 'Make'], ['type', 'Type'], ['capacity', 'kW', ' kW']])}`)}
-     ${PL_SECTIONS.slice(2).map(s => sec(s)).join('')}
+     ${PL_SECTIONS.slice(2).map(s => sec(s, s[0] === 'Energy meter' && (PFP.hybrid(d) || PL_METER2.some(([k]) => d[k])) ? `<div class="pfsub" style="margin:18px 0 6px">Energy meter 2</div><div class="plgrid">${PL_METER2.map(field).join('')}</div>` : '')).join('')}
      ${pay ? `<div class="card pfc"><div class="pfch"><i class="i i-coin"></i><h3>Project cost & payment</h3>${r.project ? `<span class="sp"></span><a class="btn sec sm" href="#/projects/${r.project.id}">Open project</a>` : ''}</div>
        <div class="plpay"><div class="b"><small>Total project cost</small><b>${pay.cost ? inr(pay.cost) : 'Not set'}</b></div><div class="g"><small>Total paid</small><b>${inr(pay.paid)}</b><em>${pay.count} payment${pay.count === 1 ? '' : 's'}</em></div>
         <div class="y"><small>Pending</small><b>${inr(pay.pending)}</b></div><div class="n"><small>Status</small><b>${pay.status}</b></div></div></div>` : ''}
@@ -61,17 +63,19 @@ async function renderPlant(box, c, id, edit, st, onSaved) {
   masonry($('.plcols', box));
   bindCopy(box);
   if ($('#pled', box)) $('#pled', box).onclick = () => renderPlant(box, c, id, true, st, onSaved);
-  if ($('#plcs', box)) $('#plcs', box).onclick = () => copyText(`${c.name} — serial numbers\n` + d.panels.map((p, i) => `Panel ${i + 1}: ${p.serial || '-'}`).join('\n') + '\n' + d.inverters.map((p, i) => `Inverter ${i + 1}: ${p.serial || '-'}`).join('\n'), 'serial numbers');
+  if ($('#plcs', box)) $('#plcs', box).onclick = () => copyText(`${c.name} — serial numbers\n` + d.panels.map((p, i) => `Panel ${i + 1}: ${p.serial || '-'}`).join('\n') + '\n' + d.inverters.map((p, i) => `Inverter ${i + 1}: ${p.serial || '-'}`).join('\n') + PFP.meters(d).filter(x => x.serial).map(x => `\nEnergy meter ${x.no}: ${x.serial}`).join(''), 'serial numbers');
 }
 
 function plantForm(box, c, id, d, r, st, onSaved) {
-  const inp = ([k, l, t]) => `<div><label>${l}</label><input data-pk="${k}" ${t === 'n' ? 'inputmode="decimal"' : ''} ${t === 'd' ? 'type="date"' : ''} value="${esc(d[k] || (k === 'rooftop_type' ? c.roof_type : '') || PL_DEF[k] || '')}" ${PL_OPTS[k] ? `list="pl-${k}"` : ''}>${k === 'meter_serial' ? '<div class="plw" data-w="M" role="status" hidden></div>' : ''}</div>`;
+  const MW = { meter_serial: 'M', meter2_serial: 'M2' };
+  const inp = ([k, l, t]) => `<div><label>${l}</label><input data-pk="${k}" ${t === 'n' ? 'inputmode="decimal"' : ''} ${t === 'd' ? 'type="date"' : ''} value="${esc(d[k] || (k === 'rooftop_type' ? c.roof_type : '') || PL_DEF[k] || '')}" ${PL_OPTS[k] ? `list="pl-${k}"` : ''}>${MW[k] ? `<div class="plw" data-w="${MW[k]}" role="status" hidden></div>` : ''}</div>`;
   box.innerHTML = `${Object.entries(PL_OPTS).map(([k, o]) => `<datalist id="pl-${k}">${o.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`).join('')}
     <div class="card plsum"><div class="plsi"><i class="i i-pencil"></i></div><div class="plst"><h3>Edit plant details</h3><div class="mut">Set the number of panels / inverters and the rows below update. Paste serial numbers in one go.</div></div><span class="sp"></span>
      <button class="btn sec" id="plx">Cancel</button><button class="btn" id="plsv">Save</button></div>
     <div class="plcols">${PL_SECTIONS.map(([t, ic, fs], i) => `<div class="card pfc"><div class="pfch"><i class="i i-${ic}"></i><h3>${t}</h3></div>${moreSplit(fs, ([k]) => RARE.has(k) && !d[k] && !PL_DEF[k], inp, f => f[1], 'two')}
       ${i === 0 ? `<div class="pfsub">Panels <span id="pln"></span></div><div class="plbar"><button class="btn sec sm" data-fill="panels">Fill make & wattage</button><button class="btn sec sm" data-paste="panels">Paste serial numbers</button></div><div id="plp"></div>` : ''}
-      ${i === 1 ? `<div class="pfsub">Inverters <span id="pli"></span></div><div class="plbar"><button class="btn sec sm" data-fill="inverters">Fill make, type & kW</button><button class="btn sec sm" data-paste="inverters">Paste serial numbers</button></div><div id="plv"></div>` : ''}</div>`).join('')}</div>`;
+      ${i === 1 ? `<div class="pfsub">Inverters <span id="pli"></span></div><div class="plbar"><button class="btn sec sm" data-fill="inverters">Fill make, type & kW</button><button class="btn sec sm" data-paste="inverters">Paste serial numbers</button></div><div id="plv"></div>` : ''}
+      ${t === 'Energy meter' ? `<div id="plm2" hidden><div class="pfsub" style="margin:18px 0 6px">Energy meter 2</div><div class="two">${PL_METER2.map(inp).join('')}</div><button class="btn sec sm" id="plm2x" type="button" style="margin-top:12px">Remove second meter</button></div><button class="btn sec sm" id="plm2a" type="button" style="margin-top:14px">Add second energy meter</button>` : ''}</div>`).join('')}</div>`;
   const P = d.panels.map(x => ({ ...x })), V = d.inverters.map(x => ({ ...x }));
   const val = k => $(`[data-pk="${k}"]`, box).value.trim();
   const sync = () => { // rows follow the counts
@@ -89,13 +93,13 @@ function plantForm(box, c, id, d, r, st, onSaved) {
      is open; a failed check stays quiet (Save still refuses another customer's serial). */
   const OWN = new Map();
   const wrows = () => [...P.map((p, i) => ({ key: 'P' + i, serial: p.serial, label: 'Panel ' + (i + 1) })), ...V.map((p, i) => ({ key: 'V' + i, serial: p.serial, label: 'Inverter ' + (i + 1) })),
-    { key: 'M', serial: val('meter_serial'), label: 'Meter' }];
+    { key: 'M', serial: val('meter_serial'), label: 'Energy meter 1' }, { key: 'M2', serial: val('meter2_serial'), label: 'Energy meter 2' }];
   const paint = () => {
     const o = {}; OWN.forEach((v, k) => { if (v.length) o[k] = v; });
     const mk = SVC.serialMarks(wrows(), o);
     $$('[data-w]', box).forEach(w => { const k = w.dataset.w, t = mk[k] || '';
       w.hidden = !t; w.innerHTML = t ? `<i class="i i-alert"></i><span>${esc(t)}</span>` : '';
-      const f = k === 'M' ? $('[data-pk="meter_serial"]', box) : $(`[data-l="${k[0]}"][data-i="${k.slice(1)}"][data-f="serial"]`, box);
+      const mk1 = Object.keys(MW).find(x => MW[x] === k), f = mk1 ? $(`[data-pk="${mk1}"]`, box) : $(`[data-l="${k[0]}"][data-i="${k.slice(1)}"][data-f="serial"]`, box);
       if (f) { f.classList.toggle('plbad', !!t); f.setAttribute('aria-invalid', t ? 'true' : 'false'); } });
   };
   const ask = debounce(async () => {
@@ -109,7 +113,15 @@ function plantForm(box, c, id, d, r, st, onSaved) {
   masonry($('.plcols', box));
   sync();
   ['panel_count', 'inverter_count'].forEach(k => $(`[data-pk="${k}"]`, box).addEventListener('change', sync));
-  $('[data-pk="meter_serial"]', box).addEventListener('input', warn);
+  Object.keys(MW).forEach(k => $(`[data-pk="${k}"]`, box).addEventListener('input', warn));
+  /* the second energy meter: open on a hybrid plant, when it is filled, or after the Add button; Remove empties it (not offered on a hybrid plant) */
+  let m2 = false;
+  const drawM2 = () => { const hy = PFP.hybrid({ system_type: val('system_type'), inverter_type: val('inverter_type'), inverters: V }), on = hy || m2 || PL_METER2.some(([k]) => val(k));
+    $('#plm2', box).hidden = !on; $('#plm2a', box).hidden = on; $('#plm2x', box).hidden = hy; };
+  $('#plm2a', box).onclick = () => { m2 = true; drawM2(); $('[data-pk="meter2_make"]', box).focus(); };
+  $('#plm2x', box).onclick = () => { m2 = false; PL_METER2.forEach(([k]) => { $(`[data-pk="${k}"]`, box).value = ''; }); drawM2(); warn(); };
+  box.addEventListener('input', e => { if (e.target.matches('[data-pk="system_type"],[data-pk="inverter_type"],[data-l="V"][data-f="type"]') && $('#plm2', box)) drawM2(); });
+  drawM2();
   $$('[data-fill]', box).forEach(b => b.onclick = () => { if (b.dataset.fill === 'panels') P.forEach(p => { p.make = val('panel_make'); p.wattage = val('panel_wattage'); }); else V.forEach(p => { p.make = val('inverter_make'); p.type = val('inverter_type'); p.capacity = val('inverter_capacity'); }); sync(); toast('Filled'); });
   $$('[data-paste]', box).forEach(b => b.onclick = () => { const L = b.dataset.paste === 'panels' ? P : V;
     const m = modal(`<h2 class="u-mt0">Paste ${b.dataset.paste === 'panels' ? 'panel' : 'inverter'} serial numbers</h2><p class="mut u-fs13">One per line (or separated by commas). They fill ${b.dataset.paste} 1, 2, 3… in order${L.length ? ` — ${L.length} rows` : ''}; extra numbers add rows.</p>

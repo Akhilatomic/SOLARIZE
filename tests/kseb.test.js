@@ -1103,3 +1103,16 @@ test('papers read the sanction number and the Electrical Inspectorate approval f
   assert.deepEqual([KD.values('doi', none, {}).energ, KD.values('doi', none, {}).energ_details, KD.values('an3', none, {}).inspector], ['Not Applicable', '', 'NOT APPLICABLE']);
   assert.deepEqual([KD.values('doi', has, {}).energ, KD.values('doi', has, {}).energ_details, KD.values('an3', has, {}).inspector], ['Yes', 'No. EI/TVM/77 dated 02-11-2026', 'YES']);
 });
+
+test('hybrid: both energy meters on the cover page and in the agreement schedule', async () => {
+  const two = Object.assign({}, NET, { plant: Object.assign({}, NET.plant, { system_type: 'Hybrid', meter2_make: 'L&T', meter2_serial: '17180002', meter2_reading: '0' }) });
+  assert.equal(KD.defaults('cov', NET).meter, 'VISIONTEK S/N: 17180001');
+  assert.equal(KD.defaults('cov', two).meter, 'VISIONTEK S/N: 17180001\nL&T S/N: 17180002');
+  const m = await KD.measurer(PDFLib), txt = (doc, v) => KD.layout(doc, v, m).ops.map(o => o.t).filter(Boolean);
+  const cov = txt('cov', KD.defaults('cov', two)); assert.ok(cov.includes('VISIONTEK S/N: 17180001') && cov.includes('L&T S/N: 17180002'));
+  const v = KD.defaults('agr', two), agr = txt('agr', v), blank = txt('agr', Object.assign({}, v, { meter2_reading: '' })), one = txt('agr', KD.defaults('agr', NET));
+  ['1) 17180001/VISIONTEK', '2) 17180002/L&T', '1) 0.2794 kWh', '2) 0 kWh'].forEach(t => assert.ok(agr.includes(t), t));
+  assert.ok(blank.includes('2) __________'));
+  assert.ok(one.includes('17180001/VISIONTEK') && one.includes('0.2794 kWh') && !one.some(t => /^[12]\) (1718|0\.|_)/.test(t)));
+  assert.deepEqual(KD.fill('agr', { meter2_no: '17180009', meter2_reading: '0 kWh' }, NET).map(f => [f.col, f.v]), [['meter2_serial', '17180009'], ['meter2_reading', '0']]);
+});

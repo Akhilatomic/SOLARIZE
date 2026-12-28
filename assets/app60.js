@@ -78,11 +78,11 @@ async function sdkClaimNew(pre = {}, done, c = null) {
     const it = $('#sdwit', m).value, cur = $('#sdwsn', m).value.trim();
     const list = !ps ? [] : it === 'Panel' ? ps.panels.map((x, i) => [x.serial, `Panel ${i + 1} · ${x.serial}${x.make ? ' · ' + x.make : ''}${x.wattage ? ' ' + x.wattage + ' W' : ''}`, x.make])
       : it === 'Inverter' ? ps.inverters.map((x, i) => [x.serial, `Inverter ${i + 1} · ${x.serial}${x.make ? ' · ' + x.make : ''}${x.capacity ? ' ' + x.capacity + ' kW' : ''}`, x.make])
-        : it === 'Meter' && ps.meter_serial ? [[ps.meter_serial, 'Meter · ' + ps.meter_serial, ps.meter_make]] : [];
+        : it === 'Meter' ? [[ps.meter_serial, ps.meter2_serial ? 'Meter 1' : 'Meter', ps.meter_make], [ps.meter2_serial, 'Meter 2', ps.meter2_make]].filter(x => x[0]).map(([n, l, mk]) => [n, `${l} · ${n}`, mk]) : [];
     const sp = $('#sdwsp', m); sp.hidden = !list.length;
     sp.innerHTML = sdkOpt([['', list.length ? `Pick from the plant (${list.length})` : ''], ...list.map(x => [x[0], x[1]]), ['__type', 'Type another serial']], list.some(x => x[0] === cur) ? cur : '');
     sp.onchange = () => { const v = sp.value, x = list.find(y => y[0] === v); if (v && v !== '__type') { $('#sdwsn', m).value = v; if (x && x[2] && !$('#sdwmk', m).value.trim()) $('#sdwmk', m).value = x[2]; } else if (v === '__type') { $('#sdwsn', m).value = ''; $('#sdwsn', m).focus(); } hint(); };
-    if (!$('#sdwmk', m).value.trim() && ps) $('#sdwmk', m).value = it === 'Panel' ? ps.panel_make : it === 'Inverter' ? ps.inverter_make : it === 'Meter' ? ps.meter_make : '';
+    if (!$('#sdwmk', m).value.trim() && ps) $('#sdwmk', m).value = it === 'Panel' ? ps.panel_make : it === 'Inverter' ? ps.inverter_make : it === 'Meter' && !ps.meter2_serial ? ps.meter_make : ''; /* two meters: the make comes with the one picked */
     if (!$('#sdwmd', m).value.trim() && ps) $('#sdwmd', m).value = it === 'Panel' ? ps.panel_model : it === 'Inverter' ? ps.inverter_model : '';
     hint();
   };

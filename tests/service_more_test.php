@@ -130,6 +130,15 @@ chk($mv($eng, $k2, 'Closed')['_code'] === 200 && call($am, 'service', 'claim_get
 foreach (['Sent to maker', 'Approved', 'Replacement received'] as $s) $mv($eng, $k3, $s);
 $r = $mv($eng, $k3, 'Fitted', ['new_serial' => 'MTRX-NEW-2']);
 chk($r['_code'] === 200 && $pd($c1)['meter_serial'] === 'MTRX-NEW-2', 'a Meter claim swaps the plant meter serial');
+/* a hybrid system's second energy meter: picked, claimed and swapped without touching the first */
+$put2 = call($am, 'plant', 'save', ['customer_id' => $c1, 'data' => ['meter2_serial' => 'MTRX-SEC-1', 'meter2_make' => 'L&T']]);
+$ps = call($eng, 'service', 'plant_serials', null, "&customer_id=$c1");
+chk($put2['_code'] === 200 && $ps['meter2_serial'] === 'MTRX-SEC-1' && $ps['meter2_make'] === 'L&T', 'plant_serials gives the second meter too');
+$k4 = (int)(call($eng, 'service', 'claim_save', ['customer_id' => $c1, 'item' => 'Meter', 'serial' => 'MTRX-SEC-1', 'fault' => 'No display'])['id'] ?? 0);
+foreach (['Sent to maker', 'Approved', 'Replacement received'] as $s) $mv($eng, $k4, $s);
+$r = $mv($eng, $k4, 'Fitted', ['new_serial' => 'MTRX-SEC-2']);
+chk($r['_code'] === 200 && $pd($c1)['meter2_serial'] === 'MTRX-SEC-2' && $pd($c1)['meter_serial'] === 'MTRX-NEW-2', 'a claim on the second meter swaps only that serial');
+call($am, 'service', 'claim_delete', ['id' => $k4]); call($am, 'plant', 'save', ['customer_id' => $c1, 'data' => ['meter2_serial' => '', 'meter2_make' => '']]);
 chk(call($eng, 'service', 'claim_delete', ['id' => $k3])['_code'] === 403, 'the engineer cannot delete a claim');
 $n = $trash();
 chk(call($am, 'service', 'claim_delete', ['id' => $k3])['_code'] === 200 && !$one("SELECT 1 FROM warranty_claims WHERE id=$k3") && $trash() === $n + 1, 'a manager deletes a claim to the Recycle bin');

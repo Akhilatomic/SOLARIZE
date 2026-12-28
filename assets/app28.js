@@ -20,6 +20,20 @@ var PFP = (function () {
   function ext() { var o = {}; for (var a = 0; a < arguments.length; a++) for (var i in arguments[a]) o[i] = arguments[a][i]; return o; }
   function due(d, x) { return ext({ due: d }, x); }
 
+  /* a hybrid system has two energy meters (owner, 2026-12-28): the second one is asked for on hybrid plants only, and shown on any plant that has it */
+  var TWO = { spare: true, hybrid: true };
+  function hybrid(p) {
+    p = p || {};
+    return [p.system_type, p.inverter_type].concat((Array.isArray(p.inverters) ? p.inverters : []).map(function (i) { return i && i.type; }))
+      .some(function (t) { return /hybrid/i.test(s(t)); });
+  }
+  /* the plant's energy meters that have a make, serial or reading: [{no, make, serial, reading}] */
+  function meters(p) {
+    p = p || {};
+    return [{ no: 1, make: s(p.meter_make), serial: s(p.meter_serial), reading: s(p.meter_reading) }, { no: 2, make: s(p.meter2_make), serial: s(p.meter2_serial), reading: s(p.meter2_reading) }]
+      .filter(function (m) { return m.make || m.serial || m.reading; });
+  }
+
   var PAGES = [
     { key: 'kseb', tab: 'KSEB connection', icon: 'gauge', sections: [{ paper: 'KSEB bill', fields: [
       f('name', 'Consumer name (exactly as on the KSEB bill — printed on every document)', 'c', ALL.concat(DECL), { hi: true }),
@@ -113,6 +127,9 @@ var PFP = (function () {
       f('meter_make', 'Meter make', 'p', ['agr'], due('inspection')),
       f('meter_serial', 'Meter serial no.', 'p', ['agr'], due('inspection')),
       f('meter_reading', 'Meter reading', 'p', ['agr'], due('inspection', { t: 'num' })),
+      f('meter2_make', 'Meter 2 make', 'p', ['cov', 'agr'], due('inspection', TWO)),
+      f('meter2_serial', 'Meter 2 serial no.', 'p', ['cov', 'agr'], due('inspection', TWO)),
+      f('meter2_reading', 'Meter 2 reading', 'p', ['agr'], due('inspection', ext(TWO, { t: 'num' }))),
       f('cell_invoice_no', 'Cell invoice no.', 'p', ['cov', 'dcr'], due('delivery')),
       f('cell_maker', 'Cell manufacturer', 'p', ['dcr'], due('delivery')),
       f('dcr_no', 'DCR certificate no.', 'p', [], due('kseb_docs', OPT)),
@@ -134,6 +151,7 @@ var PFP = (function () {
   }
 
   function docsFor(fl, ctx) {
+    if (fl.hybrid && !hybrid(ctx && ctx.p)) return [];
     var loan = !!(ctx && ctx.j && ctx.j.loan === 'Yes');
     return fl.docs.filter(function (d) { return loan || BANK_ONLY.indexOf(d) < 0; });
   }
@@ -212,6 +230,6 @@ var PFP = (function () {
     return out;
   }
 
-  return { PAGES: PAGES, docsFor: docsFor, value: value, isDue: isDue, missing: missing, later: later, counts: counts, diff: diff, phones: phones, listed: listed };
+  return { PAGES: PAGES, docsFor: docsFor, value: value, isDue: isDue, missing: missing, later: later, counts: counts, diff: diff, phones: phones, listed: listed, hybrid: hybrid, meters: meters };
 })();
 if (typeof module !== 'undefined') module.exports = PFP;

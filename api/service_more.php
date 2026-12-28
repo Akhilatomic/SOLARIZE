@@ -78,7 +78,8 @@ function svc_serial_owner($serial, array $skip = []) { $s = svc_sn($serial); if 
   foreach (rows("SELECT customer_id, data FROM plant WHERE data LIKE ? ESCAPE '\\'", [$like]) as $r) { $d = json_decode((string)$r['data'], true) ?: [];
     foreach (['panels' => 'Panel', 'inverters' => 'Inverter'] as $k => $lbl) foreach ((array)($d[$k] ?? []) as $i => $x)
       if (svc_sn($x['serial'] ?? '') === $s && $skip !== [(int)$r['customer_id'], $k, (int)$i]) return ['customer_id' => (int)$r['customer_id'], 'what' => "$lbl " . ($i + 1)];
-    if (svc_sn($d['meter_serial'] ?? '') === $s && $skip !== [(int)$r['customer_id'], 'meter', 0]) return ['customer_id' => (int)$r['customer_id'], 'what' => 'Meter']; }
+    foreach (['meter_serial' => 'Meter', 'meter2_serial' => 'Meter 2'] as $k => $lbl)
+      if (svc_sn($d[$k] ?? '') === $s && $skip !== [(int)$r['customer_id'], $k, 0]) return ['customer_id' => (int)$r['customer_id'], 'what' => $lbl]; }
   return null; }
 function svc_serial_taken($s, array $o) { fail('Serial ' . $s . ' is already in a plant: ' . $o['what'] . ' of ' . (row('SELECT name FROM customers WHERE id=?', [$o['customer_id']])['name'] ?? 'another customer')); }
 /* write the plant JSON back, the same statement plant_patch() uses (panels / inverters kept as they are, capacity untouched) */
@@ -91,9 +92,11 @@ function svc_serial_swap(array $c, $old, $new) {
   if ($key !== '') { $i = svc_plant_idx($d, $key, $old); if ($i < 0) return '';
     if ($o = svc_serial_owner($new, [$cid, $key, $i])) svc_serial_taken($new, $o);
     $d[$key][$i]['serial'] = mb_substr(trim((string)$new), 0, 80); svc_plant_write($cid, $d); return ($key === 'panels' ? 'Panel ' : 'Inverter ') . ($i + 1); }
-  if ($c['item'] === 'Meter') { $cur = svc_sn($d['meter_serial'] ?? ''); if ($cur !== '' && $cur !== svc_sn($old)) return '';
-    if ($o = svc_serial_owner($new, [$cid, 'meter', 0])) svc_serial_taken($new, $o);
-    plant_patch($cid, ['meter_serial' => $new]); return 'Meter'; }
+  if ($c['item'] === 'Meter') { $cur = svc_sn($d['meter_serial'] ?? ''); $o2 = svc_sn($d['meter2_serial'] ?? ''); /* a hybrid system has two energy meters */
+    $k = $o2 !== '' && $o2 === svc_sn($old) ? 'meter2_serial' : 'meter_serial';
+    if ($k === 'meter_serial' && $cur !== '' && $cur !== svc_sn($old)) return '';
+    if ($o = svc_serial_owner($new, [$cid, $k, 0])) svc_serial_taken($new, $o);
+    plant_patch($cid, [$k => $new]); return $k === 'meter2_serial' ? 'Meter 2' : 'Meter'; }
   return ''; }
 function svc_claim_tlog(array $c, $text) { if ((int)($c['ticket_id'] ?? 0) && row('SELECT 1 FROM tickets WHERE id=?', [(int)$c['ticket_id']])) svc_log((int)$c['ticket_id'], 'claim', $text); }
 /* the serial and the plant: is it a known serial of this customer (only Panel / Inverter are checked) */
@@ -224,7 +227,7 @@ function svc_more_handle($a, array $in) {
     case 'plant_serials': /* GET customer_id: the serial picker of the New claim window (panels, inverters, meter) and the customer's open tickets */
       need('service'); $cid = (int)($_GET['customer_id'] ?? 0); if (!svc_cust($cid)) fail('Customer not found', 404); [$d] = plant_get($cid);
       $ls = fn($k, $f) => array_values(array_filter(array_map(fn($x) => array_intersect_key((array)$x, array_flip($f)), (array)($d[$k] ?? [])), fn($x) => trim((string)($x['serial'] ?? '')) !== ''));
-      out(['panels' => $ls('panels', ['make', 'wattage', 'serial']), 'inverters' => $ls('inverters', ['make', 'type', 'capacity', 'serial']), 'meter_serial' => (string)($d['meter_serial'] ?? ''), 'meter_make' => (string)($d['meter_make'] ?? ''),
+      out(['panels' => $ls('panels', ['make', 'wattage', 'serial']), 'inverters' => $ls('inverters', ['make', 'type', 'capacity', 'serial']), 'meter_serial' => (string)($d['meter_serial'] ?? ''), 'meter_make' => (string)($d['meter_make'] ?? ''), 'meter2_serial' => (string)($d['meter2_serial'] ?? ''), 'meter2_make' => (string)($d['meter2_make'] ?? ''),
         'panel_make' => (string)($d['panel_make'] ?? ''), 'inverter_make' => (string)($d['inverter_make'] ?? ''), 'panel_model' => (string)($d['panel_model'] ?? ''), 'inverter_model' => (string)($d['inverter_model'] ?? ''),
         'tickets' => rows("SELECT id, no, title, status FROM tickets WHERE customer_id=? AND status NOT IN ('" . implode("','", SVC_DONE) . "') ORDER BY id DESC LIMIT 30", [$cid])]);
 

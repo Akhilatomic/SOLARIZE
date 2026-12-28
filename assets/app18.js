@@ -222,7 +222,8 @@ async function renderTax(box, c, id, edit) {
       a: { title: sp(`Supply of ${kwTxt ? kwTxt + ' kW ' : ''}on-grid solar power plant`), lines: pa.join('\n'), hsn: '85414300', gst: 5 },
       b: { title: sp(`Installation of ${kwTxt ? kwTxt + ' kW ' : ''}on-grid solar power plant`), lines: 'ACDB, DCDB, cables, solar panel mounting structure, earthing materials, wiring materials, lightning arrester, electrical and solar accessories, transit and work cost', hsn: '995461', gst: 18 } }; };
   let PT = D.parts && D.parts.a ? { ...D.parts, a: { ...D.parts.a }, b: { ...D.parts.b } } : ((g.doc || DR) && (D.items || []).length ? null : defParts());
-  const pn = (P.panels || []).filter(x => x.serial), iv = (P.inverters || []).filter(x => x.serial);
+  const pn = (P.panels || []).filter(x => x.serial), iv = (P.inverters || []).filter(x => x.serial), mt = PFP.meters(P).filter(x => x.serial); /* energy meters: two in a hybrid system */
+  const mtMiss = !mt.length ? 'energy meter' : mt.length < 2 && PFP.hybrid(P) ? 'second energy meter (hybrid system)' : '';
   /* the invoice date: a final bill keeps its own; a draft opens with today, because the bill is dated (and numbered in the series of its
      financial year) when it is finalised — a draft's old date would backdate the invoice (final review, 2026-11-22) */
   const issued = g.doc ? g.doc.issued_on || today() : today();
@@ -240,8 +241,8 @@ async function renderTax(box, c, id, edit) {
        <div><label>Terms</label><input data-t="terms" value="${esc(D.terms || '')}" placeholder="Due on receipt" ${wb ? '' : 'disabled'}></div><div><label>Due date</label><input type="date" data-t="due_on" value="${esc(D.due_on || '')}" ${wb ? '' : 'disabled'}></div></div>
       <div id="tlines"></div>
       <label>Notes</label><textarea data-t="notes" rows="2" ${wb ? '' : 'disabled'}>${esc(D.notes || '')}</textarea>
-      <label>Serial numbers on the bill</label><div class="tbo">${[['p', `Solar panels — ${pn.length ? pn.length + ' entered' : 'none entered'}`], ['i', `Inverter — ${iv.length ? iv.length + ' entered' : 'none entered'}`], ['m', `Energy meter — ${P.meter_serial ? 'entered' : 'not entered'}`]].map(([k, l]) => `<label><input type="checkbox" data-o="${k}" ${D.ser[k] ? 'checked' : ''} ${wb ? '' : 'disabled'}> ${l}</label>`).join('')}</div>
-      ${!pn.length || !iv.length || !P.meter_serial ? `<p class="mut" style="font-size:12.5px;margin:4px 0 0">Serial numbers come from <b>Plant details</b>${[!pn.length && 'panels', !iv.length && 'inverter', !P.meter_serial && 'energy meter'].filter(Boolean).length ? ' — still missing: ' + [!pn.length && 'panels', !iv.length && 'inverter', !P.meter_serial && 'energy meter'].filter(Boolean).join(', ') : ''}. <button class="btn sec sm" id="tgoplant" type="button">Open Plant details</button></p>` : ''}
+      <label>Serial numbers on the bill</label><div class="tbo">${[['p', `Solar panels — ${pn.length ? pn.length + ' entered' : 'none entered'}`], ['i', `Inverter — ${iv.length ? iv.length + ' entered' : 'none entered'}`], ['m', `Energy meter — ${mt.length ? mt.length + ' entered' : 'none entered'}`]].map(([k, l]) => `<label><input type="checkbox" data-o="${k}" ${D.ser[k] ? 'checked' : ''} ${wb ? '' : 'disabled'}> ${l}</label>`).join('')}</div>
+      ${!pn.length || !iv.length || mtMiss ? `<p class="mut" style="font-size:12.5px;margin:4px 0 0">Serial numbers come from <b>Plant details</b>${' — still missing: ' + [!pn.length && 'panels', !iv.length && 'inverter', mtMiss].filter(Boolean).join(', ')}. <button class="btn sec sm" id="tgoplant" type="button">Open Plant details</button></p>` : ''}
       <label>Also print</label><div class="tbo"><label><input type="checkbox" data-o="paid" ${D.show_paid ? 'checked' : ''} ${wb ? '' : 'disabled'}> Payment made & balance due</label>
        ${ADM ? `<label title="For a bill sent by email or WhatsApp, so it need not be printed, signed and scanned"><input type="checkbox" data-o="seal" ${D.show_seal ? 'checked' : ''} ${wb && (SO.sign || SO.seal || D.show_seal) ? '' : 'disabled'}> Company seal &amp; signature</label>` : ''}</div>
       ${ADM && !SO.sign && !SO.seal ? `<p class="mut u-fs12-m6_0_0">To print the seal and signature, upload them once: Quotations › gear button › Quotation settings › Seal and signature.</p>` : ''}
@@ -308,7 +309,8 @@ async function renderTax(box, c, id, edit) {
   function serBox(v) { const nm = a => esc(a.filter(Boolean).join(' ')), cols = [];
     if (v.ser.p && pn.length) cols.push([`Panel serial nos. — ${nm([P.panel_make, P.panel_wattage ? P.panel_wattage + ' Wp' : '', P.panel_model])} (${pn.length} nos)`, pn.map(x => x.serial), 1]);
     if (v.ser.i && iv.length) cols.push([`Inverter serial no. — ${nm([P.inverter_make, P.inverter_capacity ? P.inverter_capacity + ' kW' : '', P.inverter_model])}${iv.length > 1 ? ` (${iv.length} nos)` : ''}`, iv.map(x => x.serial)]);
-    if (v.ser.m && P.meter_serial) cols.push([`Energy meter serial no. — ${P.meter_make ? nm([P.meter_make]) + ' ' : ''}(uni-directional)`, [P.meter_serial]]); /* our meter is always the uni-directional solar generation meter */
+    const mk1 = mt.length && mt.every(x => x.make === mt[0].make) ? mt[0].make : ''; /* two meters of one make: the make once in the heading, else beside each serial */
+    if (v.ser.m && mt.length) cols.push([`Energy meter serial no${mt.length > 1 ? 's' : ''}. — ${mk1 ? esc(mk1) + ' ' : ''}(uni-directional)${mt.length > 1 ? ` (${mt.length} nos)` : ''}`, mt.map(x => mk1 || !x.make ? x.serial : `${x.serial} (${x.make})`)]); /* our meter is always the uni-directional solar generation meter */
     if (!cols.length) return '';
     /* panels get the wide column and split their list into sub-columns (read top to bottom) so 20+ panels still fit */
     const sub = n => n > 12 ? 3 : n > 4 ? 2 : 1, /* 3 columns is the most that fits the width */ wide = cols.length > 1 && cols[0][2];
