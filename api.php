@@ -52,6 +52,7 @@ require __DIR__ . '/api/app.php';
 require __DIR__ . '/api/auditlog.php';
 require __DIR__ . '/api/web.php';
 require __DIR__ . '/api/notfe.php';
+require __DIR__ . '/api/associates.php';
 
 try {
   $m = $_GET['m'] ?? ''; $a = $_GET['a'] ?? '';
@@ -119,6 +120,7 @@ try {
     case 'alog': handle_alog($a);
     case 'web': handle_web($a);
     case 'notfe': handle_notfe($a);
+    case 'associates': handle_associates($a);
   }
   fail('Unknown module', 404);
 } catch (Throwable $e) {

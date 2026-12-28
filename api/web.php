@@ -73,8 +73,8 @@ function handle_web_lead() {
   $owner = null; if ($kind === 'referral') { $adm = ref_admins(); $owner = $adm ? min($adm) : null; }
   $now = gmdate('Y-m-d H:i:s');
   try {
-    q("INSERT INTO leads(name,phone,email,city,location,source,status,added_by,assigned_to,claimed_at,kw,notes,notify,created,updated,lead_type,web_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,'office',?)",
-      [$name, $phone, $email, $place, $place, 'Website', 'New', 'Website', $owner, $owner ? $now : null, $kw, implode("\n", $notes), $now, $now, $wid]);
+    q("INSERT INTO leads(name,phone,email,city,location,source,status,added_by,assigned_to,claimed_at,kw,notes,notify,created,updated,lead_type,web_id,web_kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,'office',?,?)",
+      [$name, $phone, $email, $place, $place, 'Website', 'New', 'Website', $owner, $owner ? $now : null, $kw, implode("\n", $notes), $now, $now, $wid, $kind === 'associate' ? 'associate' : '']);
   } catch (PDOException $e) { /* the same id sent twice at once: the unique index let one in */
     $have = row('SELECT id FROM leads WHERE web_id=?', [$wid]); if ($have) out(['ok' => true, 'lead_id' => (int)$have['id'], 'dup' => 1]); throw $e;
   }

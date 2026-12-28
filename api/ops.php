@@ -26,7 +26,7 @@ function handle_dashboard() {
   $pipeLive = array_map(fn($r) => $r + ['step' => $stepOf[$r['stage']] ?? 0], rows("SELECT p.id, c.name customer, p.kw, p.stage, COALESCE(" . STAGE_SINCE . ", p.created) since
     FROM projects p LEFT JOIN customers c ON c.id=p.customer_id WHERE p.stage<>'Project completed'" . str_replace('customer_id IN', 'p.customer_id IN', $P) . " ORDER BY since DESC LIMIT 300"));
   $lstat = rows("SELECT status, COUNT(*) n FROM leads WHERE 1=1$L GROUP BY status");
-  $follow = rows("SELECT id,name,phone,status,appt followup,'lead' type FROM leads WHERE appt<>'' AND appt<=? AND status NOT IN ('Won','Lost')$L ORDER BY appt LIMIT 15", [$today]);
+  $follow = rows("SELECT id,name,phone,status,appt followup,'lead' type FROM leads WHERE appt<>'' AND appt<=? AND status NOT IN ('Won','Lost') AND COALESCE(assoc_id,0)=0$L ORDER BY appt LIMIT 15", [$today]);
   $sub = rows("SELECT c.id, c.name title, st.status subsidy_status, COALESCE(pj.amt,0) subsidy_amount FROM subsidy_track st JOIN customers c ON c.id=st.customer_id
     LEFT JOIN (SELECT customer_id, MAX(subsidy_amount) amt FROM projects GROUP BY customer_id) pj ON pj.customer_id=c.id
     WHERE st.status NOT IN ('Subsidy disbursed','Subsidy rejected')" . ($ba ? " AND c.owner_id=$u" : '') . " ORDER BY st.status_date, st.id LIMIT 10"); /* the Subsidy list (api/subsidy.php): everyone still being followed, longest-waiting first */
@@ -43,14 +43,14 @@ function handle_dashboard() {
   $mc = fn($t, $m) => $cnt("SELECT COUNT(*) v FROM $t WHERE substr($loc,1,7)=?" . $SC[$t], [$m]);
   $tc = fn($t) => $cnt("SELECT COUNT(*) v FROM $t WHERE $loc=?" . $SC[$t], [$td]);
   $extra = [
-    'leads_total' => $cnt("SELECT COUNT(*) v FROM leads WHERE status NOT IN ('Won','Lost') AND COALESCE(nofeas,0)=0$L"), 'leads_today' => $tc('leads'), 'leads_vs' => $pct($mc('leads', $m0), $mc('leads', $m1)),
+    'leads_total' => $cnt("SELECT COUNT(*) v FROM leads WHERE status NOT IN ('Won','Lost') AND COALESCE(nofeas,0)=0 AND COALESCE(assoc_id,0)=0$L"), 'leads_today' => $tc('leads'), 'leads_vs' => $pct($mc('leads', $m0), $mc('leads', $m1)),
     'cust_total' => $cnt("SELECT COUNT(*) v FROM customers WHERE 1=1$C"), 'cust_today' => $tc('customers'), 'cust_vs' => $pct($mc('customers', $m0), $mc('customers', $m1)),
     'proj_active' => $cnt("SELECT COUNT(*) v FROM projects WHERE stage<>'Project completed'$P"), 'proj_today' => $tc('projects'), 'proj_vs' => $pct($mc('projects', $m0), $mc('projects', $m1)),
-    'overdue' => $cnt("SELECT COUNT(*) v FROM leads WHERE appt<>'' AND appt<? AND status NOT IN ('Won','Lost') AND COALESCE(nofeas,0)=0$L", [$td]),
-    'due_today' => $cnt("SELECT COUNT(*) v FROM leads WHERE appt=? AND status NOT IN ('Won','Lost')$L", [$td]),
+    'overdue' => $cnt("SELECT COUNT(*) v FROM leads WHERE appt<>'' AND appt<? AND status NOT IN ('Won','Lost') AND COALESCE(nofeas,0)=0 AND COALESCE(assoc_id,0)=0$L", [$td]),
+    'due_today' => $cnt("SELECT COUNT(*) v FROM leads WHERE appt=? AND status NOT IN ('Won','Lost') AND COALESCE(assoc_id,0)=0$L", [$td]),
     'trend' => rows("SELECT $loc d, COUNT(*) n, SUM(status='Won') won FROM leads WHERE $loc>=date('now','+330 minutes','-29 day')$L GROUP BY d"),
     'sources' => rows("SELECT COALESCE(NULLIF(source,''),'Unknown') s, COUNT(*) n FROM leads WHERE 1=1$L GROUP BY s ORDER BY n DESC"),
-    'appts' => rows("SELECT id,name,appt d,status FROM leads WHERE appt<>'' AND appt BETWEEN date('now','-62 day') AND date('now','+180 day')$L"),
+    'appts' => rows("SELECT id,name,appt d,status FROM leads WHERE appt<>'' AND appt BETWEEN date('now','-62 day') AND date('now','+180 day') AND COALESCE(assoc_id,0)=0$L"),
     'recent' => rows("SELECT a.user, COALESCE(u.name, a.user) name, a.action, a.entity, a.detail, a.created FROM audit_log a LEFT JOIN users u ON u.username=a.user
       WHERE a.entity IN (" . RECENT_ENTITIES . (can('service') && !$ba ? RECENT_SVC : '') . ") AND a.action NOT IN ('kseb_login_view','download','download_all','kyc_pdf','doc_autosave') AND COALESCE(a.auto,0)=0" . ($ba ? ' AND a.user=?' : '') . " ORDER BY a.id DESC LIMIT 8", $ba ? [$_SESSION['username'] ?? ''] : []), // a BA sees only what they did
     'lead_year' => $cnt("SELECT COUNT(*) v FROM leads WHERE substr($loc,1,4)=?$L", [date('Y')]),
@@ -79,7 +79,7 @@ function handle_dash_boss() {
   /* follow-ups: open leads whose appointment day or call-back time has come; one line per lead, the newest due first */
   $fu = [];
   foreach (rows("SELECT l.id, l.name, l.phone, l.city, l.appt, l.appt_time, l.appt_note, l.callback_at, l.callback_note, COALESCE(u.name,'') owner FROM leads l LEFT JOIN users u ON u.id=l.assigned_to
-    WHERE l.status NOT IN ('Won','Lost') AND COALESCE(l.nofeas,0)=0 AND ((COALESCE(l.appt,'')<>'' AND l.appt<=?) OR (COALESCE(l.callback_at,'')<>'' AND l.callback_at<=?))", [$td, $now]) as $l) {
+    WHERE l.status NOT IN ('Won','Lost') AND COALESCE(l.nofeas,0)=0 AND COALESCE(l.assoc_id,0)=0 AND ((COALESCE(l.appt,'')<>'' AND l.appt<=?) OR (COALESCE(l.callback_at,'')<>'' AND l.callback_at<=?))", [$td, $now]) as $l) {
     $cb = (string)$l['callback_at'] !== '' && $l['callback_at'] <= $now ? (string)$l['callback_at'] : ''; $ap = (string)$l['appt'] !== '' && $l['appt'] <= $td ? (string)$l['appt'] : '';
     $isCb = $cb !== '' && substr($cb, 0, 10) >= $ap; $d = $isCb ? substr($cb, 0, 10) : $ap;
     $fu[] = ['id' => (int)$l['id'], 'name' => $l['name'], 'phone' => (string)$l['phone'], 'city' => (string)$l['city'], 'owner' => $l['owner'], 'kind' => $isCb ? 'call' : 'appt', 'due' => $d,

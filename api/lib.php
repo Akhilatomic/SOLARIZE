@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 112; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 113; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -658,6 +658,13 @@ function migrate($db) {
   /* v111: Accounts > Tax bill: a tax bill (gen_docs kind 'tax') marked as filed for GST: when (UTC) and by whom ('' = not filed) */
   $gc = array_column($db->query('PRAGMA table_info(gen_docs)')->fetchAll(), 'name');
   foreach (['filed_at', 'filed_by'] as $c) if (!in_array($c, $gc)) { try { $db->exec("ALTER TABLE gen_docs ADD COLUMN $c TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  /* v113: the Business Associates page (api/associates.php): leads.assoc_id = the associate a lead was converted to (off the Leads page while
+     set); leads.web_kind = 'associate' for a website sign-up of an associate, once also for the ones that came in before (by the form's text) */
+  $db->exec("CREATE TABLE IF NOT EXISTS associates(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, phone TEXT DEFAULT '', email TEXT DEFAULT '', district TEXT DEFAULT '', place TEXT DEFAULT '', profession TEXT DEFAULT '', status TEXT DEFAULT 'New', note TEXT DEFAULT '',
+    owner_id INTEGER DEFAULT 0, user_id INTEGER DEFAULT 0, lead_id INTEGER, added_by TEXT DEFAULT '', created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP)");
+  if (!in_array('assoc_id', $lc)) { try { $db->exec('ALTER TABLE leads ADD COLUMN assoc_id INTEGER DEFAULT 0'); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  if (!in_array('web_kind', $lc)) { try { $db->exec("ALTER TABLE leads ADD COLUMN web_kind TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; }
+    $db->exec("UPDATE leads SET web_kind='associate' WHERE source='Website' AND (notes LIKE '%Website form:%Associates%' OR notes LIKE '%' || char(10) || 'Profession: %')"); }
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 

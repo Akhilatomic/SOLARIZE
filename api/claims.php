@@ -234,7 +234,7 @@ function cust_guard($a, $in) {
 // Call-back reminders that came due → bell + desktop notification for whoever set it and the lead's owner.
 // Runs on every bell poll: one indexed lookup, and it only writes when something is due.
 function callback_alerts() {
-  foreach (rows("SELECT id,name,phone,callback_note,callback_by,assigned_to FROM leads WHERE callback_sent=0 AND callback_at<>'' AND callback_at<=? AND status<>'Lost'", [date('Y-m-d H:i')]) as $l) {
+  foreach (rows("SELECT id,name,phone,callback_note,callback_by,assigned_to FROM leads WHERE callback_sent=0 AND callback_at<>'' AND callback_at<=? AND status<>'Lost' AND COALESCE(assoc_id,0)=0", [date('Y-m-d H:i')]) as $l) {
     if (!q('UPDATE leads SET callback_sent=1 WHERE id=? AND callback_sent=0', [$l['id']])->rowCount()) continue; // another poll sent it already
     $text = 'Call back ' . $l['name'] . ($l['phone'] !== '' ? ' · ' . $l['phone'] : '') . ($l['callback_note'] !== '' ? ' — ' . $l['callback_note'] : '');
     foreach (array_unique(array_filter([(int)$l['callback_by'], (int)$l['assigned_to']])) as $u)
@@ -327,6 +327,7 @@ function claim_hand_restore($db) {
 function claim_base_at($l) {
   if (empty($l['assigned_to']) || !empty($l['customer_id'])) return 0;
   if (lead_by_hand($l)) return 0;
+  if (!empty($l['assoc_id'])) return 0; /* converted to a Business Associate (api/associates.php) */
   if (!empty($l['nofeas'])) return 0; /* waiting on the NOT-Fe page for transformer capacity: stays with its holder (api/notfe.php) */
   $t = ($l['claimed_at'] ?? '') !== '' ? (int)strtotime($l['claimed_at'] . ' UTC') : 0;
   return max($t, claim_from()) + rule('claim_hours') * 3600 + claim_ext_used($l) * CLAIM_GRACE_HOURS * 3600;
@@ -334,7 +335,7 @@ function claim_base_at($l) {
 /* Runs when the Leads list is read and from the hourly housekeeping: one indexed lookup, writes only when a claim has run out. */
 function claim_release() {
   $now = time(); $h = rule('claim_hours'); $n = 0;
-  $rs = rows("SELECT l.id,l.name,l.assigned_to,l.customer_id,l.claimed_at,l.added_by,l.meta_id,l.claim_ext,l.claim_ext_for,l.appt,l.callback_at,l.claim_hold,l.claim_hold_for,l.nofeas,u.name owner_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to
+  $rs = rows("SELECT l.id,l.name,l.assigned_to,l.customer_id,l.claimed_at,l.added_by,l.meta_id,l.claim_ext,l.claim_ext_for,l.appt,l.callback_at,l.claim_hold,l.claim_hold_for,l.nofeas,l.assoc_id,u.name owner_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to
     WHERE l.assigned_to>0 AND (l.customer_id IS NULL OR l.customer_id=0) AND COALESCE(l.claimed_at,'')<=?", [gmdate('Y-m-d H:i:s', $now - $h * 3600)]);
   foreach ($rs as $l) {
     $at = claim_unlock_at($l); if (!$at || $at > $now) continue;
@@ -365,7 +366,7 @@ function lead_guard($a, $in) {
     case 'list':
       need('leads');
       try { claim_release(); } catch (Throwable $e) { } /* claims that ran out are open again before the list is read */
-      out(array_map(fn($x) => strip_fin(lead_mask($x + ['unlock_at' => claim_unlock_at($x), 'hold' => claim_held_by($x), 'grace_used' => claim_ext_used($x), 'grace_max' => CLAIM_GRACE_MAX, 'move_block' => lead_move_block($x)])), lead_dup_tags(rows('SELECT l.*, u.name owner_name, u.avatar owner_av, u.active owner_active, COALESCE(rc.n,0) rm_n, COALESCE(qq.ids,\'\') q_ids, ' . (can('survey') ? '(SELECT s.id || \'|\' || s.status || \'|\' || COALESCE(s.visit_date,\'\') FROM surveys s WHERE s.lead_id=l.id OR (l.customer_id>0 AND s.customer_id=l.customer_id) ORDER BY s.id DESC LIMIT 1) sv,' : '') . ' (SELECT f.paid FROM fees f WHERE f.lead_id=l.id AND f.kind=\'feasibility\' LIMIT 1) feas, rf.name referrer_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to LEFT JOIN referrers rf ON rf.id=l.referrer_id LEFT JOIN (SELECT lead_id, COUNT(*) n FROM lead_remarks GROUP BY lead_id) rc ON rc.lead_id=l.id LEFT JOIN (SELECT lead_id, GROUP_CONCAT(id) ids FROM (SELECT id, lead_id FROM quotes WHERE lead_id>0 ORDER BY id DESC) GROUP BY lead_id) qq ON qq.lead_id=l.id WHERE ' . lead_scope() . ' ORDER BY l.updated DESC, l.id DESC')))); /* move_block: why this user may not release / reassign it (lead_move_block); dup: the Duplicate tag (lead_dup_tags); rm_n: entries in the remark history (the number on the history button); q_ids: the lead's saved quotations, newest first (Show quotation); sv: its site survey, id|status|visit date */
+      out(array_map(fn($x) => strip_fin(lead_mask($x + ['unlock_at' => claim_unlock_at($x), 'hold' => claim_held_by($x), 'grace_used' => claim_ext_used($x), 'grace_max' => CLAIM_GRACE_MAX, 'move_block' => lead_move_block($x)])), lead_dup_tags(rows('SELECT l.*, u.name owner_name, u.avatar owner_av, u.active owner_active, COALESCE(rc.n,0) rm_n, COALESCE(qq.ids,\'\') q_ids, ' . (can('survey') ? '(SELECT s.id || \'|\' || s.status || \'|\' || COALESCE(s.visit_date,\'\') FROM surveys s WHERE s.lead_id=l.id OR (l.customer_id>0 AND s.customer_id=l.customer_id) ORDER BY s.id DESC LIMIT 1) sv,' : '') . ' (SELECT f.paid FROM fees f WHERE f.lead_id=l.id AND f.kind=\'feasibility\' LIMIT 1) feas, rf.name referrer_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to LEFT JOIN referrers rf ON rf.id=l.referrer_id LEFT JOIN (SELECT lead_id, COUNT(*) n FROM lead_remarks GROUP BY lead_id) rc ON rc.lead_id=l.id LEFT JOIN (SELECT lead_id, GROUP_CONCAT(id) ids FROM (SELECT id, lead_id FROM quotes WHERE lead_id>0 ORDER BY id DESC) GROUP BY lead_id) qq ON qq.lead_id=l.id WHERE COALESCE(l.assoc_id,0)=0 AND ' . lead_scope() . ' ORDER BY l.updated DESC, l.id DESC')))); /* move_block: why this user may not release / reassign it (lead_move_block); dup: the Duplicate tag (lead_dup_tags); rm_n: entries in the remark history (the number on the history button); q_ids: the lead's saved quotations, newest first (Show quotation); sv: its site survey, id|status|visit date */
     case 'get':
       need('leads');
       $l = lead_or_404($_GET['id'] ?? 0);

@@ -30,7 +30,7 @@ function cal_taken($from, $to, $skip = 0) {
       WHERE e.user_id IS NOT NULL AND e.status='Scheduled' AND e.id<>? AND substr(e.start,1,10)<=? AND substr(COALESCE(NULLIF(e.end,''),e.start),1,10)>=?", [(int)$skip, $to, $from]) as $e)
     $out[] = ['user_id' => (int)$e['user_id'], 'start' => $e['start'], 'end' => (string)$e['end'], 'all_day' => (int)$e['all_day'], 'mine' => (int)$e['mine'], 'what' => $e['title']];
   $see = canR_leads() ? lead_scope('l') : '0';
-  foreach (rows("SELECT l.assigned_to, l.name, l.appt, l.appt_time, CASE WHEN $see THEN 1 ELSE 0 END mine FROM leads l WHERE l.assigned_to IS NOT NULL AND l.appt BETWEEN ? AND ? AND l.status<>'Lost' AND COALESCE(l.nofeas,0)=0", [$from, $to]) as $l)
+  foreach (rows("SELECT l.assigned_to, l.name, l.appt, l.appt_time, CASE WHEN $see THEN 1 ELSE 0 END mine FROM leads l WHERE l.assigned_to IS NOT NULL AND l.appt BETWEEN ? AND ? AND l.status<>'Lost' AND COALESCE(l.nofeas,0)=0 AND COALESCE(l.assoc_id,0)=0", [$from, $to]) as $l)
     $out[] = ['user_id' => (int)$l['assigned_to'], 'start' => $l['appt'] . ($l['appt_time'] ? 'T' . $l['appt_time'] : ''), 'end' => '', 'all_day' => $l['appt_time'] ? 0 : 1, 'mine' => (int)$l['mine'], 'what' => 'Lead appointment, ' . $l['name']];
   return $out;
 }
@@ -77,7 +77,7 @@ function handle_calendar($a) {
         $e['place'] = $cok ? implode(', ', array_filter([$e['cust_addr'], $e['cust_dist']])) : ($lok ? implode(', ', array_filter([$e['lead_loc'] ?: $e['lead_addr'], $e['lead_city']])) : '');
         unset($e['lead_phone'], $e['lead_owner'], $e['lead_loc'], $e['lead_addr'], $e['lead_city'], $e['cust_phone'], $e['cust_addr'], $e['cust_dist'], $e['cust_owner']); } unset($e);
       $appts = canR_leads() ? array_map('lead_mask', rows("SELECT l.id,l.name,l.phone,l.email,l.city,l.status,l.appt,l.appt_time,l.appt_note,l.remark,l.assigned_to,u.name owner_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to
-        WHERE l.appt BETWEEN ? AND ? AND l.status<>'Lost' AND " . lead_scope('l') . ($uf ? ' AND l.assigned_to=' . $uf : ''), [$from, $to])) : [];
+        WHERE l.appt BETWEEN ? AND ? AND l.status<>'Lost' AND COALESCE(l.assoc_id,0)=0 AND " . lead_scope('l') . ($uf ? ' AND l.assigned_to=' . $uf : ''), [$from, $to])) : [];
       $projects = can('projects') ? rows("SELECT p.id,p.title,p.start,p.end,p.stage,p.engineer,c.name customer FROM projects p LEFT JOIN customers c ON c.id=p.customer_id
         WHERE (p.start BETWEEN ? AND ?) OR (p.end BETWEEN ? AND ?)", [$from, $to, $from, $to]) : [];
       /* Service desk visits still to do (Scheduled / In progress) on their date, read-only: they are changed on the ticket / job card */
@@ -87,7 +87,7 @@ function handle_calendar($a) {
       foreach ($jobs as &$j) { $j['id'] = (int)$j['id']; $j['ticket_id'] = (int)$j['ticket_id']; $j['title'] = 'Service: ' . ($j['customer'] ?: $j['ticket_no']) . ' — ' . $j['type']; $j['link'] = '#/service/' . $j['ticket_id'] . '/job/' . $j['id']; } unset($j);
       $tasks = can('tasks') ? tsk_calendar($from, $to, $uf) : []; /* staff tasks with a due date, read-only (changed in the task window) */
       $cbs = canR_leads() ? array_map('lead_mask', rows("SELECT l.id,l.name,l.phone,l.city,l.location,l.status,l.callback_at,l.callback_note,l.assigned_to,u.name owner_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to
-        WHERE COALESCE(l.callback_at,'')<>'' AND substr(l.callback_at,1,10) BETWEEN ? AND ? AND l.status NOT IN ('Won','Lost') AND COALESCE(l.nofeas,0)=0 AND " . lead_scope('l') . ($uf ? ' AND l.assigned_to=' . $uf : '') . ' ORDER BY l.callback_at', [$from, $to])) : [];
+        WHERE COALESCE(l.callback_at,'')<>'' AND substr(l.callback_at,1,10) BETWEEN ? AND ? AND l.status NOT IN ('Won','Lost') AND COALESCE(l.nofeas,0)=0 AND COALESCE(l.assoc_id,0)=0 AND " . lead_scope('l') . ($uf ? ' AND l.assigned_to=' . $uf : '') . ' ORDER BY l.callback_at', [$from, $to])) : [];
       $hol = []; if (!is_ba()) foreach (hr_hol(hr_cfg()) as $d => $n) if ($d >= $from && $d <= $to) $hol[] = ['date' => $d, 'name' => $n];
       $busy = is_ba() ? [] : array_values(array_map(fn($b) => array_diff_key($b, ['mine' => 1, 'what' => 1]), array_filter(cal_taken($from, $to), fn($b) => !$b['mine'] && (!$uf || $b['user_id'] === $uf))));
       out(['callbacks' => $cbs, 'feas' => !$uf && (can('customers') || can('projects')) ? cal_feas($from, $to) : [], 'leaves' => is_ba() ? [] : cal_leaves($from, $to, $uf), 'holidays' => $hol, 'busy' => $busy, 'week_off' => is_ba() ? [] : array_map('intval', hr_cfg()['week_off']),
@@ -124,7 +124,7 @@ function handle_calendar($a) {
       if (!$cid && !$lid && mb_strlen($q) < 2) out($res);
       $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%'; $dg = preg_replace('/\D/', '', $q); $dl = strlen($dg) >= 4 ? '%' . $dg . '%' : '~';
       if (can('customers') && !$lid) foreach (rows('SELECT c.id, c.name, c.phone, c.address place, c.district town FROM customers c WHERE ' . cust_scope('c') . ' AND ' . ($cid ? 'c.id=?' : "(c.name LIKE ? ESCAPE '\\' OR REPLACE(REPLACE(c.phone,' ',''),'+','') LIKE ?)") . ' ORDER BY c.updated DESC LIMIT 6', $cid ? [$cid] : [$like, $dl]) as $r) $res[] = cal_who_row('c', $r);
-      if (canR_leads() && !$cid) foreach (rows("SELECT l.id, l.name, l.phone, COALESCE(NULLIF(l.location,''), l.address) place, l.city town FROM leads l WHERE l.status NOT IN ('Won','Lost') AND " . (is_admin() ? '1=1' : 'l.assigned_to=' . uid()) . ' AND ' . ($lid ? 'l.id=?' : "(l.name LIKE ? ESCAPE '\\' OR REPLACE(REPLACE(l.phone,' ',''),'+','') LIKE ?)") . ' ORDER BY l.updated DESC LIMIT 6', $lid ? [$lid] : [$like, $dl]) as $r) $res[] = cal_who_row('l', $r);
+      if (canR_leads() && !$cid) foreach (rows("SELECT l.id, l.name, l.phone, COALESCE(NULLIF(l.location,''), l.address) place, l.city town FROM leads l WHERE l.status NOT IN ('Won','Lost') AND COALESCE(l.assoc_id,0)=0 AND " . (is_admin() ? '1=1' : 'l.assigned_to=' . uid()) . ' AND ' . ($lid ? 'l.id=?' : "(l.name LIKE ? ESCAPE '\\' OR REPLACE(REPLACE(l.phone,' ',''),'+','') LIKE ?)") . ' ORDER BY l.updated DESC LIMIT 6', $lid ? [$lid] : [$like, $dl]) as $r) $res[] = cal_who_row('l', $r);
       out($res);
     case 'save':
       $title = trim((string)($in['title'] ?? '')); if ($title === '') fail('Title required');

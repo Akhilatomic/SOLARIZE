@@ -1,0 +1,95 @@
+<?php
+/* Business Associates page (owner, 2026-12-28): people who want to bring us customers. A website sign-up arrives as a lead; "Convert to
+   Business Associate" (Leads › ⋯ More, or the lead window's More) makes an associates row from it and takes the lead off the Leads page.
+   The lead itself is kept (leads.assoc_id = the associate), so its enquiry text, remarks and history stay and it can go back to Leads.
+   Who sees what follows the leads rule: the admin everyone, other staff the associates they handle (owner_id); a Business Associate
+   login (role ba) never opens this page. user_id links the person's own CRM login, if they have one: the page then counts their customers. */
+
+const ASSOC_STATUSES = ['New', 'Contacted', 'Active', 'Not active'];
+const ASSOC_F = ['name' => 120, 'phone' => 40, 'email' => 120, 'district' => 60, 'place' => 120, 'profession' => 120, 'note' => 1000];
+
+function assoc_scope() { return is_admin() ? '1=1' : 'a.owner_id=' . uid(); }
+function assoc_note($lid, $text) { if ($lid) q("INSERT INTO notes(entity,entity_id,text,user) VALUES('leads',?,?,?)", [(int)$lid, $text, $_SESSION['name'] ?? '']); }
+function assoc_row($id) { $a = row('SELECT a.* FROM associates a WHERE a.id=? AND ' . assoc_scope(), [(int)$id]); if (!$a) fail('Not found', 404); return $a; }
+/* another associate with this phone number (last 10 digits), or null */
+function assoc_same($phone, $id) {
+  $d = lead_p10($phone); if (strlen($d) < 10) return null;
+  foreach (rows('SELECT id, name, phone FROM associates WHERE id<>?', [(int)$id]) as $r) if (lead_p10($r['phone']) === $d) return $r;
+  return null;
+}
+/* off the page: the row to the Recycle bin; restoring it takes the lead off Leads again */
+function assoc_remove($a, $leadStatus) {
+  $lids = array_map('intval', array_column(rows('SELECT id FROM leads WHERE assoc_id=?', [$a['id']]), 'id'));
+  db()->exec('BEGIN IMMEDIATE');
+  trash_put('Business associate', $a['name'] . ($a['phone'] ? ' · ' . $a['phone'] : ''), [['associates', 'id=?', [$a['id']]]], [], $lids ? [['leads', 'assoc_id', (int)$a['id'], $lids]] : []);
+  q('DELETE FROM associates WHERE id=?', [$a['id']]);
+  foreach ($lids as $l) { q("UPDATE leads SET assoc_id=0, status=?, claimed_at=CASE WHEN assigned_to>0 THEN ? ELSE claimed_at END, updated=CURRENT_TIMESTAMP WHERE id=?", [$leadStatus, gmdate('Y-m-d H:i:s'), $l]);
+    assoc_note($l, $leadStatus === 'Lost' ? 'Deleted from Business Associates — marked Lost' : 'Moved back to Leads from Business Associates'); }
+  db()->exec('COMMIT');
+  return $lids;
+}
+
+function handle_associates($a) {
+  if (is_ba()) fail('Not allowed', 403);
+  $in = body(); need('leads', $a !== 'list');
+  switch ($a) {
+    case 'list':
+      $rs = rows("SELECT a.*, u.name owner_name, b.name login_name, l.notes enquiry, l.source,
+          CASE WHEN a.user_id>0 THEN (SELECT COUNT(*) FROM customers c WHERE c.owner_id=a.user_id) END n_cust
+        FROM associates a LEFT JOIN users u ON u.id=a.owner_id LEFT JOIN users b ON b.id=a.user_id LEFT JOIN leads l ON l.id=a.lead_id
+        WHERE " . assoc_scope() . ' ORDER BY a.id DESC');
+      $o = ['rows' => $rs, 'statuses' => ASSOC_STATUSES];
+      if (is_admin()) {
+        $o['staff'] = rows("SELECT id, name FROM users WHERE active=1 AND role<>'ba' ORDER BY name COLLATE NOCASE");
+        $o['logins'] = rows("SELECT id, name, active FROM users WHERE role='ba' ORDER BY name COLLATE NOCASE");
+        /* people who already have a Business Associate login but no row here yet: shown too, saved as a row when edited (id 0) */
+        foreach (rows("SELECT u.id, u.name, (SELECT COUNT(*) FROM customers c WHERE c.owner_id=u.id) n FROM users u WHERE u.role='ba' AND u.active=1 AND NOT EXISTS(SELECT 1 FROM associates a WHERE a.user_id=u.id) ORDER BY u.name COLLATE NOCASE") as $b)
+          $o['rows'][] = array_fill_keys(array_keys(ASSOC_F), '') + ['id' => 0, 'status' => 'Active', 'user_id' => (int)$b['id'], 'login_name' => $b['name'], 'n_cust' => (int)$b['n'], 'owner_id' => 0, 'owner_name' => '', 'lead_id' => 0, 'enquiry' => '', 'created' => ''];
+        foreach ($o['rows'] as &$r) if (!$r['id']) $r['name'] = $r['login_name']; unset($r);
+      }
+      out($o);
+    /* save {id, lead_id, name, phone, email, district, place, profession, status, note, owner_id, user_id}: lead_id with no id = convert
+       that lead; no id and no lead = added by hand */
+    case 'save':
+      $id = (int)($in['id'] ?? 0); $lid = $id ? 0 : (int)($in['lead_id'] ?? 0); $old = $id ? assoc_row($id) : null; $l = null;
+      if ($lid) { $l = lead_or_404($lid); lead_need_write($l);
+        if (!empty($l['customer_id'])) fail('This lead is already a customer');
+        if ((int)$l['assoc_id']) fail('This lead is already a Business Associate', 409); }
+      $v = []; foreach (ASSOC_F as $k => $n) $v[$k] = mb_substr(trim((string)($in[$k] ?? $old[$k] ?? '')), 0, $n);
+      $link = is_admin() ? (int)($in['user_id'] ?? $old['user_id'] ?? 0) : (int)($old['user_id'] ?? 0);
+      if ($v['name'] === '') fail('Name required');
+      if ($v['phone'] === '' && !$link) fail('Mobile number required');
+      if ($v['phone'] !== '' && strlen(preg_replace('/\D/', '', $v['phone'])) < 10) fail('The mobile number has 10 digits');
+      if ($v['email'] !== '' && !filter_var($v['email'], FILTER_VALIDATE_EMAIL)) fail('Check the email address');
+      $v['status'] = (string)($in['status'] ?? $old['status'] ?? 'New'); if (!in_array($v['status'], ASSOC_STATUSES, true)) fail('Choose a status');
+      if ($d = assoc_same($v['phone'], $id)) fail('This mobile number is already on the Business Associates page' . (is_admin() ? ': ' . $d['name'] : ''), 409);
+      if ($link && !row("SELECT 1 FROM users WHERE id=? AND role='ba'", [$link])) fail('Choose a Business Associate login');
+      if ($link && row('SELECT 1 FROM associates WHERE user_id=? AND id<>?', [$link, $id])) fail('That CRM login already belongs to another associate', 409);
+      $v['user_id'] = $link;
+      $own = (int)($old['owner_id'] ?? ($l && $l['assigned_to'] ? $l['assigned_to'] : uid()));
+      if (is_admin() && (int)($in['owner_id'] ?? 0)) { $own = (int)$in['owner_id'];
+        if ($own !== (int)($old['owner_id'] ?? 0) && !row("SELECT 1 FROM users WHERE id=? AND active=1 AND role<>'ba'", [$own])) fail('Choose who handles this associate'); }
+      $v['owner_id'] = $own; $me = (string)($_SESSION['name'] ?? '');
+      db()->exec('BEGIN IMMEDIATE');
+      if ($old) q('UPDATE associates SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($v))) . ', updated=CURRENT_TIMESTAMP WHERE id=?', [...array_values($v), $id]);
+      else {
+        /* two people converting the same lead at once: only the first UPDATE below finds it free */
+        q('INSERT INTO associates(' . implode(',', array_keys($v)) . ',lead_id,added_by) VALUES(' . implode(',', array_fill(0, count($v) + 2, '?')) . ')', [...array_values($v), $lid ?: null, $me]);
+        $id = (int)db()->lastInsertId();
+        if ($lid) {
+          if (!q('UPDATE leads SET assoc_id=?, notify=0, nofeas=0, assigned_to=COALESCE(NULLIF(assigned_to,0),?), updated=CURRENT_TIMESTAMP WHERE id=? AND COALESCE(assoc_id,0)=0', [$id, $own, $lid])->rowCount()) { db()->exec('ROLLBACK'); fail('This lead is already a Business Associate', 409); }
+          assoc_note($lid, 'Converted to Business Associate');
+        }
+      }
+      if ($old && $old['status'] !== $v['status']) assoc_note($old['lead_id'], 'Business Associate: ' . $old['status'] . ' → ' . $v['status']);
+      db()->exec('COMMIT');
+      audit($old ? 'update' : ($lid ? 'assoc_convert' : 'create'), 'associates', $id, $v['name']);
+      out(['id' => $id]);
+    case 'back': /* back to the Leads page, open again */
+      $r = assoc_row($in['id'] ?? 0); if (!row('SELECT 1 FROM leads WHERE assoc_id=?', [$r['id']])) fail('This associate did not come from a lead');
+      assoc_remove($r, 'Contacted'); audit('assoc_back', 'associates', $r['id'], $r['name']); out(['ok' => true]);
+    case 'delete':
+      $r = assoc_row($in['id'] ?? 0); assoc_remove($r, 'Lost'); audit('delete', 'associates', $r['id'], $r['name']); out(['ok' => true]);
+  }
+  fail('Unknown action', 404);
+}
