@@ -29,7 +29,7 @@ var KREAD = (function () {
     ['phone', 'Phone', 'contact'], ['email', 'Email', 'contact'],
     ['application_no', 'Application no.', 'reg'], ['application_date', 'Application date', 'reg'], ['applied_kw', 'Applied capacity (kW)', 'reg'], ['etoken_id', 'E-token ID', 'reg'],
     ['approved_kw', 'Approved capacity (kW)', 'reg'], ['approved_on', 'Feasibility approved on', 'reg'], ['subsidy_amount', 'Eligible subsidy', 'reg'],
-    ['jansamarth_id', 'Jan Samarth ID', 'bank'], ['loan_bank', 'Loan bank', 'bank'], ['loan_amount', 'Loan amount', 'bank'], ['loan_sanctioned_on', 'Loan sanctioned on', 'bank'],
+    ['jansamarth_id', 'Jan Samarth ID', 'bank'], ['loan_bank', 'Loan bank', 'bank'], ['loan_branch', 'Loan branch', 'bank'], ['loan_amount', 'Loan amount', 'bank'], ['loan_sanctioned_on', 'Loan sanctioned on', 'bank'],
     ['capacity', 'Solar capacity (kWp)', 'plant'], ['panel_make', 'Panel make', 'plant'], ['panel_type', 'Panel type', 'plant'], ['panel_wattage', 'Panel wattage (W)', 'plant'],
     ['panel_count', 'Number of panels', 'plant'], ['panel_model', 'Panel model no.', 'plant'], ['panel_efficiency', 'Panel efficiency (%)', 'plant'], ['cell_maker', 'Cell manufacturer', 'plant'],
     ['dcr_no', 'DCR certificate no.', 'plant'], ['dcr_date', 'DCR certificate date', 'plant'], ['dcr_po_no', 'DCR invoice no.', 'plant'], ['dcr_po_date', 'DCR invoice date', 'plant']
@@ -51,7 +51,7 @@ var KREAD = (function () {
 
   /* text: what the PDF says, lines separated by \n. Returns {kind, title, fields: {key: value}, serials: [...], warn: [...]} */
   function parse(text) {
-    var raw = String(text || ''), T = norm(raw), k = kind(T), f = {}, serials = [], warn = [];
+    var raw = String(text || ''), T = norm(raw), k = kind(T), f = {}, serials = [], warn = [], who = '';
     function put(key, v) { v = norm(v); if (v && v !== '-' && f[key] === undefined) f[key] = v; }
     if (k === 'bill') {
       var L = raw.split(/\n/).map(norm), i = -1, j;
@@ -105,8 +105,9 @@ var KREAD = (function () {
       put('name', grab(/Beneficiary Details Name:\s*(.+?)\s+Application No/, T));
     }
     if (k === 'loan') {
-      put('jansamarth_id', idv(grab(/for your application\s*:\s*(ANS\s*-\s*[A-Z]+\s*-\s*\d+\s*-\s*\d+)/i, T))); put('loan_amount', num(grab(/Financing for Rs\.\s*([\d,]+)/i, T)));
-      put('loan_bank', grab(/required by\s+(.+?)\s+and upon/, T));
+      put('jansamarth_id', idv(grab(/for your application\s*:\s*(ANS\s*-\s*[A-Z]+\s*-\s*\d+\s*-\s*\d+)/i, T))); var la = num(grab(/Financing for Rs\.\s*([\d,]+)/i, T)); if (+la >= 10000) put('loan_amount', la); /* less = the number was cut off */
+      put('loan_bank', grab(/required by\s+(.+?)\s+and upon/, T)); put('loan_branch', grab(/Branch Name\s+([A-Z][A-Z0-9 .,()-]*?)\s+(?:Bank Code|IFSC Code|Loan Amount|Branch Address)/, T));
+      who = norm(grab(/Congratulations\s+(.+?)\s+Digital (?:Sanction|approval)/i, T)).replace(/^.*\S+@\S+\s+/, ''); /* the borrower: only compared with the customer (sameWho) */
       if (/Digital Sanction/i.test(T)) put('loan_sanctioned_on', iso(grab(/Date\s*:\s*(\d{1,2} [A-Za-z]+ \d{4})/, T)));
     }
     if (k === 'dcr') {
@@ -136,7 +137,7 @@ var KREAD = (function () {
       if (f.panel_count && serials.length && +f.panel_count !== serials.length) warn.push('The DCR lists ' + serials.length + ' panel serial numbers for ' + f.panel_count + ' panels');
       if (!f.capacity && f.panel_count && f.panel_wattage) put('capacity', String(Math.round(+f.panel_count * +f.panel_wattage / 10) / 100));
     }
-    return { kind: k, title: TITLES[k] || '', fields: f, serials: serials, warn: warn };
+    return { kind: k, title: TITLES[k] || '', fields: f, serials: serials, warn: warn, who: who };
   }
 
   /* same value? (case, spaces, number formatting and leading zeros of plain numbers do not count) */
@@ -146,7 +147,9 @@ var KREAD = (function () {
     return a.replace(/[^a-z0-9]/gi, '').toLowerCase() === b.replace(/[^a-z0-9]/gi, '').toLowerCase();
   }
   function empty(v) { v = norm(v); return v === '' || v === '0' || /^0(\.0+)?$/.test(v); }
-  return { parse: parse, kind: kind, iso: iso, same: same, empty: empty, norm: norm, FIELDS: FIELDS, TITLES: TITLES };
+  /* could two names be the same person? One word of 3 letters or more in common; initials and order do not matter */
+  function sameWho(a, b) { var w = function (s) { return norm(s).toLowerCase().split(/[^a-z]+/).filter(function (x) { return x.length > 2; }); }, A = w(a), B = w(b); return !A.length || !B.length || A.some(function (x) { return B.indexOf(x) >= 0; }); }
+  return { parse: parse, sameWho: sameWho, kind: kind, iso: iso, same: same, empty: empty, norm: norm, FIELDS: FIELDS, TITLES: TITLES };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = KREAD;
 
@@ -174,6 +177,22 @@ async function kreadText(url) {
     }
   } finally { task.destroy(); } /* frees the document and its worker memory */
   return out;
+}
+
+/* is one of these uploaded PDFs a loan letter? {f, r} of the first one, or null */
+async function loanLetter(files) { for (const f of files || []) { try { const r = KREAD.parse(await kreadText(fileUrl(f))); if (r.kind === 'loan') return { f, r }; } catch (e) { } } return null; }
+/* start the loan follow-up from a letter in Documents (api/loan_follow.php loans/letter): empty loan details are filled from it, saved ones stay */
+async function loanStart(f, id, fields) {
+  let r; try { r = await api('loans', 'letter', { customer_id: +id, file_id: +f.id, fields }); } catch (e) { return false; }
+  toast((r.wait ? `Loan follow-up started: waiting for the ${r.wait.toLowerCase()}` : 'Loan details saved. The bank has nothing left to pay.') + (r.kept.length ? `. Kept as saved: ${r.kept.join(', ')}` : ''), false, r.wait ? () => { location.hash = '#/loans'; } : undefined); return true;
+}
+/* PDFs just added in Documents: a loan letter among them starts the follow-up by itself (owner, 2026-12-28: "when upload this document, start loan
+   followup"). It only asks when the letter is in another name. */
+async function loanLetterNew(files, c, id, done) {
+  if (!files.length) return; const x = await loanLetter(files); if (!x) return;
+  if (!canW('loans')) return toast('This is a loan letter. Ask someone who may edit loans to start the loan follow-up.', true);
+  if (x.r.who && !KREAD.sameWho(x.r.who, c.name) && !await ask(`The letter is for ${x.r.who}, but this customer is ${c.name}.\n\nStart the loan follow-up for ${c.name} anyway?`)) return;
+  if (await loanStart(x.f, id, x.r.fields) && done) done();
 }
 
 /* Documents tab → Read & fill: read one PDF, show what it says next to what is saved, fill the ticked details */
@@ -204,7 +223,7 @@ async function docRead(f, id, done) {
   const fmt = (k, v) => v === '' || v == null ? '<span class="mut">—</span>' : esc(/(_date|_on)$/.test(k) && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('-') : v);
   body.innerHTML = `<p class="u-m0_0_10"><span class="pill b">${esc(r.title)}</span> ${r.fields.consumer_no ? `<span class="mut">Consumer no. ${esc(r.fields.consumer_no)}</span>` : ''}</p>
     ${otherCon ? `<div class="kr-warn"><b>Different customer?</b> This paper is for consumer no. ${esc(r.fields.consumer_no)}, but this customer has ${esc(c.consumer_no)}. Nothing is ticked — check you opened the right customer.</div>` : ''}
-    ${r.warn.map(x => `<div class="kr-warn">${esc(x)}</div>`).join('')}
+    ${r.who && !KREAD.sameWho(r.who, c.name) ? `<div class="kr-warn"><b>Different name?</b> The letter is for ${esc(r.who)}, this customer is ${esc(c.name)}. Check before you fill it in.</div>` : ''}${r.warn.map(x => `<div class="kr-warn">${esc(x)}</div>`).join('')}
     <div class="tw" style="max-height:52vh;overflow:auto;border:1px solid var(--bd);border-radius:12px"><table class="kr-t"><thead><tr><th class="u-w34"></th><th>Detail</th><th>In the paper</th><th>Saved now</th></tr></thead><tbody>
     ${rows.map((x, i) => `<tr class="${x.isSame ? 'kr-same' : !KREAD.empty(x.now) ? 'kr-diff' : ''}"><td>${x.isSame ? '<i class="i i-check" title="Same"></i>' : x.allowed ? `<input type="checkbox" data-i="${i}" ${x.tick ? 'checked' : ''}>` : '<span class="mut" title="You cannot change this">—</span>'}</td>
       <td>${esc(x.l)}${x.k === 'name' && !x.isSame && !KREAD.empty(x.now) ? '<br><small class="mut">The KSEB bill name is printed on every paper</small>' : ''}</td><td><b>${fmt(x.k, x.v)}</b></td><td>${x.isSame ? '<span class="mut">same</span>' : KREAD.empty(x.now) ? '<span class="mut">—</span>' : fmt(x.k, x.now)}${!x.isSame && !KREAD.empty(x.now) ? ' <span class="pill y">differs</span>' : ''}</td></tr>`).join('')}
@@ -216,7 +235,8 @@ async function docRead(f, id, done) {
   $('#krgo', m).onclick = async () => {
     const pick = rows.filter((x, i) => { const cb = $(`[data-i="${i}"]`, body); return cb && cb.checked; });
     const ser = showSerials && $('#krser', body) && $('#krser', body).checked;
-    if (!pick.length && !ser) { toast('Nothing ticked', 1); return; }
+    const isLoan = r.kind === 'loan' && canW('loans'); /* the loan letter also starts the loan follow-up */
+    if (!pick.length && !ser && !isLoan) { toast('Nothing ticked', 1); return; }
     if (pick.some(x => x.k === 'name') && !await ask(`Change the customer name to “${r.fields.name}”?\n\nThe name is printed on every KSEB paper.`)) return;
     $('#krgo', m).disabled = true;
     const by = {}; pick.forEach(x => { (by[x.pg] = by[x.pg] || {})[x.k] = x.v; });
@@ -225,7 +245,8 @@ async function docRead(f, id, done) {
       const pd = Object.assign({}, by.plant || {});
       if (ser) pd.panels = r.serials.map(s => ({ make: r.fields.panel_make || pd.panel_make || pl.panel_make || '', wattage: r.fields.panel_wattage || pl.panel_wattage || '', serial: s }));
       if (Object.keys(pd).length) await api('plant', 'save', { customer_id: id, data: pd });
-      toast(`Filled ${pick.length + (ser ? 1 : 0)} detail${pick.length + (ser ? 1 : 0) === 1 ? '' : 's'} from the ${r.title}`);
+      if (pick.length || ser) toast(`Filled ${pick.length + (ser ? 1 : 0)} detail${pick.length + (ser ? 1 : 0) === 1 ? '' : 's'} from the ${r.title}`);
+      if (isLoan) await loanStart(f, id, {});
       close(); done && done();
     } catch (e) { $('#krgo', m).disabled = false; }
   };

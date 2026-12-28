@@ -261,8 +261,8 @@ function docUploadModal(c, id, only, done, kind = 'doc') {
      ${only ? '' : `<div class="dur other"><input id="duo" placeholder="Other document — type its name"><label class="duup" title="Upload"><input type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" multiple hidden><i class="i i-upload"></i></label></div>`}</div>
     <div class="duf"><span class="mut" id="dus"></span><span class="sp"></span><button class="btn" id="dudone">Done</button></div></div>`);
   m.classList.add('dumod');
-  let n = 0;
-  const close = () => { m.remove(); if (n) { toast(`${n} document${n === 1 ? '' : 's'} uploaded`); done ? done() : route(); } };
+  let n = 0; const loanL = []; /* PDFs that may be the bank's loan letter (app31.js loanLetterNew) */
+  const close = async () => { m.remove(); if (n) { toast(`${n} document${n === 1 ? '' : 's'} uploaded`); await (done ? done() : route()); loanLetterNew(loanL, c, id, () => route()); } };
   $('#dux', m).onclick = close; $('#dudone', m).onclick = close;
   $$('.dur input[type=file]', m).forEach(inp => inp.onchange = async () => {
     const row = inp.closest('.dur'), t = row.classList.contains('other') ? ($('#duo', m).value.trim() || 'Other document') : row.dataset.t, lab = inp.parentElement, st = row.querySelector('small');
@@ -272,7 +272,7 @@ function docUploadModal(c, id, only, done, kind = 'doc') {
       const f = await shrinkImage(f0);
       if (f.size > 10 * 1024 * 1024) { toast(`${f0.name} is larger than 10 MB`, true); continue; }
       const fd = new FormData(); fd.append('file', f, f.name); fd.append('customer_id', id); fd.append('kind', kind); fd.append('item', t);
-      try { await api('files', 'upload', fd); n++; have[t] = (have[t] || 0) + 1; if (st) st.textContent = '✓ ' + have[t] + ' uploaded'; row.classList.add('done'); } catch (e) { }
+      try { const up = await api('files', 'upload', fd); n++; if (/\.pdf$/i.test(f.name) && (row.classList.contains('other') || /loan|bank|sanction|approval/i.test(t + ' ' + f.name))) loanL.push({ id: up.id, name: f.name, item: t }); have[t] = (have[t] || 0) + 1; if (st) st.textContent = '✓ ' + have[t] + ' uploaded'; row.classList.add('done'); } catch (e) { }
     }
     lab.classList.remove('busy'); $('#dus', m).textContent = n ? `${n} uploaded` : '';
   });

@@ -55,6 +55,25 @@ $bank($a, 50000, '2', $ago(0)); chk($one($a) === null && $list()['later'] === 0,
 $b = $mk('LF Paid', ['Loan registration']); call($admin, 'payments', 'save', ['project_id' => $b, 'date' => $ago(0), 'amount' => 230000, 'mode' => 'UPI', 'src' => 'customer']); chk($one($b) === null, 'the customer paid everything: not listed');
 $c = $mk('LF No Amount', ['Loan registration'], ''); chk($one($c)['come'] === null, 'loan amount not entered: said so, still followed');
 
+/* the loan letter: the one in the customer's Documents */
+$up = function ($name, $item) use ($admin, &$C) { $p = sys_get_temp_dir() . '/lf_' . bin2hex(random_bytes(4)) . '.pdf'; file_put_contents($p, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+  global $base; $ch = curl_init("$base/api.php?m=files&a=upload"); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $admin['jar'], CURLOPT_COOKIEJAR => $admin['jar'], CURLOPT_HTTPHEADER => ['X-Solarize: 1'], CURLOPT_POST => true, CURLOPT_POSTFIELDS => ['customer_id' => $C['LF No Amount'], 'kind' => 'doc', 'item' => $item, 'file' => new CURLFile($p, 'application/pdf', $name)]]); $r = json_decode((string)curl_exec($ch), true); curl_close($ch); @unlink($p); return (int)($r['id'] ?? 0); };
+chk($one($c)['papers'] === [], 'no letter in Documents: none shown'); $f0 = $up('bill.pdf', 'Electricity bill'); $f1 = $up('letter.pdf', 'Loan Papers'); $f2 = $up('DigitalApproval_Letter (7).pdf', 'Other document');
+chk($f0 && array_map('intval', array_column($one($c)['papers'], 'id')) === [$f2, $f1], 'the loan papers in Documents are found, newest first; the electricity bill is not one');
+
+/* putting the letter in Documents starts the follow-up */
+$letter = fn($cid, $fid, $x = [], $who = null) => call($who ?? $admin, 'loans', 'letter', ['customer_id' => $cid, 'file_id' => $fid, 'fields' => $x + ['jansamarth_id' => 'ANS-SOLAR-1-1', 'loan_bank' => 'Test Bank', 'loan_branch' => 'NORTH', 'loan_amount' => '200000', 'loan_sanctioned_on' => $ago(5)]]);
+$cu = fn($id) => $db->query("SELECT * FROM customers WHERE id=$id")->fetch(); $mkc = function ($n) use ($admin, &$ph, &$C) { return $C[$n] = (int)call($admin, 'customers', 'save', ['name' => $n, 'phone' => (string)$ph++])['id']; };
+$pdf = function ($cid, $name = 'letter.pdf') use ($db) { $db->prepare("INSERT INTO files(customer_id,kind,item,name,path,size) VALUES(?,'doc','Loan Papers',?,'none.pdf',10)")->execute([$cid, $name]); return (int)$db->lastInsertId(); };
+$n1 = $mkc('LF Letter'); $g1 = $pdf($n1); $r = $letter($n1, $g1); $P['LF Letter'] = (int)($r['id'] ?? 0); $x = $one($P['LF Letter']); $q = $cu($n1); $pj = $db->query("SELECT stage, loan FROM projects WHERE id={$P['LF Letter']}")->fetch();
+chk($r['_code'] === 200 && $r['k'] === 'p1' && $r['filled'] === 5 && $x && $x['k'] === 'p1' && $x['since'] === $ago(5) && $q['jansamarth_id'] === 'ANS-SOLAR-1-1' && $q['loan_branch'] === 'NORTH' && $pj['loan'] === 'Yes' && $pj['stage'] === 'Customer', 'letter added: project started, marked as a loan, details filled, waits for the first payment');
+$r = $letter($n1, $g1); chk($r['_code'] === 200 && $r['filled'] === 0 && $r['kept'] === [], 'the same letter again changes nothing');
+$r = $letter($n1, $g1, ['loan_amount' => '1,50,000', 'loan_bank' => 'Other Bank']); chk($r['kept'] === ['bank', 'loan amount'] && $cu($n1)['loan_bank'] === 'Test Bank', 'saved details are kept, and it says which differ');
+$n2 = $mkc('LF Letter Wait'); $p2 = (int)call($admin, 'pipeline', 'start', ['customer_id' => $n2, 'kw' => 3, 'loan' => 'No'])['id']; $P['LF Letter Wait'] = $p2; $r = $letter($n2, $pdf($n2), ['loan_sanctioned_on' => '']); $x = $one($p2); chk($r['k'] === 'ok' && $x && $x['k'] === 'ok' && $x['days'] === 0, 'a letter without a sanction date: waits for the approval, whatever the project stage');
+$n3 = $mkc('LF Letter Done'); $p3 = (int)call($admin, 'pipeline', 'start', ['customer_id' => $n3, 'kw' => 3, 'loan' => 'No'])['id']; $P['LF Letter Done'] = $p3; call($admin, 'pipeline', 'move', ['id' => $p3, 'stage' => 'Project completed']); chk($letter($n3, $pdf($n3))['_code'] === 409 && $cu($n3)['loan_bank'] === '' , 'a completed project without a loan is left alone');
+chk($letter($n1, 999999)['_code'] === 404 && $letter($n1, $pdf($n2))['_code'] === 404 && $letter($n1, $g1, [], $W['lfeng'])['_code'] === 403 && $letter($n1, $g1, ['loan_sanctioned_on' => 'soon'])['_code'] === 400, 'refused: not this customer\'s document, no edit access, a wrong date');
+$db->exec("UPDATE projects SET loan='No' WHERE id IN ({$P['LF Letter']},$p2)");
+
 /* who may see and do what */
 $r = $list($W['lfeng']); $e = $one($c, $W['lfeng']); chk($r['_code'] === 200 && $r['money'] === 0 && $e && !array_key_exists('come', $e) && !array_key_exists('due', $e) && !array_key_exists('cost', $e), 'an engineer sees the list without amounts');
 chk(call($W['lfeng'], 'loans', 'follow', ['id' => $c])['_code'] === 403 && call($W['lfeng'], 'loans', 'approved', ['id' => $c, 'on' => $ago(0)])['_code'] === 403, 'and cannot change it'); chk($list($W['lfba'])['_code'] === 403, 'a Business Associate does not see it');
@@ -74,6 +93,6 @@ else {
   $rules = call($admin, 'settings', 'get')['rules']; chk((int)$rules['loan_days'] === 7, 'usual value: 7 days'); call($admin, 'settings', 'save', ['key' => 'rules', 'value' => ['loan_days' => 0] + $rules]);
   $db->exec("DELETE FROM notifs WHERE kind='loan_fu'"); $db->exec("UPDATE projects SET loan_sent=''"); $run(); chk($bell($admin) === [] && $bell($W['lfacc']) === [], '0 days: switched off'); call($admin, 'settings', 'save', ['key' => 'rules', 'value' => $rules]);
 }
-$db->exec("DELETE FROM notifs WHERE kind='loan_fu'"); $L = implode(',', $C); $Q = implode(',', $P); $db->exec("DELETE FROM payments WHERE project_id IN ($Q)"); foreach (['subsidy_track', 'subsidy_log', 'projects'] as $t) $db->exec("DELETE FROM $t WHERE customer_id IN ($L)"); $db->exec("DELETE FROM customers WHERE id IN ($L)");
+$db->exec("DELETE FROM notifs WHERE kind='loan_fu'"); $L = implode(',', $C); $Q = implode(',', $P); $db->exec("DELETE FROM payments WHERE project_id IN ($Q)"); $db->exec("DELETE FROM files WHERE customer_id IN ($L)"); foreach (['subsidy_track', 'subsidy_log', 'projects'] as $t) $db->exec("DELETE FROM $t WHERE customer_id IN ($L)"); $db->exec("DELETE FROM customers WHERE id IN ($L)");
 foreach ($U as $id) $db->exec("UPDATE users SET active=0 WHERE id=$id"); if ($off) $db->exec("UPDATE users SET active=1 WHERE id IN ($off)");
 echo "\n$pass passed, $fail failed\n"; exit($fail ? 1 : 0);

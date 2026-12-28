@@ -81,6 +81,13 @@ test('KSEB feasibility: approval, no application date, "-" email skipped', () =>
   assert.strictEqual(r.fields.application_no, 'NP-KLSEB26-1000001');
 });
 
+test('the loan letter names the branch and the borrower', () => {
+  const r = K.parse('Congratulations Arun Kumar T Digital Sanction for your application : ANS-SOLAR-10000001-1000001 Date : 18 June 2026 for Rs. 2,00,000 Branch Name NORTH PARK Bank Code 70000 IFSC Code TEST0070000');
+  assert.deepStrictEqual([r.who, r.fields.loan_branch], ['Arun Kumar T', 'NORTH PARK']);
+  assert.strictEqual(K.parse('Congratulations In case of any query you can call us at 00000000000 or mail at help@example.com Arun Kumar T Digital Sanction for your application : ANS-SOLAR-10000001-1000001').who, 'Arun Kumar T', 'the text order of the real PDF');
+  assert.strictEqual(K.parse('Digital Sanction for your application : ANS-SOLAR-1-1 Financing for Rs. 2,00').fields.loan_amount, undefined, 'an amount cut off is not used');
+  assert.ok(K.sameWho('Arun Kumar T', 'T ARUN KUMAR') && K.sameWho('Arun Kumar T', 'Arunkumar / Kumar') && !K.sameWho('Arun Kumar T', 'Latha Devi') && K.sameWho('', 'Latha'));
+});
 test('e-token, bank feasibility, loan letter', () => {
   assert.deepStrictEqual(K.parse(TOKEN).fields, { etoken_id: '001000001', subsidy_amount: '78000', application_no: 'NP-KLSEB26-1000001', application_date: '2026-02-03', name: 'ARUN T' });
   assert.deepStrictEqual(K.parse(BANKFEAS).fields, { name: 'ARUN T', phone: '9000000001', consumer_no: '1146910000001', sanctioned_load: '4', address: 'TEST HOUSE, TEST LANE' });

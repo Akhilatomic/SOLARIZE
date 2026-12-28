@@ -5,6 +5,9 @@
    - p1: First payment. Approved, and no payment from the bank yet.
    - p2: Final payment. The first one came and the installation is done; the bank asks for the final tax bill, so a missing one is shown.
    Not listed: not yet at the bank, installation not done after the first payment, the bank paid all (or the final part), the project fully paid.
+   The loan letter is the one staff put in the customer's Documents (owner, 2026-12-28 "we upload it in the documents", "when upload this
+   document, start loan followup"): adding it there reads it (app31.js) and posts loans/letter, which fills the empty loan details, marks the
+   project as a loan project and puts it on this list.
    GET loans/list; POST loans/follow {id, note, next}, loans/approved {id, on}. Area: loans (User access).
    loan_alerts(): once a day from 9 in the morning, when nobody called the bank for Settings › Rules loan_days days, or the date given for the next
    call has come: one bell line per person. To the person picked for "Loan registration" in Settings › Projects, else the one carrying out the
@@ -12,12 +15,16 @@
 
 const LOAN_WAIT = ['ok' => 'Loan approval', 'p1' => 'First payment', 'p2' => 'Final payment'];
 
+/* PDFs in the customer's Documents that may be the bank's letter, newest first: added as "Loan Papers", or named so */
+function loan_papers($cid) {
+  return rows("SELECT id, name, item, created FROM files WHERE customer_id=? AND COALESCE(gen,'')='' AND LOWER(name) LIKE '%.pdf' AND (item='Loan Papers' OR LOWER(name) LIKE '%sanction%' OR LOWER(name) LIKE '%approval%letter%') ORDER BY id DESC LIMIT 3", [(int)$cid]);
+}
 /* [rows, later]: later = loan projects that do not wait for the bank now */
 function loan_rows($where) {
   $lab = pipe_labels(); $from = fn($i) => implode(',', array_map(fn($s) => db()->quote($s), array_slice($lab, $i)));
   $reach = fn($i) => "(SELECT MIN(s.created) FROM project_steps s WHERE s.project_id=p.id AND s.stage IN (" . $from($i) . '))';
   $day = fn($utc) => $utc ? date('Y-m-d', strtotime($utc . ' UTC')) : ''; $td = date('Y-m-d'); $o = []; $later = 0; $days = rule('loan_days');
-  foreach (rows("SELECT p.id, p.title, p.kw, p.stage, p.pending, p.cost, p.created, p.loan_fu, p.loan_sent, p.customer_id, c.name, c.phone, c.district, c.loan_bank, c.loan_branch, c.loan_amount, c.loan_sanctioned_on, c.loan_mgr_name, c.loan_mgr_phone,
+  foreach (rows("SELECT p.id, p.title, p.kw, p.stage, p.pending, p.cost, p.created, p.loan_fu, p.loan_sent, COALESCE(p.loan_start,'') loan_start, p.customer_id, c.name, c.phone, c.district, c.loan_bank, c.loan_branch, c.loan_amount, c.loan_sanctioned_on, c.loan_mgr_name, c.loan_mgr_phone,
       COALESCE((SELECT SUM(amount) FROM payments WHERE project_id=p.id),0) paid, COALESCE((SELECT SUM(amount) FROM payments WHERE project_id=p.id AND src='bank'),0) bank,
       (SELECT MAX(date) FROM payments WHERE project_id=p.id AND src='bank') bank_on, (SELECT COUNT(*) FROM payments WHERE project_id=p.id AND src='bank' AND bank_part='2') part2,
       (SELECT MAX(issued_on) FROM gen_docs WHERE customer_id=p.customer_id AND kind='tax') tax_on, " . $reach(pipe_idx('Loan registration')) . ' loan_at, ' . $reach(pipe_idx('Electrical installation') + 1) . " done_at
@@ -26,7 +33,7 @@ function loan_rows($where) {
     if ($cost > 0 && $cost - (float)$p['paid'] <= 1 || (int)$p['part2'] || $loan > 0 && $bank > 0 && $loan - $bank <= 1) continue; /* the bank is done */
     if ($bank <= 0) {
       if ($ok !== '') { $k = 'p1'; $since = $ok; }
-      elseif (pipe_idx($p['stage']) >= pipe_idx('Loan registration')) { $k = 'ok'; $since = $day($p['loan_at'] ?: $p['created']); }
+      elseif ($p['loan_start'] !== '' || pipe_idx($p['stage']) >= pipe_idx('Loan registration')) { $k = 'ok'; $since = min(array_filter([$p['loan_start'], $day($p['loan_at'])]) ?: [$day($p['created'])]); }
       else { $later++; continue; }
     } else {
       if ($p['stage'] !== 'Project completed' && !pipe_step_done($p, 'electrical')) { $later++; continue; }
@@ -52,8 +59,8 @@ function handle_loans($a) {
   $in = body();
   switch ($a) {
     case 'list':
-      need('loans'); [$L, $later] = loan_rows(cust_scope('c')); $m = pay_sees();
-      out(['rows' => array_map(function ($r) use ($m) { unset($r['last'], $r['sent']); if (!$m) unset($r['cost'], $r['due'], $r['come']); return $r; }, $L), 'later' => $later, 'wait' => LOAN_WAIT, 'days' => rule('loan_days'), 'money' => $m ? 1 : 0]);
+      need('loans'); [$L, $later] = loan_rows(cust_scope('c')); $m = pay_sees(); $docs = can('files') && can('customers');
+      out(['rows' => array_map(function ($r) use ($m, $docs) { $r['papers'] = $docs ? loan_papers($r['customer_id']) : []; unset($r['last'], $r['sent']); if (!$m) unset($r['cost'], $r['due'], $r['come']); return $r; }, $L), 'later' => $later, 'wait' => LOAN_WAIT, 'days' => rule('loan_days'), 'money' => $m ? 1 : 0, 'docs' => $docs ? 1 : 0]);
     case 'follow':
       $p = loan_row_write($in['id'] ?? 0); $note = mb_substr(trim((string)($in['note'] ?? '')), 0, 300); $next = loan_day($in['next'] ?? '', 'Next call');
       if ($next !== '' && $next < date('Y-m-d')) fail('The next call cannot be in the past');
@@ -61,6 +68,22 @@ function handle_loans($a) {
       q('UPDATE projects SET loan_fu=? WHERE id=?', [json_encode(['on' => date('Y-m-d'), 'by' => $_SESSION['name'] ?? '', 'note' => $note, 'next' => $next, 'k' => $r['k']], JSON_UNESCAPED_UNICODE), $p['id']]);
       $t = 'Bank called about the ' . mb_strtolower(LOAN_WAIT[$r['k']]) . ($note !== '' ? ": $note" : '') . ($next !== '' ? " · call again on " . date('d M Y', strtotime($next)) : '');
       loan_note($p, $t); audit('loan_follow', 'customers', $p['customer_id'], $p['name'] . " · $t"); out(['ok' => true]);
+    case 'letter': /* {customer_id, file_id, fields}: the bank's letter was put in the customer's Documents */
+      need('loans', true); $cid = (int)($in['customer_id'] ?? 0); $c = row('SELECT * FROM customers c WHERE c.id=? AND ' . cust_scope('c'), [$cid]); if (!$c) fail('Customer not found', 404);
+      $f = row("SELECT name FROM files WHERE id=? AND customer_id=? AND LOWER(name) LIKE '%.pdf'", [(int)($in['file_id'] ?? 0), $cid]); if (!$f) fail('The letter is not in this customer’s Documents', 404);
+      $in = is_array($in['fields'] ?? null) ? $in['fields'] : []; $set = []; $kept = [];
+      foreach (['jansamarth_id' => 'Jan Samarth ID', 'loan_bank' => 'bank', 'loan_branch' => 'branch', 'loan_amount' => 'loan amount', 'loan_sanctioned_on' => 'approval date'] as $k => $l) {
+        $v = mb_substr(trim(is_scalar($in[$k] ?? '') ? (string)($in[$k] ?? '') : ''), 0, 120); if ($v === '') continue;
+        if ($k === 'loan_amount' && acc_loan_amt($v) < 10000) continue; if ($k === 'loan_sanctioned_on') { $v = loan_day($v, 'Approval date'); if ($v > date('Y-m-d')) continue; }
+        $now = trim((string)$c[$k]); if ($now === '') $set[$k] = $v; elseif ($k === 'loan_amount' ? abs(acc_loan_amt($now) - acc_loan_amt($v)) > 0.5 : mb_strtolower($now) !== mb_strtolower($v)) $kept[] = $l; }
+      $p = row('SELECT id, stage, loan FROM projects WHERE customer_id=? ORDER BY id DESC LIMIT 1', [$cid]);
+      if ($p && $p['stage'] === 'Project completed' && $p['loan'] !== 'Yes') fail('This customer’s project is completed without a loan, so no loan follow-up was started.', 409);
+      if ($set) q('UPDATE customers SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($set))) . ', updated=CURRENT_TIMESTAMP WHERE id=?', [...array_values($set), $cid]);
+      $pid = $p ? (int)$p['id'] : proj_ensure($cid, 'Added to the pipeline with the bank’s loan letter')['id'];
+      q("UPDATE projects SET loan='Yes', loan_start=CASE WHEN COALESCE(loan_start,'')='' THEN ? ELSE loan_start END, updated=CURRENT_TIMESTAMP WHERE id=?", [date('Y-m-d'), $pid]);
+      $r = loan_rows('p.id=' . $pid)[0][0] ?? null; $t = 'Loan letter added in Documents' . ($r ? ': loan follow-up started, waiting for the ' . mb_strtolower(LOAN_WAIT[$r['k']]) : '');
+      loan_note(['id' => $pid, 'customer_id' => $cid], $t); audit('loan_follow', 'customers', $cid, $c['name'] . " · $t");
+      out(['ok' => true, 'id' => $pid, 'k' => $r['k'] ?? '', 'wait' => $r ? LOAN_WAIT[$r['k']] : '', 'filled' => count($set), 'kept' => $kept]);
     case 'approved':
       $p = loan_row_write($in['id'] ?? 0); $on = loan_day($in['on'] ?? '', 'Approved on'); if ($on === '') fail('Enter the date the bank approved the loan'); if ($on > date('Y-m-d')) fail('The approval date cannot be in the future');
       q('UPDATE customers SET loan_sanctioned_on=?, updated=CURRENT_TIMESTAMP WHERE id=?', [$on, $p['customer_id']]); $t = 'Loan approved by the bank on ' . date('d M Y', strtotime($on));
