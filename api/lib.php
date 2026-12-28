@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 119; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 120; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -680,6 +680,8 @@ function migrate($db) {
   if (!in_array('qf_sent', $lc)) { try { $db->exec("ALTER TABLE leads ADD COLUMN qf_sent TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   /* v119: customers.subsidy_seen = 1 once the customer was put on the Subsidy list by itself, or marked not needed (api/after_install.php) */
   if (!in_array('subsidy_seen', array_column($db->query('PRAGMA table_info(customers)')->fetchAll(), 'name'))) { try { $db->exec('ALTER TABLE customers ADD COLUMN subsidy_seen INTEGER DEFAULT 0'); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  /* v120: projects.pay_sent = the day of the last "still owes" alert (api/pay_due.php) */
+  if (!in_array('pay_sent', array_column($db->query('PRAGMA table_info(projects)')->fetchAll(), 'name'))) { try { $db->exec("ALTER TABLE projects ADD COLUMN pay_sent TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 
@@ -764,7 +766,7 @@ function defaults() {
     'company' => ['name'=>'Jasper Solar Solutions','gstin'=>'32CZHPA7698N1ZR','address'=>'Nedumangad, Thiruvananthapuram, Kerala','phone'=>'','email'=>'','quote_prefix'=>'JS','terms'=>"1. Prices valid for 15 days.\n2. 50% advance with order, balance on commissioning.\n3. 25 years panel performance warranty, 5 years inverter warranty (as per manufacturer).\n4. Net-metering and KSEB formalities handled by Jasper Solar.\n5. Central subsidy (PM Surya Ghar) credited by the government directly to the customer's bank account."],
     'gst_rate' => 8.9,
     /* the numbers the CRM works by (Settings › Rules): how long things are kept and when it acts on its own. Read with rule('…'). */
-    'rules' => ['doc_days' => 365, 'gen_days' => 120, 'trash_hours' => 72, 'lead_lost_hours' => 24, 'lead_remind_min' => 15, 'disc_remind_min' => 60, 'disc_end_hours' => 48, 'feas_valid_days' => 30, 'feas_alert_days' => 3, 'claim_hours' => 36, 'idle_min' => 30, 'slow_days' => 10, 'quote_days' => 2],
+    'rules' => ['doc_days' => 365, 'gen_days' => 120, 'trash_hours' => 72, 'lead_lost_hours' => 24, 'lead_remind_min' => 15, 'disc_remind_min' => 60, 'disc_end_hours' => 48, 'feas_valid_days' => 30, 'feas_alert_days' => 3, 'claim_hours' => 36, 'idle_min' => 30, 'slow_days' => 10, 'quote_days' => 2, 'pay_days' => 7],
     /* the document chips on a customer's Documents page (Settings › Documents) */
     'doc_types' => ['Aadhaar card', 'Aadhaar card back side', 'Aadhaar 2', 'PAN card', 'Electricity bill', 'Latest paid bill', 'Passbook', 'Passbook or cancelled cheque', 'DCR Certificate',
       'Loan Quotation', 'Loan Papers', 'Building tax', 'Land tax', 'Agreement', 'Feasibility', 'Acknowledgement', 'Site Photo', 'Geo-tagged Photo', 'Customer Geo Tagged Photo'],
@@ -837,9 +839,9 @@ function company_fill($co, $qmRaw = null) {
 }
 
 /* Rules the owner can change in Settings › Rules: [smallest, largest] allowed, and the name used in messages. The defaults are in defaults()['rules']. */
-const RULE_LIMITS = ['doc_days' => [30, 3650], 'gen_days' => [7, 3650], 'trash_hours' => [1, 720], 'lead_lost_hours' => [1, 720], 'lead_remind_min' => [5, 240], 'disc_remind_min' => [15, 240], 'disc_end_hours' => [1, 720], 'feas_valid_days' => [1, 365], 'feas_alert_days' => [0, 60], 'claim_hours' => [1, 720], 'idle_min' => [5, 720], 'slow_days' => [1, 365], 'quote_days' => [0, 30]];
+const RULE_LIMITS = ['doc_days' => [30, 3650], 'gen_days' => [7, 3650], 'trash_hours' => [1, 720], 'lead_lost_hours' => [1, 720], 'lead_remind_min' => [5, 240], 'disc_remind_min' => [15, 240], 'disc_end_hours' => [1, 720], 'feas_valid_days' => [1, 365], 'feas_alert_days' => [0, 60], 'claim_hours' => [1, 720], 'idle_min' => [5, 720], 'slow_days' => [1, 365], 'quote_days' => [0, 30], 'pay_days' => [0, 90]];
 const RULE_NAMES = ['doc_days' => 'Days an uploaded document is kept', 'gen_days' => 'Days a paper made in the CRM is kept', 'trash_hours' => 'Hours an item stays in the Recycle bin', 'lead_lost_hours' => 'Hours before an unattended new lead is marked Lost',
-  'lead_remind_min' => 'Minutes between reminders about waiting leads', 'disc_remind_min' => 'Minutes between reminders about an unread team discussion', 'disc_end_hours' => 'Hours without a new message before a team discussion ends by itself', 'feas_valid_days' => 'Days a feasibility payment is valid', 'feas_alert_days' => 'Days before the feasibility runs out to warn', 'claim_hours' => 'Hours a claimed lead stays locked before it unlocks (if not converted)', 'idle_min' => 'Minutes without activity before a user is signed out', 'slow_days' => 'Days in one stage before a customer is marked slow', 'quote_days' => 'Days after a quotation is given before the call-back'];
+  'lead_remind_min' => 'Minutes between reminders about waiting leads', 'disc_remind_min' => 'Minutes between reminders about an unread team discussion', 'disc_end_hours' => 'Hours without a new message before a team discussion ends by itself', 'feas_valid_days' => 'Days a feasibility payment is valid', 'feas_alert_days' => 'Days before the feasibility runs out to warn', 'claim_hours' => 'Hours a claimed lead stays locked before it unlocks (if not converted)', 'idle_min' => 'Minutes without activity before a user is signed out', 'slow_days' => 'Days in one stage before a customer is marked slow', 'quote_days' => 'Days after a quotation is given before the call-back', 'pay_days' => 'Days without a payment before staff are told to collect'];
 function rule($k) { $v = settings()['rules'][$k] ?? null; [$lo, $hi] = RULE_LIMITS[$k]; return is_numeric($v) ? max($lo, min($hi, (int)$v)) : (int)defaults()['rules'][$k]; }
 
 function settings($fresh = false) { // read once per request; only the keys we use (skips big blobs such as mail / Meta state)

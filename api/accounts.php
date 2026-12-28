@@ -261,7 +261,8 @@ function acc_loan_amt($v) { return (float)str_replace([',', '₹', ' '], '', (st
    rule of acc_bill_lock (a blank loan amount = not known, so the whole due); bank_only = a loan project where only the bank's part is left.
    $limit 0 = no cap (the overview totals every owing project, the Pending tab draws lazily); the Dashboard "dues" list keeps 500 and
    needs no last reminder ($withRemind false). */
-function acc_pending_rows($withEarly = false, $limit = 500, $withRemind = true) {
+/* $where (SQL, never from outside): instead of the signed-in user's customers, e.g. everyone's for the daily alert (api/pay_due.php) */
+function acc_pending_rows($withEarly = false, $limit = 500, $withRemind = true, $where = null) {
   $early = "'" . implode("','", ACC_EARLY) . "'";
   $rs = rows("SELECT * FROM (SELECT p.id, p.title, p.customer_id, c.name customer, c.phone, p.kw, p.loan, p.stage, p.cost,
       COALESCE((SELECT SUM(amount) FROM payments WHERE project_id=p.id),0) paid,
@@ -278,7 +279,7 @@ function acc_pending_rows($withEarly = false, $limit = 500, $withRemind = true) 
       (SELECT id FROM payments WHERE project_id=p.id ORDER BY date DESC, id DESC LIMIT 1) last_pid,
       (SELECT number FROM gen_docs WHERE customer_id=p.customer_id AND kind='tax') tax_no,
       p.stage IN ($early) early
-    FROM projects p JOIN customers c ON c.id=p.customer_id WHERE " . cust_scope('c') . ")
+    FROM projects p JOIN customers c ON c.id=p.customer_id WHERE " . ($where ?? cust_scope('c')) . ")
     WHERE due > 1" . ($withEarly ? '' : ' AND early=0') . ' ORDER BY due DESC' . ($limit > 0 ? ' LIMIT ' . (int)$limit : ''));
   $rem = [];
   if ($withRemind) foreach (rows("SELECT l.project_id, l.created, u.name FROM acc_log l LEFT JOIN users u ON u.id=l.user_id WHERE l.id IN (SELECT MAX(id) FROM acc_log WHERE kind='remind' GROUP BY project_id)") as $l)

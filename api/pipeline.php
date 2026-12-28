@@ -145,11 +145,12 @@ function handle_pipeline($a) {
       $p = row('SELECT * FROM projects WHERE id=?', [(int)($in['id'] ?? 0)]); if (!$p) fail('Project not found', 404);
       $to = (string)($in['stage'] ?? ''); if (pipe_idx($to) < 0) fail('Unknown stage');
       if ($to === $p['stage']) out(['ok' => true, 'pending' => pipe_pending($p), 'left' => []]);
+      $owes = $to === 'Project completed' ? pay_owes($p['id']) : null; if ($owes && !empty($in['ask_due'])) out(['ok' => false, 'owes' => $owes]); /* nothing moved: the page asks first (api/pay_due.php) */
       $was = pipe_pending($p); $pend = pipe_pending_after($p, $to, !empty($in['skip']));
       $left = array_values(array_diff($pend, $was)); $labels = array_column(PIPE, 1, 0);
       q('UPDATE projects SET stage=?, pending=?, updated=CURRENT_TIMESTAMP WHERE id=?', [$to, $pend ? json_encode($pend) : '', $p['id']]);
       step_log($p['id'], $to, mb_substr(trim((string)($in['note'] ?? '')), 0, 300));
-      audit('stage', 'projects', $p['id'], $p['stage'] . ' → ' . $to . ($left ? ' (left for later: ' . implode(', ', array_map(fn($k) => $labels[$k], $left)) . ')' : ''));
+      audit('stage', 'projects', $p['id'], $p['stage'] . ' → ' . $to . ($left ? ' (left for later: ' . implode(', ', array_map(fn($k) => $labels[$k], $left)) . ')' : '') . ($owes ? ' (with a balance still to collect)' : ''));
       out(['ok' => true, 'pending' => $pend, 'left' => array_map(fn($k) => $labels[$k], $left), 'told' => stage_tell($p['id']), 'subsidy' => subsidy_auto($p['id']), 'plan' => $to === 'Project completed' ? plan_ask($p['id']) : null]); /* the next person's bell (api/stage_people.php) */
     case 'people': /* admin: who is told at each stage (Settings › Projects) */
       if (!is_admin()) fail('Admin only', 403);

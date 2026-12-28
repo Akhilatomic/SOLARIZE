@@ -79,10 +79,13 @@ async function moveTo(p, stage, note, skip) {
   if (stage === 'Project completed') { const ci = PIPE.findIndex(s => s[1] === p.stage), cur = PIPE[ci];
     const open = pendNames(p).concat(cur && (skip || (cur[3] === 'receipt' && !(p.receipts || {})[cur[0]])) ? [cur[1]] : []);
     if (open.length && !await ask(`Still to do:\n• ${open.join('\n• ')}\n\nMark the project completed anyway? These stay marked as still to do.`)) return false; }
-  let r; try { r = await api('pipeline', 'move', { id: p.id, stage, note: note || '', skip: skip ? 1 : 0 }); } catch (e) { return false; }
-  const who = p.customer && typeof p.customer === 'object' ? p.customer.name : p.customer;
+  const who = p.customer && typeof p.customer === 'object' ? p.customer.name : p.customer, mv = x => api('pipeline', 'move', { id: p.id, stage, note: note || '', skip: skip ? 1 : 0, ...x });
+  let r; try { r = await mv({ ask_due: 1 }); if (r.owes) { if (!await ask(owesSay(r.owes, who))) return false; r = await mv({}); } } catch (e) { return false; }
   toast((who ? who + ': ' : '') + 'moved to ' + stage + sdySay(r.subsidy) + (r.told ? ' · ' + r.told + ' has been told' : '') + (r.left && r.left.length ? ' · left for later: ' + r.left.join(', ') : '')); route(); if (r.plan) planAsk(r.plan); return true;
 }
+/* completing with money still to come (api/pay_due.php pay_owes): hidden = this person may not see money, so no amount */
+const owesSay = (o, who) => { const rs = v => '₹' + Math.round(v).toLocaleString('en-IN'), n = who || 'The customer';
+  return (o.hidden ? `There is still money to collect${who ? ' from ' + who : ''}. Please check with Accounts.` : [o.cust > 0 ? `${n} still owes ${rs(o.cust)}.` : '', o.bank > 0 ? `${rs(o.bank)} is still to come from the loan bank.` : ''].filter(Boolean).join('\n')) + '\n\nMark the project completed anyway?'; };
 const sdySay = n => +n === 1 ? ' · added to the Subsidy list' : +n === 2 ? ' · Subsidy list: Netmeter installed' : '';
 /* the project is completed and the customer has no service plan: offer one (the owner picks who gets it, api/after_install.php plan_ask) */
 async function planAsk(c) { if (await ask(`Give ${c.name} a service plan?\n\nFor example free visits every 3 months for a year. You can also do it later in Service desk › Completed work.`)) sdkGive([c], today()); }
