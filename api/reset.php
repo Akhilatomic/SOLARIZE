@@ -26,6 +26,7 @@ function handle_reset($a) {
   if ($a === 'unlock') bk_unlock($in);
   if ($a === 'backup_zip') { bk_unlock_need(); bk_download(); }
   if ($a === 'backup_info') bk_info();
+  if ($a === 'backup_now') { $s = bk_auto_run(); if ($s['err'] !== '') fail('The backup did not work: ' . $s['err'], 500); audit('backup', 'db', null, 'saved on the server: ' . $s['name']); out(['ok' => true] + $s); }
   if ($a === 'restore_check') bk_check();
   if ($a === 'restore_run') bk_run($in);
   if ($a === 'backups') {
@@ -37,7 +38,7 @@ function handle_reset($a) {
     bk_unlock_need();
     $f = backups_dir() . '/' . basename((string)($_GET['name'] ?? ''));
     if (!preg_match('/^[\w.-]+\.(sqlite|zip)$/', basename($f)) || preg_match('/^(restore|snap)-/', basename($f)) || !is_file($f)) fail('Backup not found', 404);
-    header_remove('Content-Type'); header('Content-Type: application/octet-stream'); header('Content-Disposition: attachment; filename="' . basename($f) . '"'); readfile($f); exit;
+    header_remove('Content-Type'); header('Content-Type: application/octet-stream'); header('Content-Disposition: attachment; filename="' . basename($f) . '"'); bk_dl_note(false); readfile($f); exit;
   }
   if ($a !== 'reset') fail('Unknown action', 404);
 

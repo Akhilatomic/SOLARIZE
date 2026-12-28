@@ -190,7 +190,7 @@ function stgIndex() {
     ['modules', 'stg-mods', 'Modules', ['Switch off a page', 'Hide a menu item', ...STG_MODS.flatMap(([, L]) => L.map(x => x[1]))]],
     ['rules', 'stg-rules', 'Rules', Object.values(S.rule_names || {}).concat(['Document expiry', 'Recycle bin time', 'Auto Lost', 'Lead reminder', 'Feasibility validity', 'Claim unlock', 'Idle sign out', 'Auto logout'])],
     ['connect', 'stgconn', 'Connections', ['Meta lead ads', 'Facebook page', 'WhatsApp Business', 'Email addresses', 'Mailboxes']],
-    ['data', 'stgdata', 'Data & backup', ['Download database backup', 'Saved backups', 'Total reset', 'Audit log', 'Storage']],
+    ['data', 'stgdata', 'Data & backup', ['Automatic backup', 'Daily backup', 'Download database backup', 'Saved backups', 'Total reset', 'Audit log', 'Storage']],
   ];
 }
 /* matches for the typed text: sections first, then cards, then settings that start with it, then the rest (at most 8) */
@@ -534,15 +534,16 @@ async function usersPanel(box) {
 /* ---------- System (Settings › Data & backup and Admin › System & backup) ---------- */
 async function systemPanel(box, withAudit) {
   if (!box) return;
-  let st, bk; try { [st, bk] = await Promise.all([api('admin', 'stats'), api('reset', 'backups')]); } catch (e) { box.innerHTML = '<p class="mut">The system details could not be loaded.</p>'; return; }
+  let st, bk; try { [st, bk] = await Promise.all([api('admin', 'stats'), api('reset', 'backups')]); bk.sort((a, b) => a.time < b.time ? 1 : -1); } catch (e) { box.innerHTML = '<p class="mut">The system details could not be loaded.</p>'; return; }
   if (!box.isConnected) return;
   box.innerHTML = `<div class="grid stats">${Object.entries(st).map(([k, v]) => `<div class="card stat"><b>${v}</b><span>${k.replace('_', ' ')}</span></div>`).join('')}</div>
      <div class="grid cols2 u-mt12">
-      <div class="card" id="bkcard"><h3>Backup</h3><p class="mut">Download a copy and keep it somewhere safe. The database holds customers, projects, users and settings. With all files the backup also holds every document, Folder file and picture<span id="bkinf"></span>.</p>
+      <div class="card" id="bkcard"><h3>Automatic backup</h3><div id="bkauto"><p class="mut">Loading…</p></div>
+       <h3 class="u-mt20">Download a backup</h3><p class="mut">Download a copy and keep it somewhere safe. The database holds customers, projects, users and settings. With all files the backup also holds every document, Folder file and picture<span id="bkinf"></span>.</p>
        <div class="stg-act u-mt0"><a class="btn" href="api.php?m=reset&a=backup_zip&files=1"><i class="i i-download"></i> Download database and all files</a><a class="btn sec" href="api.php?m=admin&a=backup"><i class="i i-download"></i> Database only</a></div>
        <h3 class="u-mt20">Restore</h3><p class="mut">Bring back documents and Folder files deleted by mistake, or put everything back as it was when a backup was made.</p>
        <button class="btn sec" type="button" id="bkres"><i class="i i-upload"></i> Restore from a backup file…</button>
-       <h3 class="u-mt20">Saved backups</h3>${bk.map(b => `<div class="act bkr-sv"><a href="api.php?m=reset&a=backup_get&name=${encodeURIComponent(b.name)}"><i class="i i-download"></i> ${esc(b.name)}</a> <small>${b.time} · ${b.size > 1048576 ? (b.size / 1048576).toFixed(1) + ' MB' : Math.round(b.size / 1024) + ' KB'}</small><button class="btn sec sm" type="button" data-bkr="${esc(b.name)}">Restore…</button></div>`).join('') || '<p class="mut u-fs13">None yet. A copy of the database is saved here before every reset and every full restore.</p>'}</div>
+       <h3 class="u-mt20">Saved backups</h3>${bk.map((b, i) => `${i === 5 ? `<details class="morebox"><summary><i class="i i-chev"></i><b>Older backups</b><small>${bk.length - 5} more</small></summary>` : ''}<div class="act bkr-sv"><a href="api.php?m=reset&a=backup_get&name=${encodeURIComponent(b.name)}"><i class="i i-download"></i> ${esc(bkName(b.name))}</a> <small>${esc(bkWhen(b.time.replace(' ', 'T')))} · ${b.size > 1048576 ? (b.size / 1048576).toFixed(1) + ' MB' : Math.round(b.size / 1024) + ' KB'}</small><button class="btn sec sm" type="button" data-bkr="${esc(b.name)}">Restore…</button></div>${i > 4 && i === bk.length - 1 ? '</details>' : ''}`).join('') || '<p class="mut u-fs13">None yet. A copy of the database is saved here before every reset and every full restore.</p>'}</div>
       <div class="card danger"><h3>Total reset</h3><p class="u-m0_0_8">Start fresh: deletes all customers, projects, quotations, payments, receipts & files, KSEB/subsidy checklists, AMC & service records, calendar events, notes and WhatsApp history.</p>
        <p class="mut" style="font-size:13px;margin:0 0 12px"><b>Always kept:</b> all leads, Meta Ads connection & sync, campaigns & ad spend, and your admin login. A full backup is saved first.</p>
        <button class="btn bad" id="rst"><i class="i i-alert"></i> Total reset…</button></div>
@@ -550,11 +551,21 @@ async function systemPanel(box, withAudit) {
   $('#rst', box).onclick = resetModal;
   $('#bkres', box).onclick = () => bkRestore('', () => systemPanel(box, withAudit));
   $$('[data-bkr]', box).forEach(b => b.onclick = () => bkRestore(b.dataset.bkr, () => systemPanel(box, withAudit)));
-  api('reset', 'backup_info').then(i => { const el = $('#bkinf', box); if (el) el.textContent = ` — ${i.files.toLocaleString('en-IN')} file${i.files === 1 ? '' : 's'}, ${bkSize(i.bytes + i.db_bytes)} in all`; box._bkLimit = i.upload_limit; }).catch(() => { });
+  api('reset', 'backup_info').then(i => { const el = $('#bkinf', box); if (el) el.textContent = ` — ${i.files.toLocaleString('en-IN')} file${i.files === 1 ? '' : 's'}, ${bkSize(i.bytes + i.db_bytes)} in all`; box._bkLimit = i.upload_limit; bkAuto($('#bkauto', box), i, () => systemPanel(box, withAudit)); }).catch(() => { });
   if ($('#sysaud', box)) $('#sysaud', box).onclick = () => { location.hash = '#/auditlog'; };
 }
 
 /* ---------- Restore from a backup (api/backup.php): look at the backup first, then bring back what is missing or put everything back ---------- */
+/* the daily copy the CRM makes by itself (api/autobackup.php): how the last one went, and the last copy taken to a computer */
+const bkName = n => { const m = /^(auto|pre-reset|pre-restore)-/.exec(n); return m ? { auto: 'Automatic backup', 'pre-reset': 'Before a total reset', 'pre-restore': 'Before a restore' }[m[1]] : n; };
+function bkAuto(box, i, again) {
+  if (!box) return; const a = i.auto, d = i.dl, ok = a.at && a.err_at <= a.at, old = !d.at || Date.now() / 1000 - d.at > 14 * 86400, when = t => esc(bkWhen(new Date(t * 1000)));
+  box.innerHTML = `<p class="bk-st ${ok ? '' : 'bad'}"><i class="i i-${ok ? 'check' : 'alert'}"></i><span>${ok ? `<b>Working.</b> Last backup ${when(a.at)} · ${bkSize(a.size)} · checked` : a.err ? `<b>The last try did not work:</b> ${esc(a.err)}. The CRM tries again every hour.${a.at ? ' Last good backup ' + when(a.at) + '.' : ''}` : 'The first automatic backup is made within an hour.'}</span></p>
+    <p class="bk-st ${old ? 'warn' : ''}"><i class="i i-${old ? 'alert' : 'check'}"></i><span>${d.at ? `Last downloaded to a computer ${when(d.at)}${d.files ? ', with files' : ', without files'}` : '<b>No backup has been downloaded to a computer yet.</b>'}</span></p>
+    <p class="mut bkr-note">Every day the CRM saves a copy of the database on the server. It keeps the last ${+a.days} days and one a month for ${+a.months} months. Documents and pictures are not in it, so download a backup with all files from time to time.</p>
+    <div class="stg-act"><button class="btn sec" type="button" id="bknow">Back up now</button></div>`;
+  $('#bknow', box).onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Backing up…'; try { await api('reset', 'backup_now', {}); toast('Backup saved and checked'); again(); } catch (x) { b.disabled = false; b.textContent = 'Back up now'; } };
+}
 const bkSize = n => n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 1048576 ? Math.round(n / 1048576) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const bkWhen = s => { const d = s ? new Date(s) : null; return d && !isNaN(d) ? d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'an unknown date'; };
 function bkRestore(saved, done) {

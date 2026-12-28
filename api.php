@@ -48,6 +48,7 @@ require __DIR__ . '/api/accounts.php';
 require __DIR__ . '/api/import.php';
 require __DIR__ . '/api/onboard.php';
 require __DIR__ . '/api/backup.php';
+require __DIR__ . '/api/autobackup.php';
 require __DIR__ . '/api/app.php';
 require __DIR__ . '/api/auditlog.php';
 require __DIR__ . '/api/web.php';

@@ -224,6 +224,7 @@ function handle_meta_cron() {
   if ($c['cron_key'] === '' || $key === '' || !hash_equals($c['cron_key'], $key)) { http_response_code(403); echo 'forbidden'; exit; }
   $r = meta_sync(600);
   try { lead_autolost(); } catch (Throwable $e) { } /* the cron also runs when nobody has the CRM open */
+  try { bk_auto_due(); } catch (Throwable $e) { error_log('automatic backup: ' . $e->getMessage()); }
   echo isset($r['error']) ? 'ERROR ' . $r['error'] : (isset($r['skipped']) ? 'SKIPPED ' . $r['skipped'] : 'OK ' . $r['new'] . ' new');
   exit;
 }

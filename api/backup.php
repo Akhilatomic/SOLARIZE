@@ -60,7 +60,7 @@ function bk_download() {
   foreach ($files as $f) $es[] = [$f[0], $f[1], $f[2], $f[3], null];
   $len = 22; foreach ($es as $e) $len += 30 + strlen($e[0]) + $e[2] + 46 + strlen($e[0]);
   if (count($es) > 65000 || $len > 0xFFFFFF00) { @unlink($snap); fail('There are too many files for one backup (over 4 GB). Download the database alone and copy the data/uploads folder with the hosting File Manager.', 413); }
-  audit('backup', 'db', null, $with ? 'database and ' . count($files) . ' file(s)' : 'database, as a ZIP');
+  bk_dl_note($with); audit('backup', 'db', null, $with ? 'database and ' . count($files) . ' file(s)' : 'database, as a ZIP');
   if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
   while (ob_get_level()) ob_end_clean();
   header_remove('Content-Type'); header('Content-Type: application/zip'); header('Content-Length: ' . $len); header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, no-store');
@@ -312,5 +312,6 @@ function bk_run($in) {
 /* reset/backup_info: what a full backup would hold, the upload limit, the saved backups */
 function bk_info() {
   $files = bk_file_list();
-  out(['files' => count($files), 'bytes' => array_sum(array_column($files, 2)), 'db_bytes' => (int)@filesize(dirname(__DIR__) . '/data/crm.sqlite'), 'upload_limit' => bk_upload_limit()]);
+  out(['files' => count($files), 'bytes' => array_sum(array_column($files, 2)), 'db_bytes' => (int)@filesize(dirname(__DIR__) . '/data/crm.sqlite'), 'upload_limit' => bk_upload_limit(),
+    'auto' => array_diff_key(bk_auto_state(), ['slot' => 1]) + ['days' => BK_AUTO_DAYS, 'months' => BK_AUTO_MONTHS], 'dl' => kv_get('bk_dl', ['at' => 0, 'files' => 0])]);
 }
