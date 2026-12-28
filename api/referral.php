@@ -104,7 +104,7 @@ function ref_recalc($cid = 0) {
   $w = row('SELECT * FROM referral_rewards WHERE customer_id=?', [$cid]);
   $open = $w && in_array($w['status'], ['Pending', 'Rejected'], true);
   if (!$rid) {
-    if ($open) { q('DELETE FROM notifs WHERE ref_id=?', [$w['id']]); q('DELETE FROM referral_rewards WHERE id=?', [$w['id']]);
+    if ($open) { q("DELETE FROM notifs WHERE ref_id=? AND kind='ref_new'", [$w['id']]); q('DELETE FROM referral_rewards WHERE id=?', [$w['id']]);
       audit('reward_remove', 'referral_rewards', $w['id'], "{$c['name']} · no referrer any more · the {$w['status']} reward is removed"); return null; }
     return $w;
   }
@@ -170,7 +170,7 @@ function ref_on_convert($lid, $cid) {
 function ref_relink($cid) { $ids = array_map('intval', array_column(rows('SELECT id FROM referrers WHERE customer_id=?', [(int)$cid]), 'id')); return $ids ? [['referrers', 'customer_id', (int)$cid, $ids]] : []; }
 function ref_customer_gone($cid) { $cid = (int)$cid;
   ref_sync($cid);
-  q('DELETE FROM notifs WHERE ref_id IN (SELECT id FROM referral_rewards WHERE customer_id=?)', [$cid]);
+  q("DELETE FROM notifs WHERE kind='ref_new' AND ref_id IN (SELECT id FROM referral_rewards WHERE customer_id=?)", [$cid]);
   q('DELETE FROM referral_rewards WHERE customer_id=?', [$cid]);
   q('UPDATE referrers SET customer_id=NULL WHERE customer_id=?', [$cid]);
 }

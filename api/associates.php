@@ -10,6 +10,20 @@ const ASSOC_F = ['name' => 120, 'phone' => 40, 'email' => 120, 'district' => 60,
 function assoc_note($lid, $text) { if ($lid) q("INSERT INTO notes(entity,entity_id,text,user) VALUES('leads',?,?,?)", [(int)$lid, $text, $_SESSION['name'] ?? '']); }
 function assoc_log($id, $kind, $text) { q('INSERT INTO assoc_log(assoc_id,kind,text,user) VALUES(?,?,?,?)', [(int)$id, $kind, $text, $_SESSION['name'] ?? '']); }
 function assoc_row($id) { $a = row('SELECT a.* FROM associates a WHERE a.id=?', [(int)$id]); if (!$a) fail('Not found', 404); return $a; }
+/* The follow-up day has come (owner, 2026-12-28: "add bell and phone alert for follow-up dates"): one alert per day chosen, from 9 in the
+   morning, to the admin who handles the associate, else to every admin (the page is theirs). Bell, desktop, and the phone app's check. */
+function assoc_alerts() {
+  $td = date('Y-m-d'); $n = 0;
+  foreach (rows("SELECT id, name, phone, followup, owner_id FROM associates WHERE followup<>'' AND followup<=? AND COALESCE(fu_sent,'')<>followup AND status<>'Not active'", [$td]) as $a) {
+    if ($a['followup'] === $td && (int)date('G') < 9) continue;
+    if (!q("UPDATE associates SET fu_sent=followup WHERE id=? AND followup=? AND COALESCE(fu_sent,'')<>followup", [$a['id'], $a['followup']])->rowCount()) continue; /* another poll sent it */
+    $adm = ref_admins(); $to = in_array((int)$a['owner_id'], $adm, true) ? [(int)$a['owner_id']] : $adm;
+    $t = 'Follow up with ' . $a['name'] . ($a['followup'] === $td ? ' today' : ' (was due on ' . date('j M', strtotime($a['followup'] . ' 12:00')) . ')') . ($a['phone'] !== '' ? ' · ' . $a['phone'] : '');
+    foreach ($to as $u) notif_add($u, 'assoc_fu', mb_substr($t, 0, 200), ['ref_id' => $a['id']]); $n++;
+  }
+  return $n;
+}
+function assoc_alert_done($id) { q("UPDATE notifs SET seen=1 WHERE kind='assoc_fu' AND ref_id=? AND seen=0", [(int)$id]); } /* a new day, no follow-up any more, or gone */
 /* another associate with this phone number (last 10 digits), or null */
 function assoc_same($phone, $id) {
   $d = lead_p10($phone); if (strlen($d) < 10) return null;
@@ -21,6 +35,7 @@ function assoc_remove($a, $leadStatus) {
   $lids = array_map('intval', array_column(rows('SELECT id FROM leads WHERE assoc_id=?', [$a['id']]), 'id'));
   db()->exec('BEGIN IMMEDIATE');
   trash_put('Business associate', $a['name'] . ($a['phone'] ? ' · ' . $a['phone'] : ''), [['associates', 'id=?', [$a['id']]], ['assoc_log', 'assoc_id=?', [$a['id']]]], [], $lids ? [['leads', 'assoc_id', (int)$a['id'], $lids]] : []);
+  assoc_alert_done($a['id']);
   q('DELETE FROM associates WHERE id=?', [$a['id']]); q('DELETE FROM assoc_log WHERE assoc_id=?', [$a['id']]);
   foreach ($lids as $l) { q("UPDATE leads SET assoc_id=0, status=?, claimed_at=CASE WHEN assigned_to>0 THEN ? ELSE claimed_at END, updated=CURRENT_TIMESTAMP WHERE id=?", [$leadStatus, gmdate('Y-m-d H:i:s'), $l]);
     assoc_note($l, $leadStatus === 'Lost' ? 'Deleted from Business Associates — marked Lost' : 'Moved back to Leads from Business Associates'); }
@@ -56,12 +71,13 @@ function handle_associates($a) {
       if (array_key_exists('followup', $in) && (string)$in['followup'] !== (string)$r['followup']) { $f = trim((string)$in['followup']);
         if ($f !== '' && (!preg_match('/^(\d{4})-(\d\d)-(\d\d)$/', $f, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1]))) fail('Choose a date');
         if ($f !== '' && $f < date('Y-m-d')) fail('The follow-up day has already passed');
-        $set['followup'] = $f; $what[] = $f === '' ? 'follow-up removed' : 'follow-up on ' . date('d-m-Y', strtotime($f)); }
+        $set['followup'] = $f; $set['fu_sent'] = ''; $what[] = $f === '' ? 'follow-up removed' : 'follow-up on ' . date('d-m-Y', strtotime($f)); }
       $t = array_key_exists('remark', $in) ? mb_substr(trim((string)$in['remark']), 0, 1000) : null; if ($t === '') fail('Type the remark'); if ($t !== null) $what[] = 'remark';
       if (!$what) out(['ok' => true, 'same' => 1]);
       db()->exec('BEGIN IMMEDIATE');
       if ($set) q('UPDATE associates SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($set))) . ', updated=CURRENT_TIMESTAMP WHERE id=?', [...array_values($set), $r['id']]);
       if (isset($set['status'])) { assoc_log($r['id'], 'status', $what[0]); assoc_note($r['lead_id'], 'Business Associate: ' . $what[0]); }
+      if (isset($set['followup']) || ($set['status'] ?? '') === 'Not active') assoc_alert_done($r['id']);
       if ($t !== null) assoc_log($r['id'], 'remark', $t);
       db()->exec('COMMIT'); audit('update', 'associates', $r['id'], $r['name'] . ' · ' . implode(', ', $what)); out(['ok' => true]);
     /* save {id, lead_id, name, phone, email, district, place, profession, status, note, owner_id, user_id}: lead_id with no id = convert

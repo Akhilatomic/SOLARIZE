@@ -185,6 +185,7 @@ function hk_jobs() {
   /* once: duplicate projects made before "Start a project" reused the automatic one are merged (api/pipeline.php proj_dupes) */
   if (!row("SELECT 1 FROM settings WHERE k='proj_dupes_v1'")) { try { proj_dupes(); } catch (Throwable $e) { error_log('duplicate projects: ' . $e->getMessage()); } q("INSERT OR REPLACE INTO settings(k,v) VALUES('proj_dupes_v1','1')"); }
   try { callback_alerts(); } catch (Throwable $e) { } /* also when nobody has the CRM open */
+  try { assoc_alerts(); } catch (Throwable $e) { error_log('associate alerts: ' . $e->getMessage()); }
   try { svc_alerts(true); } catch (Throwable $e) { error_log('service alerts: ' . $e->getMessage()); } /* Service desk: overdue tickets, AMC visits due / ending, expiry (api/service_amc.php) */
   try { tasks_alerts(); } catch (Throwable $e) { error_log('task alerts: ' . $e->getMessage()); } /* staff tasks due now (api/tasks.php) */
   try { svc_wa_run(); } catch (Throwable $e) { error_log('service WhatsApp: ' . $e->getMessage()); } /* automatic WhatsApp messages: retries of failed ones (api/service_wa.php) */

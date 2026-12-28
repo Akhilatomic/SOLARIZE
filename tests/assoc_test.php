@@ -73,6 +73,17 @@ chk($up(['remark' => 'x'], $s1)['_code'] === 403 && call($s1, 'associates', 'get
 $w = (int)($web(['id' => 'w-assoc-test-0003', 'name' => 'Waiting One', 'phone' => '9000077709'] + $p)['lead_id'] ?? 0); $wt = fn() => array_column(call($admin, 'associates', 'list')['waiting'] ?? [], 'id');
 chk(in_array($w, array_map('intval', $wt()), true) && !in_array($l1, array_map('intval', $wt()), true) && !in_array($l0, array_map('intval', $wt()), true), 'only sign-ups not converted yet are waiting'); $db->exec("DELETE FROM leads WHERE id=$w");
 
+/* the follow-up alert: bell, and the phone app's check */
+$bell = fn($who) => array_values(array_filter(call($who, 'disc', 'notifs')['rows'] ?? [], fn($x) => $x['kind'] === 'assoc_fu' && (int)$x['ref_id'] === $a1));
+$due = fn($d, $st = 'Onboarding pending') => $db->exec("UPDATE associates SET followup='$d', fu_sent='', status='$st' WHERE id=$a1"); $yd = date('Y-m-d', time() - 86400);
+$p0 = (int)(call($admin, 'app', 'poll', null, '&lead=0&notif=0')['notif'] ?? 0); $due($tm); chk($bell($admin) === [], 'no alert before the day');
+$due($yd, 'Not active'); chk($bell($admin) === [], 'none for someone not active');
+$due($yd); $b = $bell($admin); chk(count($b) === 1 && str_contains($b[0]['text'], 'Asha Signup') && str_contains($b[0]['text'], '9000077701'), 'the day has come: one bell line with the name and number');
+chk(count($bell($admin)) === 1 && (int)$db->query("SELECT COUNT(*) FROM notifs WHERE kind='assoc_fu' AND ref_id=$a1 AND user_id IN ({$u['asone']},{$u['astwo']},{$u['asba']})")->fetchColumn() === 0, 'only once, and never to staff, not even the one who handles them');
+$ph = array_values(array_filter(call($admin, 'app', 'poll', null, "&lead=0&notif=$p0")['alerts'] ?? [], fn($x) => $x['kind'] === 'assoc_fu')); chk(count($ph) === 1 && $ph[0]['title'] === 'Business Associate follow-up' && $ph[0]['text'] === $b[0]['text'], 'the phone app gets it with its title');
+$up(['followup' => $tm]); chk($bell($admin) === [], 'choosing a new day clears the bell line');
+$due($yd); call($admin, 'app', 'poll', null, '&lead=0&notif=0'); chk(count($bell($admin)) === 1, "the phone app's check alone also raises it"); $up(['followup' => '']);
+
 /* back, delete, restore */
 chk(call($admin, 'associates', 'back', ['id' => $a1])['_code'] === 200 && $inLeads($s1, $l1) && $lead($l1)['status'] === 'Contacted' && $find($admin, 'Asha Signup') === null, 'moved back to Leads');
 $a3 = (int)call($admin, 'associates', 'save', $f)['id']; call($admin, 'associates', 'update', ['id' => $a3, 'remark' => 'kept']); call($admin, 'associates', 'delete', ['id' => $a3]);

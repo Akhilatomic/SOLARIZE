@@ -30,3 +30,4 @@ test('singular wording, unknown kinds, long text and at most eight notifications
   assert.ok(long.length <= 96 && long.endsWith('…'));
   assert.equal(SFEED.items({ notifs: Array.from({ length: 20 }, (_, i) => ({ kind: 'assign', text: 'n' + i })) }).length, 8);
 });
+test('an associate follow-up opens that associate', () => { const x = SFEED.items({ notifs: [{ kind: 'assoc_fu', text: 'Follow up', ref_id: 5 }] })[0]; assert.deepEqual([x.icon, x.go], ['handshake', '#/associates/5']); });

@@ -49,7 +49,7 @@ async function assocView(r, d, reload) {
   const m = modal(`<h2 class="u-mt0">${esc(r.name)}</h2><p class="mut u-mtn6">${esc([r.profession, r.place, r.district].filter(Boolean).join(' · ') || 'Business Associate')}</p>
     <div class="bar as-do">${r.phone ? `<a class="btn" href="tel:${esc(r.phone)}"><i class="i i-phone"></i> ${esc(r.phone)}</a><button class="btn sec" id="avwa"><i class="i i-whatsapp"></i> WhatsApp</button>` : ''}${r.email ? `<a class="btn sec" href="mailto:${esc(r.email)}"><i class="i i-mail"></i> Email</a>` : ''}<span class="sp"></span><button class="btn sec" id="aved"><i class="i i-pencil"></i> Edit</button></div>
     <label>Status</label><div class="as-steps" role="group" aria-label="Status">${d.statuses.map(s => `<button type="button" data-s="${esc(s)}"><i class="sdy-dot ${ASSOC.CLS[s]}"></i>${esc(s)}</button>`).join('')}</div>
-    <div class="two"><div><label for="avfu">Next follow-up</label><div class="as-fu"><input type="date" id="avfu" min="${today()}" value="${esc(r.followup || '')}"><button type="button" class="btn sec sm" id="avfx">Clear</button></div></div>
+    <div class="two"><div><label for="avfu">Next follow-up <span class="mut u-fw400">· alert at 9 am</span></label><div class="as-fu"><input type="date" id="avfu" min="${today()}" value="${esc(r.followup || '')}"><button type="button" class="btn sec sm" id="avfx">Clear</button></div></div>
      <div><label>Handled by</label><p class="as-v">${esc(r.owner_name || '—')}${+r.user_id ? ` <span class="mut">· ${+r.n_cust || 0} customer${+r.n_cust === 1 ? '' : 's'} brought</span>` : ''}</p></div></div>
     ${r.note ? `<label>Note</label><p class="as-v as-enq">${esc(r.note)}</p>` : ''}
     <label for="avrm">Remarks</label><textarea id="avrm" rows="2" maxlength="1000" ${SPELL} placeholder="e.g. Called today. Will send ID proof on Monday."></textarea><div class="bar u-mt12"><button class="btn sm" id="avrs">Add remark</button></div>
@@ -69,7 +69,7 @@ async function assocView(r, d, reload) {
   $('#avrs', m).onclick = async e => { const t = $('#avrm', m), v = t.value.trim(), b = e.currentTarget; if (!v) return sayBad('Type the remark'); b.disabled = true;
     try { await asSet(r, { remark: v }, 'Remark added'); changed = true; t.value = ''; log(); } catch (x) { } b.disabled = false; };
 }
-async function pgAssociates() {
+async function pgAssociates(id) { /* #/associates/<id>: straight to that person (a follow-up alert) */
   const d = await api('associates', 'list'), all = d.rows, wait = d.waiting || [], td = today(), n = s => ASSOC.filter(all, s, '', '', td).length;
   const dists = [...new Set(all.map(r => r.district).filter(Boolean))].sort(); if (!dists.includes(ASQ.dist)) ASQ.dist = '';
   const tile = (s, l, dot) => `<button type="button" class="sdy-t${ASQ.st === s ? ' on' : ''}" data-ast="${esc(s)}" aria-pressed="${ASQ.st === s}"><b></b><span>${dot === undefined ? '' : `<i class="sdy-dot ${dot}"></i>`}${esc(l)}</span></button>`;
@@ -105,6 +105,7 @@ async function pgAssociates() {
     try { await api('associates', a === 'back' ? 'back' : 'delete', { id: r.id }); toast(a === 'back' ? `${r.name} is back in Leads` : 'Deleted'); reload(); } catch (e) { }
   };
   draw();
+  if (id) { history.replaceState(null, '', '#/associates'); const r = all.find(x => +x.id === +id); if (r) assocView(r, d, reload); else toast('This associate is not on the page any more'); }
   $('#asnew').onclick = async () => { if (await assocBox(null, d)) reload(); };
   $$('[data-wv]').forEach(b => b.onclick = () => leadModal(wait[+b.dataset.wv].id));
   $$('[data-wc]').forEach(b => b.onclick = async () => { if (await assocBox({ lead: wait[+b.dataset.wc] }, d)) reload(); });
