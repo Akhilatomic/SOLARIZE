@@ -1,4 +1,4 @@
-// Business Associates page (#/associates, api/associates.php; owner 2026-12-28): people who bring us customers. A website sign-up comes in
+// Business Associates page (#/associates, api/associates.php; owner 2026-12-28; admin only): people who bring us customers. A website sign-up comes in
 // as a lead and is moved here with Leads › ⋯ › Convert to Business Associate; others are added by hand.
 /* Pure rules (Node-tested in tests/assoc.test.js) */
 const ASSOC = {
@@ -16,7 +16,7 @@ const ASQ = { st: '', q: '' };
 /* The form: x = a row of the page, a lead ({lead: l}) to convert, or nothing to add by hand. meta = {staff, logins} (admin). Gives true when saved. */
 async function assocBox(x, meta) {
   let l = x && x.lead;
-  if (l) { l = { ...l, ...(await api('leads', 'get', undefined, '&id=' + l.id)) }; if (ME.role === 'admin' && !meta) meta = await api('associates', 'list'); }
+  if (l) { l = { ...l, ...(await api('leads', 'get', undefined, '&id=' + l.id)) }; if (!meta) meta = await api('associates', 'list'); }
   const r = l ? ASSOC.fromLead(l) : x || { status: 'New' }, isNew = !r.id, m0 = meta || {}, op = (L, none) => [['', none], ...(L || []).map(u => [u.id, u.name + (+u.active === 0 ? ' (inactive)' : '')])];
   const dist = r.district && !ASSOC.DIST.includes(r.district) ? [r.district, ...ASSOC.DIST] : ASSOC.DIST;
   const F = [{ k: 'name', l: 'Full name' }, { k: 'phone', l: 'Mobile number', t: 'tel' }, { k: 'email', l: 'Email (optional)', t: 'email' }, { k: 'district', l: 'District', opts: [['', 'Choose…'], ...dist] }, { k: 'place', l: 'Town or PIN code' }, { k: 'profession', l: 'Profession' },
@@ -35,7 +35,7 @@ async function assocBox(x, meta) {
   });
 }
 async function pgAssociates() {
-  const d = await api('associates', 'list'), all = d.rows, w = canW('leads'), adm = ME.role === 'admin', n = s => all.filter(r => !s || r.status === s).length;
+  const d = await api('associates', 'list'), all = d.rows, w = true, adm = true, n = s => all.filter(r => !s || r.status === s).length;
   $('#main').innerHTML = `<div class="bar pghd"><div><div class="mut pghd-s">People who bring us customers. Website sign-ups arrive in Leads: open the ⋯ menu there and choose “Convert to Business Associate”.</div></div><span class="sp"></span>${w ? '<button class="btn" id="asnew"><i class="i i-plus"></i> Add associate</button>' : ''}</div>
     <div class="bar nf-bar"><div class="tabs u-m0">${['', ...d.statuses].map(s => `<button data-ast="${esc(s)}" class="${ASQ.st === s ? 'on' : ''}">${s || 'All'} (${n(s)})</button>`).join('')}</div><input id="asq" class="as-q" placeholder="Search name, phone, district, profession…" value="${esc(ASQ.q)}"></div>
     <div class="card tw u-p0"><table id="ast" data-min="900"></table></div>`;

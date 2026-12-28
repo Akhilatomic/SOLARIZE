@@ -128,7 +128,7 @@ const MODS = [ // id, label, icon, perm
   ['fees', 'Finance', '<i class="i i-wallet"></i>', 'fees'], ['accounts', 'Accounts', '<i class="i i-ledger"></i>', 'accounts'], ['whatsapp', 'WhatsApp', '<i class="i i-whatsapp"></i>', 'whatsapp'], ['email', 'Email', '<i class="i i-mail"></i>', 'email'], ['ads', 'Meta Ads', '<i class="i i-megaphone"></i>', 'ads'], ['attendance', 'Attendance', '<i class="i i-clock"></i>', 'attendance'], ['leaves', 'Leaves', '<i class="i i-leave"></i>', 'leaves'], ['settings', 'Settings', '<i class="i i-gear"></i>', 'settings'], ['auditlog', 'Audit log', '<i class="i i-history"></i>', 'auditlog'], ['recycle', 'Recycle bin', '<i class="i i-trash"></i>', 'recycle'], ['admin', 'Admin panel', '<i class="i i-shield"></i>', 'admin']];
 /* Settings › Modules: a part the admin switched off is hidden everywhere (MOD_SWITCHES in api/lib.php). modOn(key); pageOn(menu page) */
 const modOn = k => !((S && S.mods_off) || []).includes(k);
-const MOD_PAGES = { tasks: 'tasks', survey: 'survey', referrals: 'referral', whatsapp: 'wainbox' }, pageOn = p => (p !== 'associates' || !BA()) && (!MOD_PAGES[p] || modOn(MOD_PAGES[p])); /* a Business Associate's own login never has the Business Associates page */
+const MOD_PAGES = { tasks: 'tasks', survey: 'survey', referrals: 'referral', whatsapp: 'wainbox' }, pageOn = p => (p !== 'associates' || isAdm()) && (!MOD_PAGES[p] || modOn(MOD_PAGES[p])); /* the Business Associates page is the admin's only (owner 2026-12-28) */
 const canW = m => ME && modOn(m) && (ME.write === '*' || ME.write.includes(m));
 const FIN = () => canR('finance');
 const canR = m => ME && modOn(m) && (ME.read === '*' || ME.read.includes(m));
@@ -318,7 +318,7 @@ async function route() {
   const main = $('#main'); main.className = 'pg-' + mod; main.innerHTML = typeof moSkeleton === 'function' ? moSkeleton() : '<p class="mut">Loading…</p>';
   navTrack(); topPic(mod); /* the Back button above every page, and the picture behind it */
   const pages = { dashboard: () => pgDashboard, leads: () => pgLeads, customers: () => id ? pgCustomer : pgCustomers, projects: () => id ? pgProject : pgPipeline, quotes: () => id ? pgQuote : pgQuotes, service: () => id ? pgTicket : pgService, tasks: () => pgTasks, notfe: () => pgNotfe, associates: () => pgAssociates, folder: () => pgFolder, recycle: () => pgRecycle, auditlog: () => pgAuditLog, email: () => pgEmail, fees: () => pgFees, calendar: () => pgCalendar, attendance: () => pgAttendance, leaves: () => pgLeaves, survey: () => id ? pgSurvey : pgSurveys, subsidy: () => pgSubsidy, kseb: () => pgKseb, bank: () => pgBank, mnre: () => pgMnre, comm: () => pgComm, referrals: () => pgReferrals, accounts: () => pgAccounts, whatsapp: () => pgWa, ads: () => pgAds, settings: () => pgSettings, admin: () => pgAdmin }; /* read only once the page's part is loaded */
-  if (mod === 'associates' && BA()) { main.innerHTML = '<p>Not allowed.</p>'; return; }
+  if (mod === 'associates' && !isAdm()) { main.innerHTML = '<p>Not allowed.</p>'; return; }
   if (!pageOn(mod)) { main.innerHTML = `<div class="card"><h3>${esc(t ? t[1] : 'This page')} is switched off</h3><p class="mut">Nothing is deleted. ${ME.role === 'admin' ? 'Switch it on in <a href="#/settings/modules">Settings › Modules</a>.' : 'The admin can switch it on in Settings › Modules.'}</p></div>`; return; }
   if (t && t[0] !== 'admin' && !canR(t[3])) { main.innerHTML = '<p>Not allowed.</p>'; return; }
   const uses = [...(LAZY_PAGE[mod] || []), ...(id && LAZY_ONE[mod] || [])];
@@ -985,7 +985,7 @@ async function pgLeads() {
     $('#rms', m).onclick = async () => { if (t.value !== (l.remark || '')) { l.remark = t.value; claimSaved(l, await api('leads', 'save', { ...l })); } m.remove(); draw(); };
     t.onkeydown = e => { if (e.key === 'Escape') m.remove(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#rms', m).click(); };
   };
-  const toAssoc = l => !BA() && !l.customer_id ? ['assoc', 'handshake', 'Convert to Business Associate'] : null; /* first in the menu for an associate's website sign-up */
+  const toAssoc = l => isAdm() && !l.customer_id ? ['assoc', 'handshake', 'Convert to Business Associate'] : null; /* first in the menu for an associate's website sign-up */
   const closeMenu = () => { const m = $('#lmenu'); if (m) m.remove(); };
   const moreMenu = (l, btn) => {
     closeMenu();
@@ -1162,7 +1162,7 @@ async function leadModal(id, again) { /* again: the popup redrawn after a claim 
   plan();
   const items = !id ? [] : [w && !l.callback_at ? ['cb', 'phone', 'Call back reminder'] : null, w && !l.appt ? ['ap', 'calendar', 'Schedule appointment'] : null, l.can_edit !== 0 ? ['ds', 'chat', 'Discussion'] : null,
     w && canW('quotes') ? ['qt', 'receipt', 'Create quotation'] : null, canReassignLead(l) ? ['as', 'users', l.assigned_to ? 'Reassign' : 'Assign'] : null, l.assigned_to && (isAdm() || l.assigned_to == ME.id) && leadMovable(l) ? ['ul', 'lock', 'Unclaim'] : null,
-    w && !BA() && !l.customer_id && !+l.assoc_id ? ['assoc', 'handshake', 'Convert to Business Associate'] : null,
+    w && isAdm() && !l.customer_id && !+l.assoc_id ? ['assoc', 'handshake', 'Convert to Business Associate'] : null,
     w && !l.customer_id && l.status !== 'Lost' ? ['lost', 'x', 'Mark lost'] : null, w && l.status === 'Lost' ? ['reop', 'refresh', 'Reopen'] : null, w ? ['ldel', 'trash', 'Delete'] : null].filter(Boolean);
   if ($('#lmore', m)) { $('#lmore', m).hidden = !items.length; $('#lmore', m).onclick = e => popMenu(e.currentTarget, items.filter(x => !(x[0] === 'cb' && l.callback_at) && !(x[0] === 'ap' && l.appt)), a => act[a]()); }
   const fv = k => { const e = $(`[data-k="${k}"]`, m); return e ? e.value : l[k]; }; /* the transformer check as the form shows it */
