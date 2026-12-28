@@ -72,7 +72,7 @@ var KD = (function () {
           { k: 'app_no', l: 'Application number', src: 'p.application_no' },
           { k: 'app_date', l: 'Application date', src: 'p.application_date' },
           { k: 'kseb_reg', l: 'KSEB registration no. (printed when filled)', src: 'p.kseb_reg_no', opt: true },
-          { k: 'meter', l: 'Energy meter make & serial (printed when filled)', opt: true },
+          { k: 'meter', l: 'Energy meter make & serial (printed when filled; one meter per line)', t: 'area', opt: true },
           { k: 'installed', l: 'Date of installation (printed when filled)', src: 'p.installed_on', opt: true }
         ] }
       ]
@@ -370,7 +370,10 @@ var KD = (function () {
             opts: [['KSEB', 'KSEB Limited (consumer pays rent)'], ['Consumer', 'The consumer, at own cost'], ['', 'Not marked (strike out by hand)']] },
           { k: 'meter_no', l: 'Solar meter no.', src: 'p.meter_serial' },
           { k: 'meter_make', l: 'Solar meter make', src: 'p.meter_make' },
-          { k: 'meter_reading', l: 'Initial reading', src: 'p.meter_reading' }
+          { k: 'meter_reading', l: 'Initial reading', src: 'p.meter_reading' },
+          { k: 'meter2_no', l: 'Second solar meter no. (hybrid system)', src: 'p.meter2_serial', opt: true },
+          { k: 'meter2_make', l: 'Second solar meter make', src: 'p.meter2_make', opt: true },
+          { k: 'meter2_reading', l: 'Second meter initial reading', src: 'p.meter2_reading', opt: true }
         ] },
         { g: 'Solar plant and premises', fields: [
           { k: 'capacity', l: 'Capacity of the solar energy system', src: 'p.capacity' },
@@ -739,7 +742,8 @@ var KD = (function () {
         inv_capacity: caps.length > 1 ? caps.map(function (x) { return isNum(x) ? x + ' KW' : x; }).join(', ') : K.invCapacity(p.inverter_capacity, p.inverter_count),
         cell_invoice: trim(p.cell_invoice_no), app_no: trim(p.application_no), app_date: dot(p.application_date),
         kseb_reg: trim(p.kseb_reg_no),
-        meter: [trim(p.meter_make), trim(p.meter_serial) ? 'S/N: ' + trim(p.meter_serial) : ''].filter(Boolean).join(' '),
+        meter: [[p.meter_make, p.meter_serial], [p.meter2_make, p.meter2_serial]].map(function (m) { /* a hybrid system has two: one per line */
+          return [trim(m[0]), trim(m[1]) ? 'S/N: ' + trim(m[1]) : ''].filter(Boolean).join(' '); }).filter(Boolean).join('\n'),
         installed: dot(trim(p.installed_on) || trim(p.commissioned_on))
       };
     } else if (docKey === 'doi') {
@@ -794,6 +798,8 @@ var KD = (function () {
         net_meter_by: /^consumer/i.test(trim(p.net_meter_by)) ? 'Consumer' : 'KSEB',
         meter_no: trim(p.meter_serial), meter_make: trim(p.meter_make),
         meter_reading: isNum(p.meter_reading) ? trim(p.meter_reading) + ' kWh' : trim(p.meter_reading),
+        meter2_no: trim(p.meter2_serial), meter2_make: trim(p.meter2_make),
+        meter2_reading: isNum(p.meter2_reading) ? trim(p.meter2_reading) + ' kWh' : trim(p.meter2_reading),
         capacity: cap('KW'), spin: trim(p.spin),
         transformer: trim(c.transformer), local_body: trim(c.local_body), village_survey: trim(c.village_survey),
         gps: lat && lng && !(+lat === 0 && +lng === 0) ? lat + ',' + lng : '',
@@ -865,7 +871,7 @@ var KD = (function () {
      The value is put the way the profile keeps it, or left out when it cannot be: numbers lose their unit ("3 KW" -> "3",
      "550 Wp" -> "550"; "2 × 1 KW (2 KW)" is not one number, so it stays in the document only); "Single" -> "Single phase";
      dates "07.08.2026" -> "2026-08-07"; phone, PIN, consumer no. and IFSC must look like one; GPS "lat, lng" fills lat and lng. */
-  var NUMCOL = ['sanctioned_load', 'meter_reading', 'capacity', 'panel_wattage', 'panel_count', 'panel_efficiency', 'inverter_capacity', 'inverter_dc_voltage'];
+  var NUMCOL = ['sanctioned_load', 'meter_reading', 'meter2_reading', 'capacity', 'panel_wattage', 'panel_count', 'panel_efficiency', 'inverter_capacity', 'inverter_dc_voltage'];
   var DATECOL = ['application_date', 'installed_on'];
   K.fillValue = function (col, val) {
     var m;
@@ -873,7 +879,7 @@ var KD = (function () {
     if (!val) return '';
     if (NUMCOL.indexOf(col) >= 0) {
       m = /^(\d+(?:\.\d+)?|\.\d+)\s*(kwp|kw|kwh|wp|w|%|vdc|v|nos?\.?|units?)?$/i.exec(val.replace(/,/g, ''));
-      return m && (+m[1] > 0 || col === 'meter_reading') ? String(+m[1]) : ''; /* a new solar meter may start at 0 kWh */
+      return m && (+m[1] > 0 || col === 'meter_reading' || col === 'meter2_reading') ? String(+m[1]) : ''; /* a new solar meter may start at 0 kWh */
     }
     if (DATECOL.indexOf(col) >= 0) {
       m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(val) || null;
@@ -1729,6 +1735,7 @@ var KD = (function () {
     ['sig', 'In witness whereof the said {name} (1st party) and the said {party2} (2nd party) have hereunto signed at the day and year first above written.'],
     ['sched']
   ];
+  /* a third item = the second energy meter of a hybrid system: when filled, the two values print as 1) and 2) on their own lines */
   /* the Schedule: label | value rows; h = a section heading row; a value list is joined with '/' (e.g. consumer no./category) */
   var SCH_ROWS = [
     { h: '(I)', t: 'Particulars regarding the consumer at whose premises the solar energy system is installed' },
@@ -1737,7 +1744,7 @@ var KD = (function () {
     ['CONNECTED LOAD/CONTRACT DEMAND', 'load'],
     { h: '(II)', t: 'Details of premises where the solar energy system is installed' },
     ['ADDRESS OF THE PREMISES WHERE THE SOLAR ENERGY SYSTEM IS INSTALLED', 'site_address'], ['SOLAR METER DETAILS', ''],
-    ['METER NO & MAKE', ['meter_no', 'meter_make']], ['INITIAL READING', 'meter_reading'], ['PARTICULARS OF SOLAR ENERGY SYSTEM', ''],
+    ['METER NO & MAKE', ['meter_no', 'meter_make'], ['meter2_no', 'meter2_make']], ['INITIAL READING', 'meter_reading', 'meter2_reading'], ['PARTICULARS OF SOLAR ENERGY SYSTEM', ''],
     ['SOLAR PLANT IDENTIFICATION NUMBER (SPIN)', 'spin'], ['THE CAPACITY OF THE SOLAR ENERGY SYSTEM', 'capacity'],
     ['NAME OF ELECTRICAL SECTION', 'section'],
     ['DETAILS OF DISTRIBUTION TRANSFORMER AND HT FEEDER (FOR HT PROSUMER) TO WHICH THE PLANT IS CONNECTED', 'transformer'],
@@ -1910,7 +1917,8 @@ var KD = (function () {
             row(vals.map(function (t, i) { return [W[i], W[i + 1], wr(t, W[i], W[i + 1]), 'T']; }), W);
           }
         } else {
-          row([[D.x0, D.c, wr(r[0], D.x0, D.c), 'T'], [D.c, D.x1, wr(joined(r[1]), D.c, D.x1), 'T']], [D.x0, D.c, D.x1]);
+          var one = joined(r[1]), two = r[2] ? joined(r[2]) || (clean(v.meter2_no) ? '__________' : '') : '';
+          row([[D.x0, D.c, wr(r[0], D.x0, D.c), 'T'], [D.c, D.x1, wr(two ? '1) ' + one + '\n2) ' + two : one, D.c, D.x1), 'T']], [D.x0, D.c, D.x1]);
         }
       });
       close();

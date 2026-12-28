@@ -75,6 +75,20 @@ chk($k['_code'] === 200 && ($get($b)['meter_serial'] ?? '') === 'MTR-B-1', "the 
 $k = call($admin, 'kseb', 'save', ['customer_id' => $b, 'doc' => 'agr', 'data' => ['meter_no' => 'MTR-B-2'], 'fill' => [['k' => 'meter_no', 't' => 'p', 'col' => 'meter_serial', 'v' => 'MTR-B-2']]]);
 chk(($get($b)['meter_serial'] ?? '') === 'MTR-B-2', 'a new meter no. of its own is copied');
 
+echo "\na hybrid system has two energy meters\n";
+$m2 = $get($b)['meter2_serial'] ?? '';
+$r = $save($admin, $a, ['system_type' => 'Hybrid', 'meter2_make' => 'L&T', 'meter2_serial' => 'MTR-A-2', 'meter2_reading' => '0']);
+chk(!empty($r['ok']) && ($get($a)['meter2_serial'] ?? '') === 'MTR-A-2' && ($get($a)['meter2_make'] ?? '') === 'L&T' && ($get($a)['meter2_reading'] ?? '') === '0' && ($get($a)['meter_serial'] ?? '') === 'MTR-A-1', 'the second meter is saved beside the first');
+$r = $save($admin, $a, ['meter2_serial' => 'mtr a 1']);
+chk($r['_code'] === 400 && str_contains($r['error'] ?? '', 'Both energy meters') && ($get($a)['meter2_serial'] ?? '') === 'MTR-A-2', 'the same serial for both meters is refused');
+$r = $save($admin, $b, ['meter_serial' => 'mtr-a-2']);
+chk($r['_code'] === 400 && str_contains($r['error'] ?? '', 'SERIAL OWNER A (Meter 2)'), "another customer's second meter is refused: " . ($r['error'] ?? ''));
+$f2 = fn($v) => call($admin, 'kseb', 'save', ['customer_id' => $b, 'doc' => 'agr', 'data' => ['meter2_no' => $v], 'fill' => [['k' => 'meter2_no', 't' => 'p', 'col' => 'meter2_serial', 'v' => $v]]]);
+$f2('MTR-A-2'); $x1 = $get($b)['meter2_serial'] ?? ''; $f2('MTR-B-2'); $x2 = $get($b)['meter2_serial'] ?? ''; $f2('MTR-B-3'); $x3 = $get($b)['meter2_serial'] ?? '';
+chk([$x1, $x2, $x3] === [$m2, $m2, 'MTR-B-3'], 'the agreement fills the second meter, but not with a serial already used');
+$save($admin, $b, ['meter2_serial' => '']); $save($admin, $a, ['meter2_serial' => '', 'meter2_make' => '', 'meter2_reading' => '']);
+chk(($get($a)['meter2_serial'] ?? '') === '', 'and it can be removed');
+
 echo "\nimport: a record with another customer's serial is skipped\n";
 $rec = fn($n, $name, $cons, $inverter) => ['ref' => "Folder $n", 'customer' => ['name' => $name, 'phone' => "90000004$n$n", 'consumer_no' => $cons],
   'project' => ['kw' => '3', 'application_no' => "NP-SERIAL-$n"], 'plant' => ['capacity' => '3', 'inverters' => [['make' => 'Solar Edge', 'type' => '', 'capacity' => '3', 'serial' => $inverter]]]];

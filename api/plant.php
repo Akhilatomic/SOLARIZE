@@ -16,6 +16,7 @@ const PLANT_KEYS = [
   // found missing when every KSEB / bank paper was checked against the profile (2026-11-14): the DCR declaration's sanction number and
   // the Electrical Inspectorate approval asked by Details of installation and Annexure 3 (only for plants that need one)
   'sanction_no', 'ei_approval_no', 'ei_approval_date',
+  'meter2_make', 'meter2_serial', 'meter2_reading', // a hybrid system has two energy meters (owner, 2026-12-28)
 ];
 
 // lead survey (site condition) and proposed system (plant) — stored as JSON on the lead, copied to the customer on conversion
@@ -75,7 +76,9 @@ function plant_serials(array $d): array {
   $out = [];
   foreach (['panels' => 'Panel', 'inverters' => 'Inverter'] as $k => $l) foreach (array_values((array)($d[$k] ?? [])) as $i => $x) {
     $n = plant_sn(is_array($x) ? ($x['serial'] ?? '') : ''); if ($n !== '' && !isset($out[$n])) $out[$n] = [trim((string)$x['serial']), $l . ' ' . ($i + 1)]; }
-  $n = plant_sn($d['meter_serial'] ?? ''); if ($n !== '' && !isset($out[$n])) $out[$n] = [trim((string)$d['meter_serial']), 'Meter'];
+  $two = plant_sn($d['meter2_serial'] ?? '') !== '';
+  foreach (['meter_serial' => $two ? 'Meter 1' : 'Meter', 'meter2_serial' => 'Meter 2'] as $k => $l) {
+    $n = plant_sn($d[$k] ?? ''); if ($n !== '' && !isset($out[$n])) $out[$n] = [trim((string)$d[$k]), $l]; }
   return $out;
 }
 /* the first serial of $new that is not in $old and is in another customer's plant: [serial, customer id, where] or null */
@@ -183,6 +186,8 @@ function handle_plant($a) {
       $serials = array_filter(array_merge(array_column($d['panels'], 'serial'), array_column($d['inverters'], 'serial')));
       $dup = array_keys(array_filter(array_count_values($serials), fn($c) => $c > 1));
       if ($dup) fail('Duplicate serial number: ' . implode(', ', array_slice($dup, 0, 3)));
+      $m2 = plant_sn($d['meter2_serial'] ?? '');
+      if ($m2 !== '' && $m2 === plant_sn($d['meter_serial'] ?? '')) fail('Both energy meters have the same serial number: ' . $d['meter2_serial']);
       if ($cl = plant_serial_clash($cid, $d, $was)) fail(plant_serial_msg($cl)); /* in another customer's plant */
       q('INSERT INTO plant(customer_id,data,updated,updated_by) VALUES(?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(customer_id) DO UPDATE SET data=excluded.data, updated=excluded.updated, updated_by=excluded.updated_by', [$cid, json_encode($d, JSON_UNESCAPED_UNICODE), $_SESSION['name'] ?? '']);
       cap_from_plant($cid, $v);

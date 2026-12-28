@@ -8,13 +8,13 @@ const KSEB_DOCS = ['cov', 'req', 'wcr', 'an1', 'an2', 'an3', 'doi', 'almm', 'dcr
 /* profile fields a document may fill or update (the fields with src in assets/app24.js; KD.fill picks them) */
 const KSEB_FILL = ['c' => ['consumer_no', 'kseb_section', 'premises', 'transformer', 'local_body', 'village_survey', 'sanctioned_load', 'gps',
     'phone', 'alt_phone', 'email', 'address', 'district', 'pincode', 'phase', 'bank_name', 'bank_ifsc', 'jansamarth_id'],
-  'p' => ['meter_by', 'net_meter_by', 'meter_serial', 'meter_make', 'meter_reading', 'spin', 'capacity', 'panel_make', 'panel_type', 'panel_wattage', 'panel_count',
+  'p' => ['meter_by', 'net_meter_by', 'meter_serial', 'meter_make', 'meter_reading', 'meter2_serial', 'meter2_make', 'meter2_reading', 'spin', 'capacity', 'panel_make', 'panel_type', 'panel_wattage', 'panel_count',
     'panel_model', 'panel_efficiency', 'inverter_make', 'inverter_capacity', 'inverter_dc_voltage', 'cell_invoice_no', 'application_no', 'application_date', 'installed_on', 'kseb_reg_no']];
 const KSEB_FILL_NUM = ['sanctioned_load', 'capacity', 'panel_wattage', 'panel_count', 'panel_efficiency', 'inverter_capacity', 'inverter_dc_voltage'];
 /* a value that does not look right for its profile field is not stored there (it stays in the document) */
 function kseb_fill_ok($col, $v) {
   if (in_array($col, KSEB_FILL_NUM, true)) return is_numeric($v) && (float)$v > 0;
-  if ($col === 'meter_reading') return is_numeric($v) && (float)$v >= 0;
+  if ($col === 'meter_reading' || $col === 'meter2_reading') return is_numeric($v) && (float)$v >= 0;
   if (in_array($col, ['application_date', 'installed_on'], true)) return (bool)preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
   return match ($col) {
     'phase' => in_array($v, ['Single phase', 'Three phase'], true),
@@ -73,7 +73,9 @@ function kseb_fill($cid, array $list): array {
       $cu[$col] = $col === 'sanctioned_load' ? (float)$v : $v;
     } else {
       if (isset($pu[$col]) || !kseb_fill_ok($col, $v) || $same($pl[$col] ?? '', $v)) continue;
-      if ($col === 'meter_serial' && plant_serial_clash((int)$cid, ['meter_serial' => $v], $pl)) continue; /* another customer's meter (api/plant.php): it stays in the document only */
+      if ($col === 'meter_serial' || $col === 'meter2_serial') { /* another customer's meter (api/plant.php), or this plant's other meter: it stays in the document only */
+        $oth = $col === 'meter_serial' ? 'meter2_serial' : 'meter_serial';
+        if (plant_serial_clash((int)$cid, [$col => $v], $pl) || plant_sn($v) === plant_sn($pu[$oth] ?? $pl[$oth] ?? '')) continue; }
       $pu[$col] = $v;
     }
     $done[] = $k;
