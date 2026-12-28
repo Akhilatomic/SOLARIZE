@@ -59,6 +59,7 @@ require __DIR__ . '/api/quote_follow.php';
 require __DIR__ . '/api/after_install.php';
 require __DIR__ . '/api/pay_due.php';
 require __DIR__ . '/api/loan_follow.php';
+require __DIR__ . '/api/sales_report.php';
 
 try {
   $m = $_GET['m'] ?? ''; $a = $_GET['a'] ?? '';
@@ -121,6 +122,7 @@ try {
     case 'comm': handle_comm($a);
     case 'subsidy': handle_subsidy($a);
     case 'loans': handle_loans($a);
+    case 'salesrep': handle_salesrep($a);
     case 'find': handle_find($a);
     case 'acc': handle_acc($a);
     case 'import': handle_import($a);

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 122; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 123; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -18,7 +18,8 @@ $E = [
 
 // role => [read modules, write modules]; '*' = everything
 // Permission modules. 'finance' = every money figure (project values, payments, balances, ad spend, dashboard money cards).
-const MODULES = ['dashboard','calendar','attendance','leaves','leads','customers','projects','checklist','loans','files','folder','whatsapp','quotes','payments','ads','finance','settings','recycle','fees','email','incentive','accounts','survey','service','tasks','auditlog','associates'];
+const MODULES = ['dashboard','calendar','attendance','leaves','leads','customers','projects','checklist','loans','files','folder','whatsapp','quotes','payments','ads','finance','settings','recycle','fees','email','incentive','accounts','survey','service','tasks','auditlog','associates','salesrep'];
+// 'salesrep': Sales report (api/sales_report.php), view only. Off for every role until the admin ticks it. Never for a BA.
 // 'associates': Business Associates page (api/associates.php). Off for every role until the admin ticks it; View = see everyone on it, Edit = convert, add, change, delete. Never for a BA.
 // 'auditlog': Audit log — who did what in the CRM, the last 20 days (api/auditlog.php). View only. The admin can also tick single people on the page.
 // 'tasks': Staff tasks — a to-do list (api/tasks.php). View = see the tasks given to you or by you (managers: everyone's); Edit = add, edit, mark done. A BA's tasks are personal (only for themself, only their own leads / customers).
@@ -61,7 +62,7 @@ function lead_type_save($t, $in, $id) {
 function cust_from_lead($cid) { return (int)$cid > 0 && (bool)row('SELECT 1 FROM leads WHERE customer_id=? LIMIT 1', [(int)$cid]); }
 // Areas a role never gets, whatever is ticked in Settings → User access or granted by "Can see & claim leads".
 // Business Associates are outside partners: no WhatsApp (inbox, business number, message history), and commission instead of incentive.
-const ROLE_NEVER = ['ba' => ['whatsapp', 'incentive', 'accounts', 'survey', 'service', 'auditlog', 'associates']];
+const ROLE_NEVER = ['ba' => ['whatsapp', 'incentive', 'accounts', 'survey', 'service', 'auditlog', 'associates', 'salesrep']];
 function claim_grants($role) { return array_values(array_diff(CLAIM_GRANTS, ROLE_NEVER[$role] ?? [])); }
 function roles() {
   static $r = null; if ($r !== null) return $r;
@@ -69,7 +70,7 @@ function roles() {
   try { $o = row("SELECT v FROM settings WHERE k='role_perms'"); } catch (Throwable $e) { $o = null; }
   $saved = $o ? (json_decode($o['v'], true) ?: []) : [];
   // areas added after the admin saved custom access start from their defaults
-  $seen = $saved['_modules'] ?? array_values(array_diff(MODULES, ['attendance', 'leaves', 'incentive', 'accounts', 'survey', 'service', 'tasks', 'auditlog', 'associates']));
+  $seen = $saved['_modules'] ?? array_values(array_diff(MODULES, ['attendance', 'leaves', 'incentive', 'accounts', 'survey', 'service', 'tasks', 'auditlog', 'associates', 'salesrep']));
   $fresh = array_values(array_diff(MODULES, $seen));
   foreach ($saved as $role => $p) {
     if ($role === '_modules' || $role === 'admin' || !isset(ROLE_DEFAULTS[$role]) || !is_array($p)) continue;
@@ -682,6 +683,14 @@ function migrate($db) {
   if (!in_array('subsidy_seen', array_column($db->query('PRAGMA table_info(customers)')->fetchAll(), 'name'))) { try { $db->exec('ALTER TABLE customers ADD COLUMN subsidy_seen INTEGER DEFAULT 0'); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   /* v120: projects.pay_sent = the day of the last "still owes" alert (api/pay_due.php) */
   if (!in_array('pay_sent', array_column($db->query('PRAGMA table_info(projects)')->fetchAll(), 'name'))) { try { $db->exec("ALTER TABLE projects ADD COLUMN pay_sent TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  /* v123: why a lead was lost (api/sales_report.php): lost_why, lost_note, lost_on (Y-m-d, local), lost_by. The ones lost before get their day
+     and the words typed then; those the CRM marked itself get that reason */
+  if (!in_array('lost_why', $lc)) {
+    foreach (['lost_why', 'lost_note', 'lost_on', 'lost_by'] as $k) { try { $db->exec("ALTER TABLE leads ADD COLUMN $k TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+    $n = "FROM notes n WHERE n.entity='leads' AND n.entity_id=leads.id AND (n.text LIKE 'Marked lost%' OR n.text LIKE '%marked Lost') ORDER BY n.id DESC LIMIT 1";
+    $db->exec("UPDATE leads SET lost_on=date(COALESCE((SELECT n.created $n), updated, created),'+330 minutes'), lost_by=COALESCE((SELECT n.user $n),''),
+      lost_note=COALESCE((SELECT CASE WHEN n.text LIKE 'Marked lost: %' THEN substr(n.text,14) ELSE '' END $n),''), lost_why=COALESCE((SELECT CASE WHEN n.text LIKE 'Not attended within % — marked Lost' THEN 'Nobody attended in time' ELSE '' END $n),'') WHERE status='Lost' AND COALESCE(lost_on,'')=''");
+  }
   /* v122: projects.loan_start = the day the bank's loan letter was put in Documents (api/loan_follow.php loans/letter) */
   /* v121: projects.loan_fu = the last call to the bank (JSON), loan_sent = the day of the last loan alert (api/loan_follow.php) */
   foreach (['loan_fu', 'loan_sent', 'loan_start'] as $k) if (!in_array($k, array_column($db->query('PRAGMA table_info(projects)')->fetchAll(), 'name'))) { try { $db->exec("ALTER TABLE projects ADD COLUMN $k TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
@@ -781,6 +790,7 @@ function defaults() {
     'ds_categories' => ['Solar Panel', 'On-Grid String Inverter', 'Micro Inverter', 'SolarEdge'],
     'login' => ['tagline' => 'Max speed CRM', 'nature' => 1, 'tank' => 1], /* nature = the picture of the day is shown instead of everything else (owner 2026-12-24); tank = the goldfish tank is in the sign-in rotation; the wallpapers are rows of login_walls (v94) */
     'lead_sources' => ['Meta Ads','Referral','Website','Other'],
+    'lost_reasons' => ['Price too high', 'Loan not approved', 'Went with another company', 'Site or roof not suitable', 'KSEB not feasible', 'Not interested now', 'Could not reach them', 'Wrong enquiry', 'Other'],
     'lead_statuses' => ['New','Contacted','Site Visit','Quoted','Won','Lost'],
     'project_stages' => ['Customer','KSEB feasibility check','Loan registration','KSEB feasibility payment','KSEB registration fee payment','PMSG portal registration','Material delivery','Structure installation','Electrical installation','KSEB documents submission','DISCOM inspection','DISCOM net-meter commissioning','Subsidy process','Tax bill generation','Warranty card delivery','Project completed'],
     'subsidy_steps' => ['Registered on PM Surya Ghar portal','Application submitted (consumer no. + bank)','KSEB feasibility approval','Vendor selected on portal','Installation completed','Net-meter installed','Commissioning report submitted','Bank account details verified','Portal inspection done','Subsidy released to customer'],

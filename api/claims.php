@@ -253,6 +253,7 @@ function lead_autolost() {
   $n = 0;
   foreach ($rs as $l) {
     if (!q("UPDATE leads SET status='Lost', notify=0, updated=CURRENT_TIMESTAMP WHERE id=? AND notify=1", [$l['id']])->rowCount()) continue; // another run got it
+    lead_lost_set($l['id'], LOST_AUTO, '', 'System');
     q("INSERT INTO notes(entity,entity_id,text,user) VALUES('leads',?,?,'System')", [$l['id'], 'Not attended within ' . rule('lead_lost_hours') . ' hours (automatic) — marked Lost']);
     $n++;
   }
@@ -454,13 +455,13 @@ function lead_guard($a, $in) {
       audit('callback', 'leads', $l['id'], $at === '' ? (!empty($in['done']) ? 'call back done' : 'call back removed') : 'call back ' . $at . ($note !== '' ? ' — ' . $note : ''));
       out(['ok' => true, 'callback_at' => $at, 'callback_note' => $note] + claim_state($l['id']));
     /* Mark lost (owner's rule 2026-12-09): the lead leaves Leads › Active leads and is found under Lost leads. Its call-back reminder
-       is cleared (no more reminders for a lost lead) and a note says who marked it and why. POST leads/lost {id, reason}. */
+       is cleared (no more reminders for a lost lead) and a note says who marked it and why. POST leads/lost {id, why, reason}. */
     case 'lost':
       need('leads', true);
       $l = lead_or_404($in['id'] ?? 0); lead_need_write($l);
       if (!empty($l['customer_id'])) fail('This lead is already a customer');
-      $why = mb_substr(trim((string)($in['reason'] ?? '')), 0, 300);
-      q("UPDATE leads SET status='Lost', notify=0, callback_at='', callback_note='', callback_sent=0, updated=CURRENT_TIMESTAMP WHERE id=?", [$l['id']]);
+      $own = mb_substr(trim((string)($in['reason'] ?? '')), 0, 300); $pick = lost_reason_in($in['why'] ?? ''); $why = implode(' · ', array_filter([$pick, $own], fn($x) => $x !== '')); /* why = one of the list, reason = own words */
+      q("UPDATE leads SET status='Lost', notify=0, callback_at='', callback_note='', callback_sent=0, updated=CURRENT_TIMESTAMP WHERE id=?", [$l['id']]); lead_lost_set($l['id'], $pick, $own, $_SESSION['name'] ?? '');
       q("INSERT INTO notes(entity,entity_id,text,user) VALUES('leads',?,?,?)", [$l['id'], 'Marked lost' . ($why !== '' ? ": $why" : ''), $_SESSION['name'] ?? '']);
       audit('lost', 'leads', $l['id'], (string)$l['name'] . ($why !== '' ? " — $why" : ''));
       out(['ok' => true, 'status' => 'Lost']);
@@ -468,7 +469,7 @@ function lead_guard($a, $in) {
       need('leads', true);
       $l = lead_or_404($in['id'] ?? 0); lead_need_write($l);
       if ($l['status'] !== 'Lost') out(['ok' => true, 'unchanged' => 1, 'status' => (string)$l['status']]);
-      q("UPDATE leads SET status='Contacted', updated=CURRENT_TIMESTAMP WHERE id=?", [$l['id']]);
+      q("UPDATE leads SET status='Contacted', updated=CURRENT_TIMESTAMP WHERE id=?", [$l['id']]); lead_lost_clear($l['id']);
       q("INSERT INTO notes(entity,entity_id,text,user) VALUES('leads',?,?,?)", [$l['id'], 'Reopened (was Lost)', $_SESSION['name'] ?? '']);
       audit('reopen', 'leads', $l['id'], (string)$l['name']);
       out(['ok' => true, 'status' => 'Contacted']);

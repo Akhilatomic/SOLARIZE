@@ -129,6 +129,7 @@ function handle_crud($t, $a) {
         if ($t === 'leads') q('UPDATE leads SET notify=0 WHERE id=? AND notify=1', [$id]); // edited → no longer a "new lead to contact"
         if ($t === 'leads' && array_key_exists('phone', $v) && lead_p10($v['phone']) !== lead_p10($oldL['phone'] ?? '')) lead_dup_alert($id); /* a number changed to one already in the CRM */
         if ($t === 'leads' && ($v['status'] ?? '') === 'Lost' && ($oldL['status'] ?? '') !== 'Lost') q("UPDATE leads SET callback_at='', callback_note='', callback_sent=0 WHERE id=?", [$id]); /* a lost lead gets no more call-back reminders (owner 2026-12-09) */
+        if ($t === 'leads' && isset($v['status']) && ($v['status'] === 'Lost') !== (($oldL['status'] ?? '') === 'Lost')) $v['status'] === 'Lost' ? lead_lost_set($id, lost_reason_in($in['lost_why'] ?? ''), empty($in['lost_new']) ? '' : (string)($in['lost_note'] ?? ''), $_SESSION['name'] ?? '') : lead_lost_clear($id); /* api/sales_report.php */
         audit('update', $t, $id, $v['name'] ?? ($v['title'] ?? ''));
         if ($reuse) { sv_on_pipeline($v['customer_id'], $id); cust_cost_to_project($v['customer_id'], $id); }
         if ($t === 'quotes') q('UPDATE quotes SET edit_by=? WHERE id=?', [uid(), $id]);
