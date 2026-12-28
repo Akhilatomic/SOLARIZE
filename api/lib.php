@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 115; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 116; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -672,6 +672,8 @@ function migrate($db) {
   $db->exec('CREATE INDEX IF NOT EXISTS assoc_log_a ON assoc_log(assoc_id, id)');
   /* v115: associates.fu_sent = the follow-up day its alert went out for (assoc_alerts in api/associates.php) */
   if (!in_array('fu_sent', array_column($db->query('PRAGMA table_info(associates)')->fetchAll(), 'name'))) { try { $db->exec("ALTER TABLE associates ADD COLUMN fu_sent TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  /* v116: associates.papers = the onboarding papers received, {name: {on, by}} (api/associates.php) */
+  if (!in_array('papers', array_column($db->query('PRAGMA table_info(associates)')->fetchAll(), 'name'))) { try { $db->exec("ALTER TABLE associates ADD COLUMN papers TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   $db->exec('ANALYZE'); // give the query planner row counts for the new indexes
 }
 

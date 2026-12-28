@@ -23,6 +23,7 @@ chk($r['_code'] === 200, 'admin signed in');
 $db = new PDO('sqlite:' . $argv[2]); $db->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC); $db->exec('PRAGMA busy_timeout=5000');
 $u = []; foreach ([['asone', 'sales', $s1], ['astwo', 'sales', $s2], ['asba', 'ba', $ba]] as [$n, $role, $who]) {
   $u[$n] = (int)(call($admin, 'admin', 'user_save', ['name' => "User $n", 'username' => $n, 'role' => $role, 'active' => 1, 'can_claim' => $role === 'ba' ? 0 : 1, 'password' => $pw])['id'] ?? 0); call($who, 'auth', 'login', ['username' => $n, 'password' => $pw]); }
+$aid0 = (int)$db->query("SELECT id FROM users WHERE username='boss'")->fetchColumn();
 $lead = fn($id) => $db->query('SELECT * FROM leads WHERE id=' . (int)$id)->fetch();
 $inLeads = fn($who, $id) => in_array((int)$id, array_map(fn($x) => (int)($x['id'] ?? 0), array_filter(call($who, 'leads', 'list'), 'is_array')), true);
 $find = function ($who, $name) { foreach (call($who, 'associates', 'list')['rows'] ?? [] as $x) if ($x['name'] === $name) return $x; return null; };
@@ -100,6 +101,32 @@ $due($yd); chk(count($bell($s1)) === 1 && $bell($admin) === [], 'the follow-up a
 $db->exec("DELETE FROM associates WHERE lead_id=$lx"); $db->exec("DELETE FROM leads WHERE id=$lx");
 $give(0, 0); chk(call($s1, 'associates', 'list')['_code'] === 403, 'taken away again: closed at once');
 if ($st0 === false) $db->exec("DELETE FROM settings WHERE k='role_perms'"); else $db->prepare("INSERT OR REPLACE INTO settings(k,v) VALUES('role_perms',?)")->execute([$st0]);
+
+/* onboarding papers */
+$L = call($admin, 'associates', 'list')['papers'] ?? []; $pp = $L[0] ?? ''; chk(count($L) === 5 && $up(['paper' => $pp, 'on' => 1])['_code'] === 200 && ($find($admin, 'Asha Signup')['papers'][$pp]['by'] ?? '') === 'Boss', 'a paper is ticked with the day and who');
+chk($up(['paper' => 'Nonsense', 'on' => 1])['_code'] === 400 && call($s1, 'associates', 'papers_save', ['items' => ['X']])['_code'] === 403, 'only papers on the list; only the admin changes the list');
+chk((call($admin, 'associates', 'papers_save', ['items' => [' ID proof ', '', 'ID proof', 'Agreement']])['papers'] ?? []) === ['ID proof', 'Agreement'] && call($admin, 'associates', 'papers_save', ['items' => ['']])['_code'] === 400, 'the list is edited, blanks and repeats dropped'); $db->exec("DELETE FROM settings WHERE k='assoc_papers'");
+$up(['paper' => $pp, 'on' => 0]); chk(empty($find($admin, 'Asha Signup')['papers']), 'and unticked');
+
+/* customers and commission without a login, then the login */
+$a5 = (int)call($admin, 'associates', 'save', ['name' => 'No Login', 'phone' => '9000077720'])['id'];
+$db->exec("INSERT INTO customers(name,phone,owner_id) VALUES('Free Cust','9000077721',$aid0),('Staff Cust','9000077722',{$u['asone']}),('Taken Cust','9000077723',$aid0)"); $cx = fn($n) => (int)$db->query("SELECT id FROM customers WHERE name='$n'")->fetchColumn();
+$db->exec("INSERT INTO commissions(customer_id,user_id) VALUES({$cx('Taken Cust')},{$u['astwo']})");
+$link = fn($n, $o = []) => call($admin, 'associates', 'link', ['id' => $a5, 'customer_id' => $cx($n)] + $o); $one5 = fn() => call($admin, 'associates', 'get', null, "&id=$a5");
+chk(call($s1, 'associates', 'link', ['id' => $a5, 'customer_id' => $cx('Free Cust')])['_code'] === 403 && call($s1, 'associates', 'login', ['id' => $a5, 'username' => 'zzz', 'password' => $pw])['_code'] === 403, 'customers and logins: admin only');
+chk($link('Free Cust')['_code'] === 200 && array_column($one5()['customers'], 'name') === ['Free Cust'] && $one5()['login'] === null && (int)$find($admin, 'No Login')['n_cust'] === 1, 'a customer is put to an associate who has no login');
+$cu = $db->query("SELECT u.* FROM users u JOIN associates a ON a.user_id=u.id WHERE a.id=$a5")->fetch(); $x1 = actor('off'); chk((int)$cu['active'] === 0 && $cu['role'] === 'ba' && call($x1, 'auth', 'login', ['username' => $cu['username'], 'password' => $pw])['_code'] !== 200, 'the record behind them is switched off');
+chk($link('Free Cust')['_code'] === 409 && $link('Taken Cust')['_code'] === 409, 'not twice, and not one recorded for somebody else');
+$n = $link('Staff Cust'); chk(($n['need_confirm'] ?? 0) === 1 && $n['owner'] === 'User asone' && count($one5()['customers']) === 1 && $link('Staff Cust', ['confirm' => 1])['_code'] === 200 && (int)$db->query("SELECT owner_id FROM customers WHERE id={$cx('Staff Cust')}")->fetchColumn() === $u['asone'], "a staff member's customer needs a yes, and stays theirs to work on");
+$fc = $cx('Free Cust'); $sv = call($admin, 'comm', 'save', ['customer_id' => $fc, 'amount' => 5000, 'p1_amount' => 2000, 'p1_date' => date('Y-m-d')]); $inFin = in_array($fc, array_column(call($admin, 'comm', 'list', null, '&kind=commission')['rows'] ?? [], 'customer_id'), true); $c0 = array_values(array_filter($one5()['customers'], fn($c) => (int)$c['id'] === $fc))[0];
+chk($sv['_code'] === 200 && $inFin && (float)$c0['amount'] == 5000 && (float)$c0['paid'] == 2000, 'commission works for them, the same record in Finance');
+call($admin, 'associates', 'save', ['id' => $a5, 'name' => 'No Login', 'user_id' => '']); chk((int)$find($admin, 'No Login')['n_cust'] === 2 && !array_filter(call($admin, 'associates', 'list')['logins'], fn($x) => $x['name'] === 'No Login'), 'editing them keeps it; it is not offered as a login');
+$lg = fn($un, $p) => call($admin, 'associates', 'login', ['id' => $a5, 'username' => $un, 'password' => $p])['_code'];
+chk($lg('no', 'Bright2026pass') === 400 && $lg('nologin', 'short') === 400 && $lg('ASONE', 'Bright2026pass') === 409, 'a bad username, weak password or taken username is refused');
+$c1 = $lg('nologin', 'Bright2026pass'); $nl = actor('nl'); $in1 = call($nl, 'auth', 'login', ['username' => 'nologin', 'password' => 'Bright2026pass']);
+chk($c1 === 200 && $in1['_code'] === 200 && count($one5()['customers']) === 2 && ($one5()['login']['username'] ?? '') === 'nologin' && call($nl, 'associates', 'list')['_code'] === 403, 'the login works, keeps their customers and commission, and does not open this page');
+chk($lg('another1', 'Bright2026pass') === 409, 'only one login each');
+$db->exec("DELETE FROM commissions WHERE customer_id IN (SELECT id FROM customers WHERE phone IN ('9000077721','9000077722','9000077723'))"); $db->exec("DELETE FROM customers WHERE phone IN ('9000077721','9000077722','9000077723')"); $db->exec("DELETE FROM associates WHERE id=$a5"); $db->exec("UPDATE users SET active=0, deleted=1 WHERE username='nologin'");
 
 /* back, delete, restore */
 chk(call($admin, 'associates', 'back', ['id' => $a1])['_code'] === 200 && $inLeads($s1, $l1) && $lead($l1)['status'] === 'Contacted' && $find($admin, 'Asha Signup') === null, 'moved back to Leads');

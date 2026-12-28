@@ -15,3 +15,4 @@ test('follow-ups that are due come first', () => {
   assert.equal(ASSOC.filter(L, '', '', '', '2026-12-28').map(r => r.name).join(''), 'CBADE'); assert.equal(ASSOC.filter(L, 'due', '', '', '2026-12-28').length, 2);
   assert.equal(ASSOC.filter(L, '', '', 'Kollam', '2026-12-28').length, 1); assert.ok('Onboarding pending' in ASSOC.CLS);
 });
+test('papers received and missing, by the present list', () => { const p = ASSOC.papers({ papers: { A: {}, Old: {} } }, ['A', 'B']); assert.deepEqual([p.n, p.of, p.missing], [1, 2, ['B']]); assert.equal(ASSOC.papers({}, []).missing.length, 0); });
