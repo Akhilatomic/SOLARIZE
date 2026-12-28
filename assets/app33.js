@@ -225,7 +225,7 @@ function acPayForm(j, p, o = {}) {
      ${loan || src === 'bank' ? `<div><label for="acx_ys">From</label><select id="acx_ys">${ACC.whoOpts(who).map(([v, t]) => `<option value="${v}" ${who === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${loan && !p ? '<p class="acx-note acx-top0 full" id="acx_yg"></p>' : ''}` : ''}
      <div class="full"><label for="acx_yn">Note</label><input id="acx_yn" maxlength="120" value="${esc(p ? p.note || '' : '')}" ${SPELL}></div></div>
     <p class="acx-note acx-top8">A receipt needs the reference number (UTR / cheque / transaction no.) unless the payment is in cash.${p && p.receipt_no ? ' The receipt keeps its number.' : ''}</p>
-    <div class="bar acx-mft"><button type="button" class="btn" id="acx_ygo">${p ? 'Save' : 'Save payment'}</button><button type="button" class="btn sec" data-x>Cancel</button></div>`);
+    <div class="bar acx-mft"><button type="button" class="btn" id="acx_ygo">${p ? 'Save' : 'Save payment'}</button>${p ? '' : '<button type="button" class="btn sec" id="acx_ymore" title="Save this payment and enter the next one">Save and add another</button>'}<button type="button" class="btn sec" data-x>Cancel</button></div>`);
   const amt = $('#acx_ya', m), ref = $('#acx_yr', m), mode = $('#acx_ym', m), from = $('#acx_ys', m);
   const ph = () => { ref.placeholder = mode.value === 'Cash' ? 'Optional for cash' : 'UTR / cheque / transaction no.'; };
   let autoBank = false; /* mode Loan puts From on Bank; another mode puts it back, unless Bank was picked by hand */
@@ -241,7 +241,7 @@ function acPayForm(j, p, o = {}) {
   ph();
   $$('[data-x]', m).forEach(b => b.onclick = () => m.remove());
   if ($('#acx_yfull', m)) $('#acx_yfull', m).onclick = () => { amt.value = String(ACC.r2(due)); amt.focus(); };
-  $('#acx_ygo', m).onclick = async e => {
+  const go = async (e, more) => {
     const a = acNum(amt.value);
     if (!a) { toast('Enter the amount received', true); amt.focus(); return; }
     if (!p && due > 0 && a > due + 1 && !await ask(`${inrW(a)} is more than the ${inrW(due)} pending on this project.\n\nSave it anyway?`)) return;
@@ -253,11 +253,39 @@ function acPayForm(j, p, o = {}) {
     try { id = +(await api('payments', 'save', x)).id || (p ? p.id : 0); } catch (er) { b.disabled = false; return; }
     m.remove();
     if (o.done) o.done();
+    /* the next payment of the same project, with the balance that is left; none left = paid in full */
+    if (more) { const left = due > 0 ? ACC.r2(due - a) : 0; if (due > 0 && left <= 1) { toast('Payment added. The project is fully paid.'); return; }
+      toast('Payment added' + (left > 0 ? ' · ' + inrW(left) + ' still to come' : '')); setTimeout(() => acPayForm({ ...j, due: left }, null, o), 0); return; }
     if (!acIsCash(x) && !x.ref_no) { toast(`Payment ${p ? 'saved' : 'added'}. Add its reference number to make the receipt.`, true); return; }
     toast(`Payment ${p ? 'saved' : 'added'}`);
     if (id) (o.open || acReceipt)(id);
   };
+  $('#acx_ygo', m).onclick = e => go(e);
+  if ($('#acx_ymore', m)) $('#acx_ymore', m).onclick = e => go(e, true);
   setTimeout(() => (o.why ? ref : amt).focus(), 50);
+}
+
+/* ---------- the Payments card of a project (owner, 2026-12-28: "each project have its own split, no predetermined. add the received payment and
+   show the balance, multiple payment entry till the payment complete") ----------
+   Every payment as it came, oldest first, with the balance after it. "+ Payment" stays until the project is fully paid. */
+function prPayBox(p) {
+  const L = (p.payments || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.id - b.id), cost = +p.cost || 0, paid = L.reduce((s, x) => s + (+x.amount || 0), 0);
+  const bal = ACC.r2(cost - paid), full = cost > 0 && bal <= 1, pct = cost > 0 ? Math.min(100, Math.round(paid / cost * 100)) : 0, w = canW('payments'); let left = cost;
+  return `<div class="card" id="prpay"><div class="prp-h"><h3>Payments</h3><span class="sp"></span>${full ? '<span class="pill g"><i class="i i-check"></i> Fully paid</span>' : w ? '<button class="btn sm" type="button" data-prp="add"><i class="i i-plus"></i> Payment</button>' : ''}</div>
+    <div class="pcz-sum"><div><small>Project value</small><b>${cost > 0 ? inrW(cost) : 'Not entered'}</b></div><div><small>Received</small><b class="pcz-g">${inrW(paid)}</b></div><div><small>Balance</small><b class="${bal > 1 ? 'over' : ''}">${cost > 0 ? inrW(Math.max(0, bal)) : '—'}</b></div></div>
+    ${cost > 0 ? `<div class="pyt-bar" role="img" aria-label="${pct}% received"><i style="width:${pct}%"></i></div>` : '<p class="mut">Enter the project value with Edit to see the balance.</p>'}
+    ${L.length ? `<div class="pcz-tw"><table class="pcz-t prp-t" data-nofit="1"><thead><tr><th>Payment</th><th class="num">Received</th><th class="num">Balance after</th>${w ? '<th><span class="acx-sr">Actions</span></th>' : ''}</tr></thead><tbody>${L.map(x => { left -= +x.amount || 0;
+      return `<tr><td><b>${esc(dmy(x.date))}</b><small class="mut">${[x.src === 'bank' ? ACC.whoLabel(x) : p.loan === 'Yes' ? 'Customer' : '', x.mode, x.ref_no, x.note].filter(Boolean).map(esc).join(' · ')}</small></td><td class="num"><b>${inrW(x.amount)}</b></td><td class="num ${cost > 0 && left > 1 ? '' : 'pcz-g'}">${cost > 0 ? inrW(Math.max(0, left)) : '—'}</td>${w ? `<td class="pcz-pa"><button class="ib" type="button" data-prp="edit" data-id="${+x.id}" title="Edit this payment" aria-label="Edit this payment"><i class="i i-pencil"></i></button><button class="ib" type="button" data-prp="del" data-id="${+x.id}" title="Delete this payment" aria-label="Delete this payment"><i class="i i-trash"></i></button></td>` : ''}</tr>`; }).join('')}</tbody></table></div>`
+      : '<p class="mut prp-n">No payment recorded yet.</p>'}</div>`;
+}
+function prPayBind(p, done) {
+  const box = $('#prpay'), cost = +p.cost || 0, due = cost > 0 ? ACC.r2(cost - (p.payments || []).reduce((s, x) => s + (+x.amount || 0), 0)) : 0;
+  const j = { pid: +p.id, customer: (p.customer && p.customer.name) || p.title || '', kw: p.kw, loan: p.loan, cost };
+  $$('[data-prp]', box).forEach(b => b.onclick = async () => { const x = (p.payments || []).find(y => +y.id === +b.dataset.id);
+    if (b.dataset.prp === 'add') return acPayForm({ ...j, due }, null, { done });
+    if (b.dataset.prp === 'edit') return acPayForm(j, x, { done });
+    if (!await ask(`Delete the payment of ${inrW(x.amount)} on ${dmy(x.date)}?\n\nIt goes to the Recycle bin for ${RULE('trash_hours')} hours.`)) return;
+    try { await api('payments', 'delete', { id: +x.id }); toast('Payment moved to the Recycle bin'); done(); } catch (e) { } });
 }
 
 /* ---------- Overview ---------- */
