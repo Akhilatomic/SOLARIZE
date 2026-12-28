@@ -81,9 +81,12 @@ async function moveTo(p, stage, note, skip) {
     if (open.length && !await ask(`Still to do:\n• ${open.join('\n• ')}\n\nMark the project completed anyway? These stay marked as still to do.`)) return false; }
   let r; try { r = await api('pipeline', 'move', { id: p.id, stage, note: note || '', skip: skip ? 1 : 0 }); } catch (e) { return false; }
   const who = p.customer && typeof p.customer === 'object' ? p.customer.name : p.customer;
-  toast((who ? who + ': ' : '') + 'moved to ' + stage + (r.told ? ' · ' + r.told + ' has been told' : '') + (r.left && r.left.length ? ' · left for later: ' + r.left.join(', ') : '')); route(); return true;
+  toast((who ? who + ': ' : '') + 'moved to ' + stage + sdySay(r.subsidy) + (r.told ? ' · ' + r.told + ' has been told' : '') + (r.left && r.left.length ? ' · left for later: ' + r.left.join(', ') : '')); route(); if (r.plan) planAsk(r.plan); return true;
 }
-async function stepDone(p, key) { try { await api('pipeline', 'step_done', { id: p.id, key }); } catch (e) { return false; } toast(((PIPE.find(s => s[0] === key) || [])[1] || 'Step') + ' marked done'); route(); return true; }
+const sdySay = n => +n === 1 ? ' · added to the Subsidy list' : +n === 2 ? ' · Subsidy list: Netmeter installed' : '';
+/* the project is completed and the customer has no service plan: offer one (the owner picks who gets it, api/after_install.php plan_ask) */
+async function planAsk(c) { if (await ask(`Give ${c.name} a service plan?\n\nFor example free visits every 3 months for a year. You can also do it later in Service desk › Completed work.`)) sdkGive([c], today()); }
+async function stepDone(p, key) { let r; try { r = await api('pipeline', 'step_done', { id: p.id, key }); } catch (e) { return false; } toast(((PIPE.find(s => s[0] === key) || [])[1] || 'Step') + ' marked done' + sdySay(r.subsidy)); route(); return true; }
 function receiptModal(pid, key, done) {
   const st = PIPE.find(s => s[0] === key);
   const m = modal(`<h2 class="u-mt0">Upload receipt</h2><p class="mut u-mtn6">${esc(st[1])} — the step is marked done once its receipt is uploaded. The project can move on meanwhile.</p>

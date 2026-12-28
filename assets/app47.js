@@ -1,7 +1,7 @@
 // Solarize CRM - Subsidy (PM Surya Ghar) tracker: add a customer, then follow the subsidy status to the end (api/subsidy.php)
 /* Pure rules (Node-tested in tests/subsidy.test.js) */
 const SUBSIDY = {
-  CLS: { 'Netmeter installed': 'b', 'KSEB doc uploaded': 'b', 'DISCOM inspection': 'y', 'Inspection completed': 'c', 'Subsidy redeem stage': 'p', 'Subsidy redeemed': 'c', 'Subsidy disbursed': 'g', 'Subsidy rejected': 'r', Reverify: 'y' },
+  CLS: { 'Waiting for net meter': 'y', 'Netmeter installed': 'b', 'KSEB doc uploaded': 'b', 'DISCOM inspection': 'y', 'Inspection completed': 'c', 'Subsidy redeem stage': 'p', 'Subsidy redeemed': 'c', 'Subsidy disbursed': 'g', 'Subsidy rejected': 'r', Reverify: 'y' },
   cls(s) { return this.CLS[s] || ''; },
   /* how many customers stand at each status */
   counts(rows, statuses) { const n = Object.fromEntries(statuses.map(s => [s, 0])); rows.forEach(r => { if (r.status in n) n[r.status]++; }); return n; },
@@ -69,11 +69,13 @@ async function pgSubsidy(id) {
       /* row actions: the customer's team discussion (as on the Customers list), edit = the status box, delete = off the list */
       ['Actions', r => `${canR('customers') && typeof discBtn === 'function' ? discBtn(r.customer_id) : ''}<button class="ib" data-a="ed" title="${d.write ? 'Edit status, date and note' : 'Open'}"><i class="i i-pencil"></i></button>${d.write ? '<button class="ib sdy-del" data-a="rm" title="Delete from the subsidy list"><i class="i i-trash"></i></button>' : ''}`, 'sdy-ac']];
     main.innerHTML = `<div class="sdy-bar"><input id="sdyq" type="search" placeholder="Search name, phone, consumer no.…" value="${esc(SDY.q)}">${d.write ? '<button class="btn" id="sdyadd"><i class="i i-plus"></i> Add customer</button>' : ''}</div>
+      ${(d.missed || []).length ? `<div class="card sdy-miss"><i class="i i-alert"></i><div><b>${d.missed.length} customer${d.missed.length === 1 ? ' has' : 's have'} the material delivered or the electrical work done but ${d.missed.length === 1 ? 'is' : 'are'} not on this list</b><small class="mut">Add them, or mark the ones that do not need it.</small></div><button type="button" class="btn sec" id="sdymiss">Review</button></div>` : ''}
       <div class="sdy-tiles">${tile('', 'All', d.rows.length)}${all.map(s => tile(s, s, n[s])).join('')}</div>
       <div id="sdyl">${d.rows.length ? table(cols, list.map(r => ({ ...r, id: r.customer_id })), cid => sdyBox(+cid, reload)) : `<div class="card sdy-empty"><b>No customers on the subsidy list yet</b><p class="mut">${d.write ? 'Add a customer once their net meter is installed, then follow the subsidy here until it reaches their bank.' : 'Customers appear here once they are added for subsidy follow-up.'}</p>${d.write ? '<button class="btn" id="sdyadd2"><i class="i i-plus"></i> Add customer</button>' : ''}</div>`}</div>`;
     $$('.sdy-t', main).forEach(b => b.onclick = () => { SDY.f = b.dataset.f; draw(); });
     sdyRmHide(); $$('[data-rmk]', main).forEach(c => { const r = d.rows.find(x => x.customer_id === +c.dataset.rmk); c.onmouseenter = () => sdyRmShow(c, r); c.onmouseleave = sdyRmHide; });
     const q = $('#sdyq', main); q.oninput = () => { SDY.q = q.value; const pos = q.selectionStart; draw(); const nq = $('#sdyq', main); nq.focus(); nq.setSelectionRange(pos, pos); };
+    if ($('#sdymiss', main)) $('#sdymiss', main).onclick = () => sdyMissed(d, all, reload);
     [$('#sdyadd', main), $('#sdyadd2', main)].forEach(b => { if (b) b.onclick = () => sdyPick(reload); });
     $$('#sdyl tr.row [data-a]', main).forEach(b => b.onclick = () => { const cid = +b.closest('tr').dataset.id, r = d.rows.find(x => x.customer_id === cid), a = b.dataset.a; if (!r) return;
       if (a === 'ed') sdyBox(cid, reload);
@@ -87,6 +89,19 @@ async function pgSubsidy(id) {
   if (id) sdyBox(+id, reload); /* #/subsidy/<customer id>: straight to that customer (dashboard, project page) */
 }
 
+/* customers past the delivery or the electrical work who are on no list (api/after_install.php): tick, then add at a status or mark not needed */
+function sdyMissed(d, statuses, reload) {
+  const m = modal(`<h2 class="u-mt0">Not on the subsidy list yet</h2><p class="mut u-mtn6">New projects are added by themselves from now on. These had the material delivered or the electrical work done already.</p>
+    <label class="as-pc"><input type="checkbox" id="small"><span><b>Tick all ${d.missed.length}</b></span></label><div class="fcl2 sdy-ml">${d.missed.map(c => `<label class="as-pc"><input type="checkbox" data-sm="${+c.id}"><span><b>${esc(c.name)}</b><small class="mut">${esc([c.phone, c.district, c.stage].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>
+    <label for="smst">Their subsidy status now</label><select id="smst"><option value="">By their project stage</option>${statuses.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select>
+    <div class="bar u-mt14"><button class="btn" id="smadd">Add to the list</button><button class="btn sec" id="smno">Not needed</button><span class="sp"></span><button class="btn sec" id="smx">Close</button></div>`);
+  const ids = () => $$('[data-sm]', m).filter(x => x.checked).map(x => +x.dataset.sm);
+  $('#small', m).onchange = e => $$('[data-sm]', m).forEach(x => { x.checked = e.target.checked; }); $('#smx', m).onclick = () => m.remove();
+  const send = async (b, body, say) => { const L = ids(); if (!L.length) return sayBad('Tick the customers first'); b.disabled = true;
+    try { const r = await api('subsidy', 'missed', { ids: L, ...body }); m.remove(); toast(`${r.n} customer${r.n === 1 ? '' : 's'} ${say}`); await reload(); } catch (x) { b.disabled = false; } };
+  $('#smadd', m).onclick = e => send(e.currentTarget, { status: $('#smst', m).value }, 'added to the Subsidy list');
+  $('#smno', m).onclick = async e => { const b = e.currentTarget, n = ids().length; if (!n) return sayBad('Tick the customers first'); if (await ask(`Mark ${n} customer${n === 1 ? '' : 's'} as not needed?\n\nThey are not offered here again. You can still add one with “Add customer”.`)) send(b, { skip: 1 }, 'marked not needed'); };
+}
 /* pick a customer who is not on the list yet; they start at the first status and their box opens to set the date / status */
 async function sdyPick(reload) {
   const cs = await api('subsidy', 'candidates');

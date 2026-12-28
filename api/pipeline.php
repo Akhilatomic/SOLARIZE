@@ -150,7 +150,7 @@ function handle_pipeline($a) {
       q('UPDATE projects SET stage=?, pending=?, updated=CURRENT_TIMESTAMP WHERE id=?', [$to, $pend ? json_encode($pend) : '', $p['id']]);
       step_log($p['id'], $to, mb_substr(trim((string)($in['note'] ?? '')), 0, 300));
       audit('stage', 'projects', $p['id'], $p['stage'] . ' → ' . $to . ($left ? ' (left for later: ' . implode(', ', array_map(fn($k) => $labels[$k], $left)) . ')' : ''));
-      out(['ok' => true, 'pending' => $pend, 'left' => array_map(fn($k) => $labels[$k], $left), 'told' => stage_tell($p['id'])]); /* the next person's bell (api/stage_people.php) */
+      out(['ok' => true, 'pending' => $pend, 'left' => array_map(fn($k) => $labels[$k], $left), 'told' => stage_tell($p['id']), 'subsidy' => subsidy_auto($p['id']), 'plan' => $to === 'Project completed' ? plan_ask($p['id']) : null]); /* the next person's bell (api/stage_people.php) */
     case 'people': /* admin: who is told at each stage (Settings › Projects) */
       if (!is_admin()) fail('Admin only', 403);
       out(['stages' => PIPE, 'map' => (object)stage_map(), 'users' => array_values(array_filter(owner_candidates('projects'), fn($u) => $u['role'] !== 'ba')), 'slow' => rule('slow_days')]);
@@ -166,7 +166,7 @@ function handle_pipeline($a) {
       if ($st[3] === 'receipt' && !pipe_paid($p, $key)) fail("Upload the receipt for “{$st[1]}” to mark it done (JPG or PDF, max 2 MB), or mark the fee paid in Finance.", 409);
       $pend = array_values(array_diff($pend, [$key])); pipe_pending_set($p['id'], $pend);
       step_log($p['id'], $st[1], mb_substr(trim((string)($in['note'] ?? '')), 0, 300) ?: 'Done later');
-      audit('stage', 'projects', $p['id'], $st[1] . ' done (was left for later)'); out(['ok' => true, 'pending' => $pend]);
+      audit('stage', 'projects', $p['id'], $st[1] . ' done (was left for later)'); out(['ok' => true, 'pending' => $pend, 'subsidy' => subsidy_auto($p['id'])]);
     case 'start': // lead or customer → new project at "Customer"
       need('projects', true);
       $cid = (int)($in['customer_id'] ?? 0);

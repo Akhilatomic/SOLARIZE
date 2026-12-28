@@ -66,7 +66,7 @@ const LAZY_USES = { svc: ['docs', 'svcr', 'survey'], docs: ['cust', 'mail'], set
 const LAZY_PAGE = { quotes: ['set', 'docs'], ads: ['set'], settings: ['set'], admin: ['set'], email: ['mail'], whatsapp: ['wa'], calendar: ['cal'], tasks: ['tasks'], survey: ['survey'], kseb: ['docs'], bank: ['docs'], mnre: ['docs'], accounts: ['docs'], service: ['svc'], folder: ['folder'], auditlog: ['audit'], notfe: ['notfe'], associates: ['assoc'] };
 const LAZY_ONE = { customers: ['cust', 'docs', 'svcr'], projects: ['docs'] }; /* one customer / one project; their lists need nothing more */
 const LAZY_FN = { login: ['lgView'], cust: ['custImport'], mail: ['startMail', 'dashMail', 'emList'], wa: ['startWa'], cal: ['startCal'], tasks: ['tskLinkBox', 'tskOpen'], survey: ['svAddBox', 'svShrink', 'svPostpone'], docs: ['qmShowQuote', 'qmKeepLeadQuotes', 'qmOpenSettings', 'acMaterials', 'acTemplates', 'acTplEditor', 'svFormDownload', 'svReportDownload'],
-  svc: ['sdkProfileTab', 'sdkNewTicket', 'sdkWaHand', 'sdkClaimView'], audit: ['alogView'], notfe: ['notfeBox'], assoc: ['assocBox'] };
+  svc: ['sdkGive', 'sdkProfileTab', 'sdkNewTicket', 'sdkWaHand', 'sdkClaimView'], audit: ['alogView'], notfe: ['notfeBox'], assoc: ['assocBox'] };
 /* a lead's site survey in its action menu: 'id|status|visit date' (leads/list) */
 const leadSvLabel = v => { const [, st, d] = String(v).split('|'); return st === 'Done' ? 'View site survey' : st === 'Skipped' ? 'Site survey · skipped' : 'Site survey · ' + (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'no date yet'); };
 const LAZY_GOT = {}; /* group or address -> promise */

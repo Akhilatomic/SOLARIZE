@@ -47,7 +47,7 @@ chk($c1 && $c2, 'two customers added');
 $p1 = (int)(call($admin, 'projects', 'save', ['customer_id' => $c1, 'title' => 'Subsidy Test 3 kW', 'kw' => 3, 'application_no' => 'NP-TEST-1', 'subsidy_amount' => 78000])['id'] ?? 0);
 
 $l = call($admin, 'subsidy', 'list');
-chk($l['_code'] === 200 && count($l['flow']) === 7 && $l['side'] === ['Subsidy rejected', 'Reverify'] && $l['write'] === true, 'list gives the 7 stages and 2 side statuses');
+chk($l['_code'] === 200 && count($l['flow']) === 8 && $l['side'] === ['Subsidy rejected', 'Reverify'] && $l['write'] === true, 'list gives the 8 stages and 2 side statuses');
 $n0 = count($l['rows']);
 chk(by_cid(call($admin, 'subsidy', 'candidates'), $c1) !== null, 'a new customer is a candidate');
 

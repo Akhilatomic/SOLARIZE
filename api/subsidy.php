@@ -1,10 +1,11 @@
 <?php
 // Subsidy (PM Surya Ghar) tracker: staff add a customer to the list, then move them through the statuses until the
 // subsidy reaches the customer's bank. One row per customer (subsidy_track); every status change is kept (subsidy_log).
-// The first seven statuses are the usual path in order; "Subsidy rejected" and "Reverify" are side statuses.
+// The first eight statuses are the usual path in order; "Subsidy rejected" and "Reverify" are side statuses.
 // Access: Subsidy "View" reads the list, "Edit" adds / changes / removes. The amount shows only with Finance access.
 
-const SUBSIDY_FLOW = ['Netmeter installed', 'KSEB doc uploaded', 'DISCOM inspection', 'Inspection completed', 'Subsidy redeem stage', 'Subsidy redeemed', 'Subsidy disbursed'];
+const SUBSIDY_WAIT = 'Waiting for net meter'; /* put on the list by itself once the material is delivered or the electrical work done (api/after_install.php) */
+const SUBSIDY_FLOW = [SUBSIDY_WAIT, 'Netmeter installed', 'KSEB doc uploaded', 'DISCOM inspection', 'Inspection completed', 'Subsidy redeem stage', 'Subsidy redeemed', 'Subsidy disbursed'];
 const SUBSIDY_SIDE = ['Subsidy rejected', 'Reverify'];
 const SUBSIDY_STATUSES = [...SUBSIDY_FLOW, ...SUBSIDY_SIDE];
 const SUBSIDY_CLOSED = ['Subsidy disbursed', 'Subsidy rejected']; /* nothing more to follow up */
@@ -70,7 +71,7 @@ function handle_subsidy($a) {
   switch ($a) {
     case 'list': // GET: everyone on the list, and the statuses in order
       need('checklist');
-      out(['rows' => subsidy_rows(), 'flow' => SUBSIDY_FLOW, 'side' => SUBSIDY_SIDE, 'closed' => SUBSIDY_CLOSED, 'write' => can('checklist', true), 'fin' => can('finance')]);
+      out(['rows' => subsidy_rows(), 'flow' => SUBSIDY_FLOW, 'side' => SUBSIDY_SIDE, 'closed' => SUBSIDY_CLOSED, 'write' => can('checklist', true), 'fin' => can('finance'), 'missed' => can('checklist', true) ? subsidy_missed() : []]);
 
     case 'get': // GET: one customer's row with its history (row null = not on the list)
       need('checklist');
@@ -134,7 +135,7 @@ function handle_subsidy($a) {
       $cid = (int)($in['customer_id'] ?? 0);
       $c = row('SELECT id, name FROM customers WHERE id=?', [$cid]); if (!$c) fail('Customer not found', 404);
       if (row('SELECT 1 FROM subsidy_track WHERE customer_id=?', [$cid])) fail('This customer is already on the subsidy list', 409);
-      $status = trim((string)($in['status'] ?? '')) === '' ? SUBSIDY_FLOW[0] : subsidy_status($in['status']);
+      $status = trim((string)($in['status'] ?? '')) === '' ? 'Netmeter installed' : subsidy_status($in['status']);
       $date = subsidy_date($in['date'] ?? ''); $note = mb_substr(trim((string)($in['note'] ?? '')), 0, SUBSIDY_NOTE_MAX);
       $db = db(); $db->beginTransaction(); subsidy_put($cid, $status, $date, $note, true); $db->commit();
       audit('add', 'subsidy', $cid, "{$c['name']} · added to the subsidy list · $status");
@@ -152,6 +153,14 @@ function handle_subsidy($a) {
       audit('status', 'subsidy', $cid, "{$old['name']} · subsidy: {$old['status']} → $status");
       out(['ok' => true, 'row' => subsidy_rows('st.customer_id=?', [$cid])[0] ?? null]);
 
+    case 'missed': /* POST {ids: [...], status} = put them on the list at that status ('' = by where their project is); {ids, skip: 1} = not needed, never offered again (api/after_install.php) */
+      need('checklist', true);
+      $mis = subsidy_missed(); $ok = array_column($mis, 'name', 'id'); $by = array_column($mis, 'start', 'id'); $ids = array_values(array_filter(array_unique(array_map('intval', (array)($in['ids'] ?? []))), fn($i) => isset($ok[$i]))); if (!$ids) fail('Tick the customers first');
+      $skip = !empty($in['skip']); $status = $skip || (string)($in['status'] ?? '') === '' ? '' : subsidy_status($in['status']); $db = db(); $db->beginTransaction();
+      foreach ($ids as $cid) { q('UPDATE customers SET subsidy_seen=1 WHERE id=?', [$cid]); if (!$skip) subsidy_put($cid, $status ?: $by[$cid], date('Y-m-d'), '', true); }
+      $db->commit(); foreach ($ids as $cid) audit($skip ? 'skip' : 'add', 'subsidy', $cid, $ok[$cid] . (!$skip ? ' · added to the subsidy list · ' . ($status ?: $by[$cid]) : ' · subsidy list not needed'));
+      out(['ok' => true, 'n' => count($ids)]);
+
     case 'remove': // take a customer off the list (to the Recycle bin, with the history)
       need('checklist', true);
       $cid = (int)($in['customer_id'] ?? 0);
@@ -159,6 +168,7 @@ function handle_subsidy($a) {
       if (!$old) fail('This customer is not on the subsidy list', 404);
       trash_put('Subsidy tracking', $old['name'] . ' · ' . $old['status'], [['subsidy_track', 'customer_id=?', [$cid]], ['subsidy_log', 'customer_id=?', [$cid]], ['subsidy_remarks', 'customer_id=?', [$cid]]], [['customers', $cid, 'the customer']]);
       q('DELETE FROM subsidy_log WHERE customer_id=?', [$cid]); q('DELETE FROM subsidy_remarks WHERE customer_id=?', [$cid]); q('DELETE FROM subsidy_track WHERE customer_id=?', [$cid]);
+      q('UPDATE customers SET subsidy_seen=1 WHERE id=?', [$cid]); /* taken off by hand: never back by itself */
       audit('remove', 'subsidy', $cid, "{$old['name']} · removed from the subsidy list");
       out(['ok' => true]);
   }
