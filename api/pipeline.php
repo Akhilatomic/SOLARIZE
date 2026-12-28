@@ -150,7 +150,14 @@ function handle_pipeline($a) {
       q('UPDATE projects SET stage=?, pending=?, updated=CURRENT_TIMESTAMP WHERE id=?', [$to, $pend ? json_encode($pend) : '', $p['id']]);
       step_log($p['id'], $to, mb_substr(trim((string)($in['note'] ?? '')), 0, 300));
       audit('stage', 'projects', $p['id'], $p['stage'] . ' → ' . $to . ($left ? ' (left for later: ' . implode(', ', array_map(fn($k) => $labels[$k], $left)) . ')' : ''));
-      out(['ok' => true, 'pending' => $pend, 'left' => array_map(fn($k) => $labels[$k], $left)]);
+      out(['ok' => true, 'pending' => $pend, 'left' => array_map(fn($k) => $labels[$k], $left), 'told' => stage_tell($p['id'])]); /* the next person's bell (api/stage_people.php) */
+    case 'people': /* admin: who is told at each stage (Settings › Projects) */
+      if (!is_admin()) fail('Admin only', 403);
+      out(['stages' => PIPE, 'map' => (object)stage_map(), 'users' => array_values(array_filter(owner_candidates('projects'), fn($u) => $u['role'] !== 'ba')), 'slow' => rule('slow_days')]);
+    case 'people_save': /* {map: {stage key: user id | ''}} */
+      if (!is_admin()) fail('Admin only', 403);
+      $m = []; foreach (PIPE as $s) { $u = (int)(((array)($in['map'] ?? []))[$s[0]] ?? 0); if (!$u) continue; if (!stage_ok_user($u)) fail('Choose an active person who can edit projects for “' . $s[1] . '”'); $m[$s[0]] = $u; }
+      kv_set('stage_people', $m); audit('settings', 'settings', null, 'who is told at each project stage'); out(['ok' => true, 'map' => (object)$m]);
     case 'step_done': // a step that was left for later is done now (a payment step is done by uploading its receipt)
       need('projects', true);
       $p = row('SELECT * FROM projects WHERE id=?', [(int)($in['id'] ?? 0)]); if (!$p) fail('Project not found', 404);
@@ -191,7 +198,7 @@ function handle_pipeline($a) {
       q("INSERT INTO projects(customer_id,title,kw,stage,cost,loan,engineer) VALUES(?,?,?,?,?,?,?)", [$cid, $title, $kw, 'Customer', can('finance') ? (float)($in['cost'] ?? 0) : 0, $loan, trim((string)($in['engineer'] ?? ''))]);
       $pid = (int)db()->lastInsertId(); step_log($pid, 'Customer', 'Project started'); audit('create', 'projects', $pid, $title); sv_on_pipeline($cid, $pid); /* on the pipeline → on the site survey list */
       cust_cost_to_project($cid, $pid); /* no value typed: the plant cost agreed with the customer */
-      cap_from_project($pid); cap_reconcile($cid); /* size typed: it is the customer's plant capacity; not typed: the capacity already known */
+      stage_tell($pid, true); cap_from_project($pid); cap_reconcile($cid); /* size typed: it is the customer's plant capacity; not typed: the capacity already known */
       out(['id' => $pid, 'customer_id' => $cid]);
     case 'ensure': // the customer's project, started now if there is none — recording the first payment puts the customer on the pipeline
       need('customers'); if (!can('payments', true) && !can('projects', true)) fail('Not allowed for your role', 403);
@@ -204,7 +211,7 @@ function handle_pipeline($a) {
       cust_cost_to_project($cid, $pid); /* the plant cost agreed with the customer */
       $cost = round(max(0, (float)($in['cost'] ?? 0)), 2);
       if ($cost > 0 && can('finance')) q('UPDATE projects SET cost=? WHERE id=? AND (cost IS NULL OR cost=0)', [$cost, $pid]);
-      cap_from_project($pid); cap_reconcile($cid);
+      cap_from_project($pid); cap_reconcile($cid); stage_tell($pid, true);
       out(['id' => $pid, 'created' => 1]);
     case 'dupes': // admin: list ({dry:1}) or merge untouched duplicate projects (proj_dupes)
       if (!is_admin()) fail('Not allowed for your role', 403);

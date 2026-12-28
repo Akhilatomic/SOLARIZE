@@ -2635,3 +2635,5 @@ button.nf-cn{cursor:pointer}button.nf-cn:hover{border-color:var(--blue)}.nf-cn .
 @media(max-width:560px){.nf-bar #asd{max-width:none;width:100%}}
 .i-none{background:none!important}
 .as-pp{border-top:1px solid var(--bd);padding:10px 0 12px}.as-ph{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px}.as-ph label{margin:0}.as-pc{display:flex;align-items:center;gap:10px;padding:6px 0;margin:0;font-size:var(--fs-b);color:var(--tx);cursor:pointer}.as-pc input{flex:none;width:18px;height:18px;margin:0}.as-pc small{margin-left:auto;text-align:right}.as-cm{text-align:right;font-size:var(--fs-c1);white-space:nowrap}.as-cm small{display:block}
+/* Settings › Projects: who is told at each stage */
+.stg-cards>.stg-ppl{grid-column:1/-1}.stg-sp{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:6px 28px}.stg-sp h4{margin:6px 0 4px;font-size:var(--fs-b);font-weight:600}.stg-spr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;padding:4px 0;font-size:var(--fs-c1)}.stg-spr select{margin:0}

@@ -186,6 +186,7 @@ function stgIndex() {
     ['accounts', 'stg-accat', 'Expense categories and profit', ['Default profit %']],
     ['incentives', 'stgincs', 'Incentive schemes', ['New scheme', 'Own lead rate', 'Company lead rates', 'Incentive steps', 'Sign-in notice', 'Message to staff', 'Commission']],
     ['users', 'stgusers', 'Users', ['Add a user', 'New user', 'Reset a password', 'Disable a login', 'Sign out everywhere', 'Leads access', 'Profile photo', ...Object.values(S.role_names || {})]],
+    ['projects', 'stg-people', 'Who is told at each stage', ['Project alerts', 'Responsible person', 'Stuck projects', 'Hand over']],
     ['modules', 'stg-mods', 'Modules', ['Switch off a page', 'Hide a menu item', ...STG_MODS.flatMap(([, L]) => L.map(x => x[1]))]],
     ['rules', 'stg-rules', 'Rules', Object.values(S.rule_names || {}).concat(['Document expiry', 'Recycle bin time', 'Auto Lost', 'Lead reminder', 'Feasibility validity', 'Claim unlock', 'Idle sign out', 'Auto logout'])],
     ['connect', 'stgconn', 'Connections', ['Meta lead ads', 'Facebook page', 'WhatsApp Business', 'Email addresses', 'Mailboxes']],
@@ -344,7 +345,7 @@ function stgPanes(adm) {
        <div><h4>PM Surya Ghar subsidy</h4>${num('s-r1', 'Subsidy per kW (first 2 kW) ₹', r.per_kw_first2)}${num('s-r2', '3rd kW subsidy ₹', r.third_kw)}${num('s-r3', 'Subsidy cap ₹', r.cap)}</div></div>
        ${act('<button class="btn" id="s-rates">Save rates and targets</button>')}</div></div>`,
     leads: () => `<div class="stg-cards">${list('lead_sources')}${list('lead_statuses')}</div>`,
-    projects: () => `<div class="stg-cards">${list('project_stages')}${list('subsidy_steps')}${list('kseb_items')}</div>`,
+    projects: () => `<div class="stg-cards">${adm ? '<div class="card stg-ppl" id="stg-people"><p class="mut">Loading…</p></div>' : ''}${list('project_stages')}${list('subsidy_steps')}${list('kseb_items')}</div>`,
     quotes: () => `<div class="stg-cards stg-one">${area('s-catalog', 'stg-catalog', 'Item catalog', 'One per line: description | rate', 'item|items', (S.catalog || []).map(c => String(c.desc || '').trim() + ' | ' + c.rate).join('\n'), '<button class="btn" id="s-cat">Save item catalog</button>')}${adm ? link('stg-qm', 'Quotation maker', 'Products and prices, brand pictures, the company and bank details, validity, numbering, KSEB fees, and the loan and terms wording printed on quotations.', '<button class="btn" id="stgqm" type="button"><i class="i i-gear"></i> Open Quotation maker settings</button>') : ''}</div>`,
     whatsapp: () => `<div class="stg-cards stg-one">${area('s-wa', 'stg-wa', 'Message templates', 'One per line: name :: message. These are filled in when the message is sent: <code>{name}</code> <code>{company}</code> <code>{amount}</code> <code>{quote_no}</code> <code>{date}</code>', 'template|templates', (S.wa_templates || []).map(t => t.name + ' :: ' + t.text).join('\n'), '<button class="btn" id="s-wab">Save message templates</button>')}${adm ? link('stg-wac', 'Business number', 'The WhatsApp Business number, its access token and the webhook are set up on the WhatsApp page.', '<a class="btn sec" href="#/whatsapp">Open WhatsApp setup</a>') : ''}</div>`,
     prices: () => `<section class="acx-setpl"><div id="acx_setpl"><p class="mut">Loading…</p></div></section>`,
@@ -377,6 +378,16 @@ function stgPanes(adm) {
     data: () => `<div id="stgdata"><p class="mut">Loading…</p></div>`,
   };
 }
+/* Settings › Projects: who gets the bell and phone alert when a project reaches a stage, or stays there too long (api/stage_people.php) */
+async function stgPeople(box) {
+  const d = await api('pipeline', 'people'), who = k => +(d.map[k] || 0), names = ['Registration', 'Execution', 'Closure'];
+  const sel = (k, v, l) => `<select data-sp="${k}" aria-label="${esc(l)}"><option value="">Project person</option>${d.users.map(u => `<option value="${+u.id}" ${+u.id === v ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>`;
+  box.innerHTML = `<h3>Who is told at each stage</h3><p class="stg-hint">When a project reaches a stage, this person gets a bell and phone alert that it is their turn. They are reminded if it stays there more than ${+d.slow} days (Settings › Rules).</p>
+    <div class="stg-sp">${[1, 2, 3].map(n => `<div><h4>${names[n - 1]}</h4>${d.stages.filter(s => s[2] === n).map(s => `<div class="stg-spr"><span>${esc(s[1])}</span>${sel(s[0], who(s[0]), s[1])}</div>`).join('')}</div>`).join('')}</div>
+    <p class="stg-hint">“Project person” is the one under Project execution on the customer, else the customer’s owner, else the admin.</p><div class="stg-act"><button class="btn" id="s-ppl">Save people</button></div>`;
+  $('#s-ppl', box).onclick = async e => { const b = e.currentTarget, map = {}; $$('[data-sp]', box).forEach(x => { if (x.value) map[x.dataset.sp] = +x.value; }); b.disabled = true;
+    try { await api('pipeline', 'people_save', { map }); toast('Saved. The next person is told when a project moves.'); } catch (x) { } b.disabled = false; };
+}
 async function pgSettings() {
   const adm = ME.role === 'admin';
   const tabs = STG_TABS.filter(t => t[5] === 'adm' ? adm : t[5] === 'acc' ? canR('accounts') : true), has = id => tabs.some(t => t[0] === id);
@@ -398,7 +409,7 @@ async function pgSettings() {
     company: () => { later('stgbank', b => stgBank(b, adm), 'The bank account'); swpInit(adm); },
     prices: () => later('acx_setpl', typeof acMaterials === 'function' && acMaterials, 'The price list'), /* its own permission (accounts), not the admin's */
     tpls: () => later('acx_settp', typeof acTemplates === 'function' && acTemplates, 'The templates'),
-    access: () => drawAccess(), hr: () => drawHrSettings(),
+    access: () => drawAccess(), hr: () => drawHrSettings(), projects: () => { if (adm) later('stg-people', stgPeople, 'The people for each stage'); },
     users: () => usersPanel($('#stgusers')), data: () => systemPanel($('#stgdata'), true), connect: () => stgConnect($('#stgconn')), incentives: () => stgIncSchemes($('#stgincs')),
   };
   /* text boxes grow with their lines, so a whole list is in view; the count beside the title follows */
