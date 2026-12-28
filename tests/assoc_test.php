@@ -62,11 +62,23 @@ $r = call($admin, 'associates', 'save', ['name' => 'By Hand', 'phone' => '+91 90
 $a2 = (int)(call($admin, 'associates', 'save', ['name' => 'By Hand', 'phone' => '9000077704'])['id'] ?? 0); chk($a2 && $find($admin, 'By Hand')['status'] === 'New', 'one can be added by hand');
 chk(call($s1, 'associates', 'delete', ['id' => $a2])['_code'] === 403 && call($s1, 'associates', 'back', ['id' => $a1])['_code'] === 403 && call($admin, 'associates', 'back', ['id' => $a2])['_code'] === 400, "staff cannot delete or move one back; no way back to Leads without a lead");
 
+/* status, follow-up and remarks from the page */
+$up = fn($o, $who = null) => call($who ?? $admin, 'associates', 'update', ['id' => $a1] + $o); $tm = date('Y-m-d', time() + 86400 * 2);
+chk($up(['status' => 'Onboarding pending'])['_code'] === 200 && ($x = $find($admin, 'Asha Signup'))['status'] === 'Onboarding pending' && $x['phone'] === '9000077701', 'status Onboarding pending; nothing else changes');
+chk($up(['status' => 'Whatever'])['_code'] === 400 && $up(['followup' => '2020-01-01'])['_code'] === 400 && $up(['followup' => '2027-02-31'])['_code'] === 400 && $up(['remark' => ' '])['_code'] === 400, 'a wrong status, a past or wrong date or an empty remark is refused');
+chk($up(['followup' => $tm, 'remark' => 'Will send ID proof'])['_code'] === 200 && ($x = $find($admin, 'Asha Signup'))['followup'] === $tm && $x['remark'] === 'Will send ID proof', 'follow-up day and remark show on the list');
+$g = call($admin, 'associates', 'get', null, "&id=$a1")['log'] ?? []; chk(count($g) === 3 && $g[0]['kind'] === 'remark' && $g[1]['text'] === 'Active → Onboarding pending' && $g[1]['user'] === 'Boss', 'the history keeps every remark and status change');
+chk($up(['followup' => ''])['_code'] === 200 && $find($admin, 'Asha Signup')['followup'] === '', 'the follow-up can be removed');
+chk($up(['remark' => 'x'], $s1)['_code'] === 403 && call($s1, 'associates', 'get', null, "&id=$a1")['_code'] === 403, 'staff cannot read or change it');
+$w = (int)($web(['id' => 'w-assoc-test-0003', 'name' => 'Waiting One', 'phone' => '9000077709'] + $p)['lead_id'] ?? 0); $wt = fn() => array_column(call($admin, 'associates', 'list')['waiting'] ?? [], 'id');
+chk(in_array($w, array_map('intval', $wt()), true) && !in_array($l1, array_map('intval', $wt()), true) && !in_array($l0, array_map('intval', $wt()), true), 'only sign-ups not converted yet are waiting'); $db->exec("DELETE FROM leads WHERE id=$w");
+
 /* back, delete, restore */
 chk(call($admin, 'associates', 'back', ['id' => $a1])['_code'] === 200 && $inLeads($s1, $l1) && $lead($l1)['status'] === 'Contacted' && $find($admin, 'Asha Signup') === null, 'moved back to Leads');
-$a3 = (int)call($admin, 'associates', 'save', $f)['id']; call($admin, 'associates', 'delete', ['id' => $a3]);
+$a3 = (int)call($admin, 'associates', 'save', $f)['id']; call($admin, 'associates', 'update', ['id' => $a3, 'remark' => 'kept']); call($admin, 'associates', 'delete', ['id' => $a3]);
 chk($lead($l1)['status'] === 'Lost' && !(int)$lead($l1)['assoc_id'] && $find($admin, 'Asha Signup') === null, 'deleted: the enquiry goes to Lost leads');
 $t = (int)$db->query("SELECT id FROM trash WHERE kind='Business associate' ORDER BY id DESC LIMIT 1")->fetchColumn(); call($admin, 'trash', 'restore', ['id' => $t]);
 chk($find($admin, 'Asha Signup') !== null && (int)$lead($l1)['assoc_id'] === $a3 && !$inLeads($s1, $l1), 'restored from the Recycle bin: back on the page and off Leads');
+chk($find($admin, 'Asha Signup')['remark'] === 'kept', 'with its remarks');
 if ($old !== false) $db->prepare("INSERT OR REPLACE INTO settings(k,v) VALUES('web_cfg',?)")->execute([$old]);
 echo "\n$pass passed, $fail failed\n"; exit($fail ? 1 : 0);

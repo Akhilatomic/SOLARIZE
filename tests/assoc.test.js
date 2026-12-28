@@ -10,3 +10,8 @@ test('the list filters by status and search', () => {
   const L = [{ name: 'Anu', status: 'New', district: 'Kollam' }, { name: 'Biju', status: 'Active', profession: 'Plumber' }];
   assert.equal(ASSOC.filter(L, '', '').length, 2); assert.equal(ASSOC.filter(L, 'Active', '')[0].name, 'Biju'); assert.equal(ASSOC.filter(L, '', 'koll')[0].name, 'Anu'); assert.equal(ASSOC.filter(L, 'New', 'plumb').length, 0);
 });
+test('follow-ups that are due come first', () => {
+  const L = [{ name: 'A', status: 'New' }, { name: 'B', status: 'Onboarding pending', followup: '2026-12-28' }, { name: 'C', status: 'Active', followup: '2026-12-20' }, { name: 'D', status: 'Not active', followup: '2026-12-20' }, { name: 'E', status: 'New', followup: '2027-01-05', district: 'Kollam' }];
+  assert.equal(ASSOC.filter(L, '', '', '', '2026-12-28').map(r => r.name).join(''), 'CBADE'); assert.equal(ASSOC.filter(L, 'due', '', '', '2026-12-28').length, 2);
+  assert.equal(ASSOC.filter(L, '', '', 'Kollam', '2026-12-28').length, 1); assert.ok('Onboarding pending' in ASSOC.CLS);
+});

@@ -2,17 +2,23 @@
 // as a lead and is moved here with Leads › ⋯ › Convert to Business Associate; others are added by hand.
 /* Pure rules (Node-tested in tests/assoc.test.js) */
 const ASSOC = {
-  CLS: { New: 'b', Contacted: 'y', Active: 'g', 'Not active': '' },
+  CLS: { New: 'b', Contacted: 'c', 'Onboarding pending': 'y', Active: 'g', 'Not active': '' },
   DIST: ['Thiruvananthapuram', 'Kollam', 'Pathanamthitta', 'Alappuzha', 'Kottayam', 'Idukki', 'Ernakulam', 'Thrissur', 'Palakkad', 'Malappuram', 'Kozhikode', 'Wayanad', 'Kannur', 'Kasaragod'],
   /* the answers of a website form as the lead's notes hold them ("District: Kollam"), by label */
   answer(notes, ...labels) { for (const l of labels) { const m = new RegExp('^' + l + ':[ \\t]*(.+)$', 'im').exec(String(notes || '')); if (m) return m[1].trim(); } return ''; },
   /* the form's first values when a lead is converted */
   fromLead(l) { const n = l.notes; return { lead_id: l.id, name: l.name || '', phone: l.phone || '', email: l.email || '', district: this.answer(n, 'District'), place: l.city || l.location || '', profession: this.answer(n, 'Profession', 'Occupation', 'Current work'), status: 'New', owner_id: l.assigned_to || 0, enquiry: n || '' }; },
-  filter(rows, st, q) { const t = String(q || '').trim().toLowerCase(); return rows.filter(r => (!st || r.status === st) && (!t || [r.name, r.phone, r.email, r.district, r.place, r.profession, r.note, r.owner_name].join(' ').toLowerCase().includes(t))); }
+  due(r, today) { return !!r.followup && r.status !== 'Not active' && r.followup <= today; },
+  /* st = a status, 'due' = follow-up today or late, '' = all; people to follow up now come first, the rest newest first */
+  filter(rows, st, q, dist, today) {
+    const t = String(q || '').trim().toLowerCase();
+    const L = rows.filter(r => (!st || (st === 'due' ? this.due(r, today) : r.status === st)) && (!dist || r.district === dist) && (!t || [r.name, r.phone, r.email, r.district, r.place, r.profession, r.note, r.remark, r.owner_name].join(' ').toLowerCase().includes(t)));
+    return L.map((r, i) => [this.due(r, today) ? r.followup : '9', i, r]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]).map(x => x[2]);
+  }
 };
 if (typeof module !== 'undefined') module.exports = { ASSOC };
 
-const ASQ = { st: '', q: '' };
+const ASQ = { st: '', q: '', dist: '' };
 /* The form: x = a row of the page, a lead ({lead: l}) to convert, or nothing to add by hand. meta = {staff, logins} (admin). Gives true when saved. */
 async function assocBox(x, meta) {
   let l = x && x.lead;
@@ -34,35 +40,75 @@ async function assocBox(x, meta) {
       b.disabled = true; try { await api('associates', 'save', { ...o, id: r.id || 0, lead_id: r.id ? 0 : r.lead_id || 0 }); end(true); m.remove(); toast(l ? `${o.name.trim()} is now on the Business Associates page` : 'Saved'); } catch (x2) { b.disabled = false; } };
   });
 }
+/* the status pill is a button: click it to choose another one */
+const asPill = r => `<button type="button" class="pill as-st ${ASSOC.CLS[r.status] || ''}" data-st title="Change the status" aria-haspopup="menu">${esc(r.status)}<i class="i i-chev"></i></button>`;
+const asFollow = r => r.followup ? `<span class="${ASSOC.due(r, today()) ? 'nf-due' : ''}">${r.followup === today() ? 'Today' : esc(dshort(r.followup))}</span>` : '<span class="mut">—</span>';
+async function asSet(r, o, msg) { await api('associates', 'update', { id: r.id, ...o }); Object.assign(r, o); toast(msg); }
+/* One associate: contact, status, next follow-up, remarks with the history, what they wrote on the website */
+async function assocView(r, d, reload) {
+  const m = modal(`<h2 class="u-mt0">${esc(r.name)}</h2><p class="mut u-mtn6">${esc([r.profession, r.place, r.district].filter(Boolean).join(' · ') || 'Business Associate')}</p>
+    <div class="bar as-do">${r.phone ? `<a class="btn" href="tel:${esc(r.phone)}"><i class="i i-phone"></i> ${esc(r.phone)}</a><button class="btn sec" id="avwa"><i class="i i-whatsapp"></i> WhatsApp</button>` : ''}${r.email ? `<a class="btn sec" href="mailto:${esc(r.email)}"><i class="i i-mail"></i> Email</a>` : ''}<span class="sp"></span><button class="btn sec" id="aved"><i class="i i-pencil"></i> Edit</button></div>
+    <label>Status</label><div class="as-steps" role="group" aria-label="Status">${d.statuses.map(s => `<button type="button" data-s="${esc(s)}"><i class="sdy-dot ${ASSOC.CLS[s]}"></i>${esc(s)}</button>`).join('')}</div>
+    <div class="two"><div><label for="avfu">Next follow-up</label><div class="as-fu"><input type="date" id="avfu" min="${today()}" value="${esc(r.followup || '')}"><button type="button" class="btn sec sm" id="avfx">Clear</button></div></div>
+     <div><label>Handled by</label><p class="as-v">${esc(r.owner_name || '—')}${+r.user_id ? ` <span class="mut">· ${+r.n_cust || 0} customer${+r.n_cust === 1 ? '' : 's'} brought</span>` : ''}</p></div></div>
+    ${r.note ? `<label>Note</label><p class="as-v as-enq">${esc(r.note)}</p>` : ''}
+    <label for="avrm">Remarks</label><textarea id="avrm" rows="2" maxlength="1000" ${SPELL} placeholder="e.g. Called today. Will send ID proof on Monday."></textarea><div class="bar u-mt12"><button class="btn sm" id="avrs">Add remark</button></div>
+    <div class="sdy-rml" id="avlog"><p class="mut">Loading…</p></div>
+    ${r.enquiry ? `<details class="morebox"><summary><i class="i i-chev"></i><b>Website enquiry</b><small>What they wrote</small></summary><p class="as-enq">${esc(r.enquiry)}</p></details>` : ''}`);
+  let changed = false; new MutationObserver((_, o) => { if (!m.isConnected) { o.disconnect(); if (changed) reload(); } }).observe(document.body, { childList: true });
+  const steps = () => $$('[data-s]', m).forEach(b => { const on = b.dataset.s === r.status; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const fu = () => { const i = $('#avfu', m); i.classList.toggle('as-late', ASSOC.due(r, today())); $('#avfx', m).hidden = !r.followup; };
+  const log = async () => { const L = (await api('associates', 'get', undefined, '&id=' + r.id)).log; if (!m.isConnected) return;
+    $('#avlog', m).innerHTML = L.map(x => `<div class="sdy-rmi"><p${x.kind === 'status' ? ' class="mut"' : ''}>${esc(x.text)}</p><small class="mut">${esc(x.user)} · ${sdyWhen(x.created)}</small></div>`).join('') || '<p class="mut">No remarks yet.</p>'; };
+  steps(); fu(); log();
+  if ($('#avwa', m)) $('#avwa', m).onclick = () => { m.remove(); waOpen({ name: r.name, phone: r.phone, lead_id: r.lead_id || undefined }); };
+  $('#aved', m).onclick = async () => { changed = false; m.remove(); await assocBox(r, d); reload(); };
+  $$('[data-s]', m).forEach(b => b.onclick = async () => { if (b.dataset.s === r.status) return; try { await asSet(r, { status: b.dataset.s }, 'Status: ' + b.dataset.s); changed = true; steps(); fu(); log(); } catch (e) { } });
+  $('#avfu', m).onchange = async e => { const v = e.target.value; try { await asSet(r, { followup: v }, v ? 'Follow up on ' + dshort(v) : 'Follow-up removed'); changed = true; } catch (x) { e.target.value = r.followup || ''; } fu(); };
+  $('#avfx', m).onclick = async () => { try { await asSet(r, { followup: '' }, 'Follow-up removed'); changed = true; $('#avfu', m).value = ''; fu(); } catch (e) { } };
+  $('#avrs', m).onclick = async e => { const t = $('#avrm', m), v = t.value.trim(), b = e.currentTarget; if (!v) return sayBad('Type the remark'); b.disabled = true;
+    try { await asSet(r, { remark: v }, 'Remark added'); changed = true; t.value = ''; log(); } catch (x) { } b.disabled = false; };
+}
 async function pgAssociates() {
-  const d = await api('associates', 'list'), all = d.rows, w = true, adm = true, n = s => all.filter(r => !s || r.status === s).length;
-  $('#main').innerHTML = `<div class="bar pghd"><div><div class="mut pghd-s">People who bring us customers. Website sign-ups arrive in Leads: open the ⋯ menu there and choose “Convert to Business Associate”.</div></div><span class="sp"></span>${w ? '<button class="btn" id="asnew"><i class="i i-plus"></i> Add associate</button>' : ''}</div>
-    <div class="bar nf-bar"><div class="tabs u-m0">${['', ...d.statuses].map(s => `<button data-ast="${esc(s)}" class="${ASQ.st === s ? 'on' : ''}">${s || 'All'} (${n(s)})</button>`).join('')}</div><input id="asq" class="as-q" placeholder="Search name, phone, district, profession…" value="${esc(ASQ.q)}"></div>
-    <div class="card tw u-p0"><table id="ast" data-min="900"></table></div>`;
+  const d = await api('associates', 'list'), all = d.rows, wait = d.waiting || [], td = today(), n = s => ASSOC.filter(all, s, '', '', td).length;
+  const dists = [...new Set(all.map(r => r.district).filter(Boolean))].sort(); if (!dists.includes(ASQ.dist)) ASQ.dist = '';
+  const tile = (s, l, dot) => `<button type="button" class="sdy-t${ASQ.st === s ? ' on' : ''}" data-ast="${esc(s)}" aria-pressed="${ASQ.st === s}"><b></b><span>${dot === undefined ? '' : `<i class="sdy-dot ${dot}"></i>`}${esc(l)}</span></button>`;
+  $('#main').innerHTML = `<div class="bar pghd"><div><div class="mut pghd-s">People who bring us customers</div></div><span class="sp"></span><button class="btn" id="asnew"><i class="i i-plus"></i> Add associate</button></div>
+    <div class="sdy-tiles as-tiles">${tile('', 'All')}${d.statuses.map(s => tile(s, s, ASSOC.CLS[s])).join('')}${tile('due', 'Follow up now', 'r')}</div>
+    ${wait.length ? `<div class="card as-wait"><h3>New website sign-ups <span class="pill b">${wait.length}</span></h3>${wait.slice(0, 5).map((l, i) => `<div class="as-w"><div><b>${esc(l.name)}</b><small class="mut">${esc([l.phone, ASSOC.answer(l.notes, 'Profession'), ASSOC.answer(l.notes, 'District'), dshort(l.created)].filter(Boolean).join(' · '))}</small></div><button class="btn sec sm" data-wv="${i}">View</button><button class="btn sm" data-wc="${i}">Convert</button></div>`).join('')}${wait.length > 5 ? `<a href="#/leads">and ${wait.length - 5} more in Leads</a>` : ''}</div>` : ''}
+    <div class="bar nf-bar"><input id="asq" class="as-q" type="search" placeholder="Search name, phone, profession, remark…" value="${esc(ASQ.q)}">${dists.length > 1 ? `<select id="asd" title="District"><option value="">All districts</option>${dists.map(x => `<option ${ASQ.dist === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : ''}</div>
+    <div class="card tw u-p0"><table id="ast" data-min="980"></table></div>`;
   const reload = () => { if (location.hash.startsWith('#/associates')) return pgAssociates(); }, dash = v => v ? esc(v) : '<span class="mut">—</span>';
   const draw = () => {
-    const rows = ASSOC.filter(all, ASQ.st, ASQ.q);
-    $('#ast').innerHTML = `<thead><tr><th>Associate</th><th>District and town</th><th>Profession</th><th>Status</th><th>Customers</th>${adm ? '<th>Handled by</th>' : ''}<th>Added</th><th class="right" aria-label="Actions"></th></tr></thead><tbody>${rows.map(r => `<tr data-i="${all.indexOf(r)}">
-      <td><b class="as-nm" role="button" tabindex="0">${esc(r.name)}</b>${r.lead_id && isWebSrc(r.source) ? ' <i class="i i-globe webi" role="img" aria-label="From the website" title="From the website"></i>' : ''}<br>${r.phone ? `<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : '<small class="mut">No mobile number yet</small>'}${r.email ? `<br><small class="mut">${esc(r.email)}</small>` : ''}</td>
-      <td>${dash(r.district)}${r.place ? `<br><small class="mut">${esc(r.place)}</small>` : ''}</td><td>${dash(r.profession)}</td><td>${pill(r.status, ASSOC.CLS[r.status])}</td>
-      <td>${+r.user_id ? `${+r.n_cust || 0}<br><small class="mut">CRM login</small>` : '<span class="mut">—</span>'}</td>${adm ? `<td>${dash(r.owner_name)}</td>` : ''}<td>${r.created ? dmy(r.created) : '<span class="mut">—</span>'}</td>
-      <td class="nf-act">${w ? '<button class="ib" data-more title="More" aria-label="More actions"><i class="i i-dots"></i></button>' : ''}</td></tr>`).join('')
-      || `<tr><td colspan="${adm ? 8 : 7}" class="mut">${all.length ? 'Nothing here' : 'No associates yet.'}</td></tr>`}</tbody>`;
-    $$('#ast tr[data-i]').forEach(tr => { const r = all[+tr.dataset.i], nm = $('.as-nm', tr), b = $('[data-more]', tr); if (!w) return;
-      nm.onclick = () => act('ed', r); nm.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nm.click(); } };
-      b.onclick = () => popMenu(b, [['ed', 'pencil', 'Edit details'], r.phone ? ['wa', 'whatsapp', 'WhatsApp'] : null, r.lead_id ? ['vw', 'eye', 'Open the enquiry'] : null, r.lead_id ? ['back', 'undo', 'Move back to Leads'] : null, +r.id ? ['del', 'trash', 'Delete'] : null], a => act(a, r)); });
+    $$('[data-ast]').forEach(b => { const on = b.dataset.ast === ASQ.st; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); $('b', b).textContent = n(b.dataset.ast); });
+    const rows = ASSOC.filter(all, ASQ.st, ASQ.q, ASQ.dist, td);
+    $('#ast').innerHTML = `<thead><tr><th>Associate</th><th>Place</th><th>Status</th><th>Follow-up</th><th>Last remark</th><th>Customers</th><th>Handled by</th><th class="right" aria-label="Actions"></th></tr></thead><tbody>${rows.map(r => `<tr data-i="${all.indexOf(r)}">
+      <td><b class="as-nm" role="button" tabindex="0">${esc(r.name)}</b>${r.lead_id && isWebSrc(r.source) ? ' <i class="i i-globe webi" role="img" aria-label="From the website" title="From the website"></i>' : ''}<br><small class="mut">${esc(r.profession || (r.phone ? '' : 'Details not filled in yet'))}</small></td>
+      <td>${dash(r.district)}${r.place ? `<br><small class="mut">${esc(r.place)}</small>` : ''}</td><td>${asPill(r)}</td><td>${asFollow(r)}</td><td><span class="as-rm" title="${esc(r.remark || '')}">${dash(r.remark)}</span></td>
+      <td>${+r.user_id ? `${+r.n_cust || 0}` : '<span class="mut">—</span>'}</td><td>${dash(r.owner_name)}</td>
+      <td class="nf-act">${r.phone ? `<a class="ib" href="tel:${esc(r.phone)}" title="Call ${esc(r.phone)}" aria-label="Call ${esc(r.name)}"><i class="i i-phone"></i></a><button class="ib" data-wa title="WhatsApp" aria-label="WhatsApp ${esc(r.name)}"><i class="i i-whatsapp"></i></button>` : ''}<button class="ib" data-more title="More" aria-label="More actions"><i class="i i-dots"></i></button></td></tr>`).join('')
+      || `<tr><td colspan="8" class="mut">${all.length ? 'Nobody here' : 'No associates yet. Website sign-ups show at the top of this page; others can be added by hand.'}</td></tr>`}</tbody>`;
+    $$('#ast tr[data-i]').forEach(tr => { const r = all[+tr.dataset.i], nm = $('.as-nm', tr), b = $('[data-more]', tr), st = $('[data-st]', tr);
+      nm.onclick = () => act('vw', r); nm.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nm.click(); } };
+      if ($('[data-wa]', tr)) $('[data-wa]', tr).onclick = () => act('wa', r);
+      st.onclick = () => +r.id ? popMenu(st, d.statuses.map(s => [s, s === r.status ? 'check' : 'none', s]), async s => { if (s === r.status) return; try { await asSet(r, { status: s }, `${r.name}: ${s}`); draw(); } catch (e) { } }) : act('ed', r);
+      b.onclick = () => popMenu(b, [+r.id ? ['vw', 'eye', 'Open'] : null, ['ed', 'pencil', 'Edit details'], r.lead_id ? ['en', 'file', 'Open the enquiry'] : null, r.lead_id ? ['back', 'undo', 'Move back to Leads'] : null, +r.id ? ['del', 'trash', 'Delete'] : null], a => act(a, r)); });
     fitSoon();
   };
   const act = async (a, r) => {
-    if (a === 'ed') { if (await assocBox(r, d)) reload(); return; }
+    if (a === 'vw' && +r.id) return assocView(r, d, reload);
+    if (a === 'ed' || a === 'vw') { if (await assocBox(r, d)) reload(); return; }
     if (a === 'wa') return waOpen({ name: r.name, phone: r.phone, lead_id: r.lead_id || undefined });
-    if (a === 'vw') return leadModal(r.lead_id);
+    if (a === 'en') return leadModal(r.lead_id);
     if (a === 'back' && !await ask(`Move ${r.name} back to Leads?`)) return;
     if (a === 'del' && !await ask(`Delete ${r.name} from Business Associates?\n\nIt goes to the Recycle bin.${r.lead_id ? ' The enquiry goes to Lost leads.' : ''}`)) return;
     try { await api('associates', a === 'back' ? 'back' : 'delete', { id: r.id }); toast(a === 'back' ? `${r.name} is back in Leads` : 'Deleted'); reload(); } catch (e) { }
   };
   draw();
-  if ($('#asnew')) $('#asnew').onclick = async () => { if (await assocBox(null, d)) reload(); };
-  $$('[data-ast]').forEach(b => b.onclick = () => { ASQ.st = b.dataset.ast; $$('[data-ast]').forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  $('#asnew').onclick = async () => { if (await assocBox(null, d)) reload(); };
+  $$('[data-wv]').forEach(b => b.onclick = () => leadModal(wait[+b.dataset.wv].id));
+  $$('[data-wc]').forEach(b => b.onclick = async () => { if (await assocBox({ lead: wait[+b.dataset.wc] }, d)) reload(); });
+  $$('[data-ast]').forEach(b => b.onclick = () => { ASQ.st = b.dataset.ast; draw(); });
   $('#asq').oninput = debounce(() => { ASQ.q = $('#asq') ? $('#asq').value : ''; if ($('#ast')) draw(); }, 120);
+  if ($('#asd')) $('#asd').onchange = e => { ASQ.dist = e.target.value; draw(); };
 }

@@ -4,10 +4,11 @@
    The lead itself is kept (leads.assoc_id = the associate), so its enquiry text, remarks and history stay and it can go back to Leads.
    Admin only (owner, 2026-12-28 "visible only to admin"): the page, its menu and Convert to Business Associate; owner_id = who handles them. user_id links the person's own CRM login, if they have one: the page then counts their customers. */
 
-const ASSOC_STATUSES = ['New', 'Contacted', 'Active', 'Not active'];
+const ASSOC_STATUSES = ['New', 'Contacted', 'Onboarding pending', 'Active', 'Not active'];
 const ASSOC_F = ['name' => 120, 'phone' => 40, 'email' => 120, 'district' => 60, 'place' => 120, 'profession' => 120, 'note' => 1000];
 
 function assoc_note($lid, $text) { if ($lid) q("INSERT INTO notes(entity,entity_id,text,user) VALUES('leads',?,?,?)", [(int)$lid, $text, $_SESSION['name'] ?? '']); }
+function assoc_log($id, $kind, $text) { q('INSERT INTO assoc_log(assoc_id,kind,text,user) VALUES(?,?,?,?)', [(int)$id, $kind, $text, $_SESSION['name'] ?? '']); }
 function assoc_row($id) { $a = row('SELECT a.* FROM associates a WHERE a.id=?', [(int)$id]); if (!$a) fail('Not found', 404); return $a; }
 /* another associate with this phone number (last 10 digits), or null */
 function assoc_same($phone, $id) {
@@ -19,8 +20,8 @@ function assoc_same($phone, $id) {
 function assoc_remove($a, $leadStatus) {
   $lids = array_map('intval', array_column(rows('SELECT id FROM leads WHERE assoc_id=?', [$a['id']]), 'id'));
   db()->exec('BEGIN IMMEDIATE');
-  trash_put('Business associate', $a['name'] . ($a['phone'] ? ' · ' . $a['phone'] : ''), [['associates', 'id=?', [$a['id']]]], [], $lids ? [['leads', 'assoc_id', (int)$a['id'], $lids]] : []);
-  q('DELETE FROM associates WHERE id=?', [$a['id']]);
+  trash_put('Business associate', $a['name'] . ($a['phone'] ? ' · ' . $a['phone'] : ''), [['associates', 'id=?', [$a['id']]], ['assoc_log', 'assoc_id=?', [$a['id']]]], [], $lids ? [['leads', 'assoc_id', (int)$a['id'], $lids]] : []);
+  q('DELETE FROM associates WHERE id=?', [$a['id']]); q('DELETE FROM assoc_log WHERE assoc_id=?', [$a['id']]);
   foreach ($lids as $l) { q("UPDATE leads SET assoc_id=0, status=?, claimed_at=CASE WHEN assigned_to>0 THEN ? ELSE claimed_at END, updated=CURRENT_TIMESTAMP WHERE id=?", [$leadStatus, gmdate('Y-m-d H:i:s'), $l]);
     assoc_note($l, $leadStatus === 'Lost' ? 'Deleted from Business Associates — marked Lost' : 'Moved back to Leads from Business Associates'); }
   db()->exec('COMMIT');
@@ -32,17 +33,37 @@ function handle_associates($a) {
   $in = body();
   switch ($a) {
     case 'list':
-      $rs = rows("SELECT a.*, u.name owner_name, b.name login_name, l.notes enquiry, l.source,
+      $rs = rows("SELECT a.*, (SELECT text FROM assoc_log g WHERE g.assoc_id=a.id AND g.kind='remark' ORDER BY g.id DESC LIMIT 1) remark, u.name owner_name, b.name login_name, l.notes enquiry, l.source,
           CASE WHEN a.user_id>0 THEN (SELECT COUNT(*) FROM customers c WHERE c.owner_id=a.user_id) END n_cust
         FROM associates a LEFT JOIN users u ON u.id=a.owner_id LEFT JOIN users b ON b.id=a.user_id LEFT JOIN leads l ON l.id=a.lead_id ORDER BY a.id DESC");
       $o = ['rows' => $rs, 'statuses' => ASSOC_STATUSES];
+      /* website sign-ups still on the Leads page: converted from here too */
+      $o['waiting'] = rows("SELECT l.id, l.name, l.phone, l.email, l.city, l.location, l.notes, l.assigned_to, l.created, u.name owner_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to
+        WHERE l.web_kind='associate' AND COALESCE(l.assoc_id,0)=0 AND COALESCE(l.customer_id,0)=0 AND l.status NOT IN ('Won','Lost') ORDER BY l.id DESC LIMIT 200");
       $o['staff'] = rows("SELECT id, name FROM users WHERE active=1 AND role<>'ba' ORDER BY name COLLATE NOCASE");
       $o['logins'] = rows("SELECT id, name, active FROM users WHERE role='ba' ORDER BY name COLLATE NOCASE");
       /* people who already have a Business Associate login but no row here yet: shown too, saved as a row when edited (id 0) */
       foreach (rows("SELECT u.id, u.name, (SELECT COUNT(*) FROM customers c WHERE c.owner_id=u.id) n FROM users u WHERE u.role='ba' AND u.active=1 AND NOT EXISTS(SELECT 1 FROM associates a WHERE a.user_id=u.id) ORDER BY u.name COLLATE NOCASE") as $b)
-        $o['rows'][] = array_fill_keys(array_keys(ASSOC_F), '') + ['id' => 0, 'status' => 'Active', 'user_id' => (int)$b['id'], 'login_name' => $b['name'], 'n_cust' => (int)$b['n'], 'owner_id' => 0, 'owner_name' => '', 'lead_id' => 0, 'enquiry' => '', 'created' => ''];
+        $o['rows'][] = array_fill_keys(array_keys(ASSOC_F), '') + ['id' => 0, 'status' => 'Active', 'user_id' => (int)$b['id'], 'login_name' => $b['name'], 'n_cust' => (int)$b['n'], 'owner_id' => 0, 'owner_name' => '', 'lead_id' => 0, 'enquiry' => '', 'created' => '', 'followup' => '', 'remark' => ''];
       foreach ($o['rows'] as &$r) if (!$r['id']) $r['name'] = $r['login_name']; unset($r);
       out($o);
+    case 'get': /* one associate's remarks and status changes, newest first */
+      $r = assoc_row($_GET['id'] ?? 0); out(['log' => rows('SELECT id, kind, text, user, created FROM assoc_log WHERE assoc_id=? ORDER BY id DESC LIMIT 200', [$r['id']])]);
+    /* update {id, status?, followup? ('' = none), remark?}: only what is sent changes */
+    case 'update':
+      $r = assoc_row($in['id'] ?? 0); $set = []; $what = [];
+      if (array_key_exists('status', $in) && $in['status'] !== $r['status']) { if (!in_array($in['status'], ASSOC_STATUSES, true)) fail('Choose a status'); $set['status'] = $in['status']; $what[] = $r['status'] . ' → ' . $in['status']; }
+      if (array_key_exists('followup', $in) && (string)$in['followup'] !== (string)$r['followup']) { $f = trim((string)$in['followup']);
+        if ($f !== '' && (!preg_match('/^(\d{4})-(\d\d)-(\d\d)$/', $f, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1]))) fail('Choose a date');
+        if ($f !== '' && $f < date('Y-m-d')) fail('The follow-up day has already passed');
+        $set['followup'] = $f; $what[] = $f === '' ? 'follow-up removed' : 'follow-up on ' . date('d-m-Y', strtotime($f)); }
+      $t = array_key_exists('remark', $in) ? mb_substr(trim((string)$in['remark']), 0, 1000) : null; if ($t === '') fail('Type the remark'); if ($t !== null) $what[] = 'remark';
+      if (!$what) out(['ok' => true, 'same' => 1]);
+      db()->exec('BEGIN IMMEDIATE');
+      if ($set) q('UPDATE associates SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($set))) . ', updated=CURRENT_TIMESTAMP WHERE id=?', [...array_values($set), $r['id']]);
+      if (isset($set['status'])) { assoc_log($r['id'], 'status', $what[0]); assoc_note($r['lead_id'], 'Business Associate: ' . $what[0]); }
+      if ($t !== null) assoc_log($r['id'], 'remark', $t);
+      db()->exec('COMMIT'); audit('update', 'associates', $r['id'], $r['name'] . ' · ' . implode(', ', $what)); out(['ok' => true]);
     /* save {id, lead_id, name, phone, email, district, place, profession, status, note, owner_id, user_id}: lead_id with no id = convert
        that lead; no id and no lead = added by hand */
     case 'save':
@@ -76,6 +97,7 @@ function handle_associates($a) {
           assoc_note($lid, 'Converted to Business Associate');
         }
       }
+      if ($old && $old['status'] !== $v['status']) assoc_log($id, 'status', $old['status'] . ' → ' . $v['status']);
       if ($old && $old['status'] !== $v['status']) assoc_note($old['lead_id'], 'Business Associate: ' . $old['status'] . ' → ' . $v['status']);
       db()->exec('COMMIT');
       audit($old ? 'update' : ($lid ? 'assoc_convert' : 'create'), 'associates', $id, $v['name']);
