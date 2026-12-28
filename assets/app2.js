@@ -371,7 +371,7 @@ function stgPanes(adm) {
        <div><h4>KSEB feasibility</h4>${rn('feas_valid_days', 'A feasibility payment is valid for (days)')}${rn('feas_alert_days', 'Warn this many days before it runs out')}</div>
        <div><h4>Customers list</h4>${rn('slow_days', 'Marked slow after more than this many days in one stage')}</div>
        <div><h4>Sign-in</h4>${rn('idle_min', 'Sign out after no activity for (minutes)')}</div></div>
-       <p class="stg-hint" style="margin:14px 0 0">Tax bills, warranty cards and the approved quotation are always kept until someone deletes them. A new keeping time applies to documents already uploaded; a paper made in the CRM keeps the time it was saved with.</p>
+       <p class="stg-hint" style="margin:14px 0 0">While a customer’s project is running nothing is deleted by age: the days start when it is completed. Tax bills, warranty cards and the approved quotation are always kept until someone deletes them. A new keeping time applies to documents already uploaded; a paper made in the CRM keeps the time it was saved with.</p>
        ${act('<button class="btn" id="s-rules">Save rules</button><button class="btn sec" id="s-rulesd" type="button">Fill in the usual values</button>')}</div></div>`,
     modules: () => `<div class="stg-cards stg-one"><div class="card" id="stg-mods">
        ${STG_MODS.map(([h, L]) => `<h3 class="stg-mh">${h}</h3>${L.map(([k, n, d]) => `<label class="stg-mod"><span><b>${n}</b><small>${d}</small></span><span class="sw"><input type="checkbox" role="switch" data-modk="${k}" ${modOn(k) ? 'checked' : ''} aria-label="${esc(n)}"><span class="swt"></span></span></label>`).join('')}`).join('')}

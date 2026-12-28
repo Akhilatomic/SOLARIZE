@@ -122,6 +122,24 @@ $bin = $db->query("SELECT COUNT(*) FROM trash WHERE kind='Document (expired)' AN
 chk((int)$bin >= 3, 'expired papers wait in the Recycle bin');
 chk((bool)$db->query("SELECT 1 FROM trash WHERE kind='Document (expired)' AND label LIKE '%older than 120 days%'")->fetchColumn(), 'the bin says "older than 120 days"');
 
+/* 6b. a running project: nothing goes by age; after it is completed the days count from that day */
+$c3 = (int)call($admin, 'customers', 'save', ['name' => 'Keep Test Run', 'phone' => '9000000083'])['id']; $p3 = (int)call($admin, 'pipeline', 'start', ['customer_id' => $c3, 'kw' => 3])['id'];
+$up3 = function ($to) use ($admin, $PDF) { $p = tmpfile_with($PDF); $r = call($admin, 'files', 'upload', $to + ['kind' => 'general', 'item' => 'Run', 'file' => new CURLFile($p, 'application/pdf', 'run.pdf')], '', true); @unlink($p); return (int)($r['id'] ?? 0); };
+$hk = function () use ($db, $admin, $c3) { $db->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('hk_last','0')"); call($admin, 'customers', 'get', null, '&id=' . $c3); };
+$rowOf = function ($fid) use ($admin, $c3) { foreach (call($admin, 'customers', 'get', null, '&id=' . $c3)['files'] ?? [] as $f) if ((int)$f['id'] === $fid) return $f; return null; };
+$a3 = $up3(['customer_id' => $c3]); $b3 = $up3(['project_id' => $p3]); keep($admin, $c3, 'quote:19', 'Quotation 19', 'q19.pdf'); $q3 = (int)$byGen($c3, 'quote:19')[0]['id']; keep($admin, $c3, 'kseb:wcr', 'WCR', 'w.pdf'); $k3 = (int)$byGen($c3, 'kseb:wcr')[0]['id'];
+foreach ([$a3, $b3, $q3, $k3] as $x) $age($x, 900); $hk();
+chk($a3 && $b3 && $has($a3) && $has($b3) && $has($q3) && $has($k3), 'project running: uploads (customer or project), quotation and KSEB paper stay however old');
+$f = $rowOf($a3); $pp = call($admin, 'projects', 'get', null, '&id=' . $p3); chk((int)$f['run'] === 1 && (int)($pp['kseb_papers'][0]['run'] ?? 0) === 1, 'the pages are told the project is running');
+call($admin, 'pipeline', 'move', ['id' => $p3, 'stage' => 'Project completed']); $hk();
+$f = $rowOf($a3); chk($has($a3) && $has($b3) && $has($q3) && $has($k3) && (int)$f['run'] === 0 && substr($f['kept_from'], 0, 10) === gmdate('Y-m-d'), 'just completed: still there, the days count from today');
+$db->exec("UPDATE project_steps SET created=datetime('now','-150 days') WHERE project_id=$p3"); $hk();
+chk($has($a3) && $has($b3) && $has($k3) && !$has($q3), '150 days after completion: the quotation (120 days) goes, uploads (365) and the KSEB paper (200) stay');
+$db->exec("INSERT INTO projects(customer_id,title,kw,stage) VALUES($c3,'Second plant',2,'Material delivery')"); $p4 = (int)$db->lastInsertId();
+$db->exec("UPDATE project_steps SET created=datetime('now','-400 days') WHERE project_id=$p3"); $hk(); chk($has($a3) && $has($b3), 'a second project of the customer is running: everything stays');
+$db->exec("DELETE FROM projects WHERE id=$p4"); $hk(); chk(!$has($a3) && !$has($b3) && !$has($k3), '400 days after the completion they go to the Recycle bin');
+chk((int)$db->query("SELECT COUNT(*) FROM trash WHERE kind='Document (expired)' AND data LIKE '%run.pdf%'")->fetchColumn() === 2, 'and can still be restored from it');
+
 /* 7. the customer timeline tells made papers from uploads */
 $tl = call($admin, 'profile', 'timeline', null, '&customer_id=' . $cid);
 $txt = json_encode($tl);

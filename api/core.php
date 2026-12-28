@@ -295,7 +295,7 @@ function detail($t, $r) {
     $r['notes_log'] = $notes();
     $r['projects'] = rows('SELECT p.*, COALESCE((SELECT SUM(amount) FROM payments WHERE project_id=p.id),0) paid FROM projects p WHERE customer_id=? ORDER BY id DESC', [$id]);
     $r['quotes'] = rows('SELECT q.id,q.number,q.date,q.total,q.status,q.created,q.updated, m.name made_name, e.name edit_name, CASE WHEN s.file<>\'\' THEN \'signed\' WHEN s.req_by>0 THEN \'waiting\' ELSE \'\' END sign_state, s.signed_at, CASE WHEN COALESCE(q.doc,\'\') NOT IN (\'\',\'null\',\'{}\',\'[]\') THEN 1 ELSE 0 END maker FROM quotes q LEFT JOIN quote_sign s ON s.quote_id=q.id LEFT JOIN users m ON m.id=q.made_by LEFT JOIN users e ON e.id=q.edit_by WHERE q.customer_id=? ORDER BY q.id DESC', [$id]); /* with who made it and who changed it last */
-    $r['files'] = rows('SELECT id,name,kind,item,size,created,life,gen,(SELECT name FROM users WHERE username=files.user) by_name FROM files WHERE customer_id=? AND ' . DOCS_NO_PAPERS . ' ORDER BY id DESC', [$id]); /* KSEB / bank papers: on the project's KSEB documents tab */
+    $r['files'] = rows('SELECT id,name,kind,item,size,created,life,gen, ' . DOC_RUN_SQL . ' run, ' . DOC_FROM_SQL . ' kept_from,(SELECT name FROM users WHERE username=files.user) by_name FROM files WHERE customer_id=? AND ' . DOCS_NO_PAPERS . ' ORDER BY id DESC', [$id]); /* KSEB / bank papers: on the project's KSEB documents tab */
     $r['messages'] = is_ba() ? [] : rows('SELECT * FROM messages WHERE customer_id=? ORDER BY id DESC', [$id]); // BA: no WhatsApp history
   }
   if ($t === 'projects') {
@@ -307,9 +307,9 @@ function detail($t, $r) {
     $r['with'] = $r['stage'] === 'Project completed' ? '' : (stage_person($r, $r['stage'])['name'] ?? ''); /* whose turn it is (api/stage_people.php) */
     $r['stage_data'] = rows('SELECT d.*, f.name file_name FROM stage_data d LEFT JOIN files f ON f.id=d.file_id WHERE d.project_id=?', [$id]);
     $r['services'] = rows('SELECT * FROM services WHERE project_id=? ORDER BY date DESC, id DESC', [$id]);
-    $r['files'] = rows('SELECT id,name,kind,item,size,created,life,gen FROM files WHERE project_id=? ORDER BY id DESC', [$id]);
+    $r['files'] = rows('SELECT id,name,kind,item,size,created,life,gen, ' . DOC_RUN_SQL . ' run, ' . DOC_FROM_SQL . ' kept_from FROM files WHERE project_id=? ORDER BY id DESC', [$id]);
     /* the KSEB papers made in the CRM for this customer (kept copies, files.gen = kseb:<paper>) — the project's KSEB documents tab */
-    $r['kseb_papers'] = can('files') || can('checklist') ? rows("SELECT id,name,item,size,created,life,gen,user FROM files WHERE customer_id=? AND (gen LIKE 'kseb:%'" . (can('loans') ? " OR gen LIKE 'bank:%'" : '') . ") ORDER BY id DESC", [$r['customer_id']]) : [];
+    $r['kseb_papers'] = can('files') || can('checklist') ? rows("SELECT id,name,item,size,created,life,gen,user, " . DOC_RUN_SQL . " run, " . DOC_FROM_SQL . " kept_from FROM files WHERE customer_id=? AND (gen LIKE 'kseb:%'" . (can('loans') ? " OR gen LIKE 'bank:%'" : '') . ") ORDER BY id DESC", [$r['customer_id']]) : [];
     $r['kseb_days'] = KSEB_GEN_DAYS;
     $saved = [];
     foreach (rows('SELECT * FROM checklist WHERE project_id=?', [$id]) as $c) $saved[$c['kind'] . '|' . $c['item']] = $c;

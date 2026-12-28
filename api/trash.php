@@ -6,6 +6,12 @@
 
 const TRASH_HOURS = 72; /* the built-in values; the ones in force come from rule('trash_hours' | 'doc_days' | 'gen_days') — Settings › Rules */
 const DOC_LIFE_DAYS = 365;
+/* Documents of a running project are never deleted by age (owner, 2026-12-28). Once the customer's projects are all completed the keeping time
+   counts from the day of completion (or of the upload, when that is later). A customer or lead without a project: from the upload, as before.
+   SQL for a row of files: running (1 / 0), and the time the days count from. */
+const DOC_PROJ = '(dp.id=files.project_id OR dp.customer_id=files.customer_id)';
+const DOC_RUN_SQL = 'EXISTS(SELECT 1 FROM projects dp WHERE ' . DOC_PROJ . " AND dp.stage<>'Project completed')";
+const DOC_FROM_SQL = "MAX(files.created, COALESCE((SELECT MAX(ds.created) FROM projects dp JOIN project_steps ds ON ds.project_id=dp.id AND ds.stage='Project completed' WHERE " . DOC_PROJ . "), ''))";
 const GEN_LIFE_DAYS = 120; /* papers the CRM makes for a customer (they can be made again any time) */
 /* Owner's rule (2026-11-14): the KSEB and bank papers made in the CRM are NOT listed on the customer's Documents page; they are kept
    for the project and show on its KSEB documents tab (projects/get kseb_papers). SQL condition for a files query that leaves them out. */
@@ -175,8 +181,9 @@ function housekeeping($force = false) {
 }
 function hk_jobs() {
   $n = 0;
-  /* each document has its own keeping time: files.life days (NULL = DOC_LIFE_DAYS, 0 = kept until deleted) */
-  foreach (rows("SELECT * FROM files WHERE COALESCE(kind,'') <> 'warranty' AND COALESCE(life, " . rule('doc_days') . ") > 0 AND created < datetime('now', '-' || COALESCE(life, " . rule('doc_days') . ") || ' days') LIMIT 200") as $f) {
+  /* each document has its own keeping time: files.life days (NULL = DOC_LIFE_DAYS, 0 = kept until deleted); not while the project runs */
+  foreach (rows("SELECT * FROM files WHERE COALESCE(kind,'') <> 'warranty' AND COALESCE(life, " . rule('doc_days') . ") > 0 AND created < datetime('now', '-' || COALESCE(life, " . rule('doc_days') . ") || ' days')
+      AND NOT " . DOC_RUN_SQL . ' AND ' . DOC_FROM_SQL . " < datetime('now', '-' || COALESCE(life, " . rule('doc_days') . ") || ' days') LIMIT 200") as $f) {
     trash_file_row($f, 'older than ' . ($f['life'] === null ? rule('doc_days') : (int)$f['life']) . ' days');
     q('UPDATE stage_data SET file_id=NULL WHERE file_id=?', [$f['id']]); q('DELETE FROM files WHERE id=?', [$f['id']]); $n++;
   }
