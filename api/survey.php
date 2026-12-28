@@ -17,7 +17,7 @@ function sv_lead_mine($s) {
 }
 function sv_row($id) {
   $s = row('SELECT * FROM surveys WHERE id=?', [(int)$id]); if (!$s) fail('Site survey not found', 404);
-  if (!sv_all() && (int)$s['assigned_to'] !== uid() && (int)$s['created_by'] !== uid() && !sv_lead_mine($s)) fail('This site survey is with someone else', 403);
+  if (!sv_all() && (int)$s['assigned_to'] !== uid() && !cover_mine($s['assigned_to']) && (int)$s['created_by'] !== uid() && !sv_lead_mine($s)) fail('This site survey is with someone else', 403);
   return $s;
 }
 /* ---- a deleted lead or customer takes its site survey along (owner, 2026-12-25) ----
@@ -137,7 +137,7 @@ function handle_survey($a) {
       out(['ok' => true, 'date' => $nd]);
     case 'list':
       need('survey');
-      $w = sv_all() ? '1=1' : '(s.assigned_to=' . $uid . ' OR s.created_by=' . $uid . (can('leads') ? ' OR l.assigned_to=' . $uid : '') . ')';
+      $w = sv_all() ? '1=1' : '(s.assigned_to=' . $uid . cover_sql('s.assigned_to') . ' OR s.created_by=' . $uid . (can('leads') ? ' OR l.assigned_to=' . $uid : '') . ')';
       out(['all' => sv_all() ? 1 : 0, 'rows' => rows("SELECT s.id, s.lead_id, s.customer_id, s.assigned_to, s.status, s.visit_date, s.note, s.created, s.done_at, u.name assigned_name,
         COALESCE(c.name, l.name) name, COALESCE(c.phone, l.phone) phone, TRIM(COALESCE(c.address, l.address, '') || ' ' || COALESCE(c.district, l.city, '')) place,
         (SELECT COUNT(*) FROM survey_files f WHERE f.survey_id=s.id) files,

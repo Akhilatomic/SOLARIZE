@@ -14,7 +14,7 @@ function handle_find($a) {
   $txt = fn($cols) => '(' . implode(' OR ', array_map(fn($c) => "$c LIKE :q ESCAPE '\\'", $cols)) . ')';
   $res = ['q' => $q, 'leads' => [], 'customers' => [], 'projects' => [], 'quotes' => [], 'tickets' => [], 'claims' => []];
   if (can('leads')) {
-    $own = is_admin() ? '1=1' : 'l.assigned_to=' . uid();
+    $own = is_admin() ? '1=1' : '(l.assigned_to=' . uid() . cover_sql('l.assigned_to') . ')';
     $rs = rows("SELECT l.id, l.name, l.phone, l.email, l.city, l.status, l.assigned_to, l.customer_id FROM leads l WHERE COALESCE(l.assoc_id,0)=0 AND " . lead_scope() . " AND (" . $txt(['l.name', 'l.city', 'l.location']) .
       ($dl ? " OR ($own AND REPLACE(REPLACE(l.phone,' ',''),'+','') LIKE :d)" : '') . ") ORDER BY l.updated DESC LIMIT " . FIND_PER, [':q' => $like] + ($dl ? [':d' => $dl] : []));
     $res['leads'] = array_map(fn($l) => array_intersect_key(lead_mask($l), array_flip(['id', 'name', 'phone', 'city', 'status', 'customer_id', 'masked'])), $rs);

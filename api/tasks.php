@@ -44,8 +44,8 @@ function tsk_clean_list($v) { $out = [];
 
 /* ---------- who sees / changes what ---------- */
 function tsk_manager() { return is_admin() || ($_SESSION['role'] ?? '') === 'assistant_manager'; }
-function tsk_scope($a = 't') { if (tsk_manager()) return '1=1'; $u = uid(); return "($a.assigned_to=$u OR $a.created_by=$u)"; }
-function tsk_can_edit($t) { return tsk_manager() || (int)$t['assigned_to'] === uid() || (int)$t['created_by'] === uid(); }
+function tsk_scope($a = 't') { if (tsk_manager()) return '1=1'; $u = uid(); return "($a.assigned_to=$u OR $a.created_by=$u" . cover_sql("$a.assigned_to") . ')'; }
+function tsk_can_edit($t) { return tsk_manager() || (int)$t['assigned_to'] === uid() || cover_mine($t['assigned_to']) || (int)$t['created_by'] === uid(); }
 function tsk_can_manage($t) { return tsk_manager() || (int)$t['created_by'] === uid(); } /* cancel, delete */
 /* who a task can be given to: a BA only themself; staff anyone active except a BA (a BA's tasks stay personal) */
 function tsk_users() {
@@ -118,14 +118,14 @@ function handle_tasks($a) {
       elseif ($tab === 'given') { $w[] = "t.status='Open'"; $w[] = "t.created_by=$uid"; $w[] = "COALESCE(t.assigned_to,0)<>$uid"; }
       elseif ($tab === 'all') { if (!$mgr) fail('Only the admin and the assistant manager see everyone’s tasks', 403); $w[] = "t.status='Open'"; if ($user) $w[] = "t.assigned_to=$user"; }
       elseif ($tab === 'done') { $w[] = "t.status IN ('Done','Cancelled')"; $w[] = $mgr && $user ? "t.assigned_to=$user" : "(t.assigned_to=$uid OR t.created_by=$uid)"; }
-      else { $tab = 'mine'; $w[] = "t.status='Open'"; $w[] = "t.assigned_to=$uid"; }
+      else { $tab = 'mine'; $w[] = "t.status='Open'"; $w[] = "(t.assigned_to=$uid" . cover_sql('t.assigned_to') . ')'; } /* and those of the people this person covers for (api/leave_cover.php) */
       $q = trim(mb_substr((string)($_GET['q'] ?? ''), 0, 60));
       if ($q !== '') { $w[] = "(t.title LIKE ? ESCAPE '\\' OR t.notes LIKE ? ESCAPE '\\' OR l.name LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\')"; $lk = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%'; array_push($args, $lk, $lk, $lk, $lk); }
       $order = $tab === 'done' ? 'ORDER BY COALESCE(t.done_at, t.updated) DESC, t.id DESC LIMIT 200'
         : "ORDER BY CASE WHEN t.due_date='' THEN 1 ELSE 0 END, " . tsk_due_sql('t') . ", CASE t.priority WHEN 'High' THEN 0 WHEN 'Low' THEN 2 ELSE 1 END, t.id LIMIT 500";
       $rs = array_map('tsk_out', rows(TSK_SELECT . ' WHERE ' . implode(' AND ', $w) . " $order", $args));
       $td = date('Y-m-d');
-      $cn = row("SELECT SUM(assigned_to=$uid) mine, SUM(created_by=$uid AND COALESCE(assigned_to,0)<>$uid) given, SUM(assigned_to=$uid AND due_date<>'' AND due_date<?) overdue, SUM(assigned_to=$uid AND due_date=?) today, COUNT(*) total FROM tasks WHERE status='Open'", [$td, $td]);
+      $cn = row("SELECT SUM(assigned_to=$uid" . cover_sql('assigned_to') . ") mine, SUM(created_by=$uid AND COALESCE(assigned_to,0)<>$uid) given, SUM(assigned_to=$uid AND due_date<>'' AND due_date<?) overdue, SUM(assigned_to=$uid AND due_date=?) today, COUNT(*) total FROM tasks WHERE status='Open'", [$td, $td]);
       $counts = ['mine' => (int)$cn['mine'], 'given' => (int)$cn['given'], 'overdue' => (int)$cn['overdue'], 'today' => (int)$cn['today']] + ($mgr ? ['all' => (int)$cn['total']] : []);
       out(['tab' => $tab, 'rows' => $rs, 'counts' => $counts, 'users' => tsk_users(), 'me' => $uid, 'manager' => $mgr ? 1 : 0, 'today' => $td, 'now' => date('Y-m-d H:i'),
         'repeats' => TSK_REPEATS, 'priorities' => TSK_PRIORITIES]);

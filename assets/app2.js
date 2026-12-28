@@ -178,6 +178,7 @@ function stgIndex() {
     ['prices', 'acx_setpl', 'Price list', ['Dealer price', 'Profit %', 'Customer price', 'Materials and services']],
     ['tpls', 'acx_settp', 'Material templates', ['Item lists for the Project cost sheet']],
     ['access', 'uacc', 'User access', ['Role permissions', ...Object.values(S.role_names || {}), ...(S.modules || []).map(m => short(MOD_LABELS[m] || m))]],
+    ['hr', 'stg-cover', 'Who covers when someone is on leave', ['Leave cover', 'Replacement']],
     ['hr', 'hrset', 'Working hours & leave', ['Office start time', 'Office end time', 'Grace minutes', 'Half day', 'Full day hours', 'Salary day', 'Weekly off', 'Leave types']],
     ['hr', 'holset', 'Holidays', []],
     ['docs', 'stg-kdef', 'Company details on KSEB papers', ['Vendor name', 'Vendor address', 'Signed by', 'Signatory', 'Designation']],
@@ -352,7 +353,7 @@ function stgPanes(adm) {
     prices: () => `<section class="acx-setpl"><div id="acx_setpl"><p class="mut">Loading…</p></div></section>`,
     tpls: () => `<section class="acx-setpl"><div id="acx_settp"><p class="mut">Loading…</p></div></section>`,
     access: () => `<div class="card" id="uacc"><p class="mut">Loading…</p></div>`,
-    hr: () => `<div class="stg-cards stg-stack"><div class="card" id="hrset"><p class="mut">Loading…</p></div><div class="card" id="holset"></div></div>`,
+    hr: () => `<div class="stg-cards stg-stack">${adm ? '<div class="card" id="stg-cover"><p class="mut">Loading…</p></div>' : ''}<div class="card" id="hrset"><p class="mut">Loading…</p></div><div class="card" id="holset"></div></div>`,
     docs: () => `<div class="stg-cards">${list('doc_types')}
       <div class="card" id="stg-kdef"><h3>Company details on KSEB papers</h3><p class="stg-hint">Printed on the work completion report and the other KSEB papers of every customer.</p>
        <div class="two">${[{ k: 'vendor_name', l: 'Company name', full: 1 }, { k: 'vendor_address', l: 'Address', full: 1 }, { k: 'vendor_email', l: 'Email' }, { k: 'vendor_phone', l: 'Phone' }, { k: 'sign_name', l: 'Signed by' }, { k: 'sign_designation', l: 'Designation' }, { k: 'sign_phone', l: 'Signatory’s phone' }].map(f => fld(f, S.kseb_defaults || {})).join('')}</div>
@@ -463,6 +464,7 @@ async function pgSettings() {
     $$('[data-sl]').forEach(b => b.onclick = async () => { await put(b.dataset.sl, arr(b.dataset.sl)); await done(STG_LISTS[b.dataset.sl][0] + ' saved'); });
     $('#s-cat').onclick = async () => { await put('catalog', arr('catalog').map(l => { const [d, r] = l.split('|'); return { desc: d.trim(), rate: +(r || 0) }; })); await done('Item catalog saved'); };
     if ($('#stgqm')) $('#stgqm').onclick = () => qmOpenSettings();
+    if ($('#stg-cover')) coverSet($('#stg-cover'), S, async v => { await put('leave_cover', v); await done(v ? 'Leave cover saved' : 'Leave cover switched off'); return S; });
     if ($('#stgtpl')) $('#stgtpl').onclick = () => acTplEditor();
     $('#s-kdef').onclick = async () => { const r = await api('kseb', 'defaults_save', { data: collect($('#stg-kdef')) }); S.kseb_defaults = r.defaults; toast('KSEB details saved'); };
     $('#s-rules').onclick = async () => { const v = {}; $$('[data-rule]').forEach(e => v[e.dataset.rule] = e.value.trim() === '' ? null : +e.value); await put('rules', v); await done('Rules saved'); $$('[data-rule]').forEach(e => e.value = RULE(e.dataset.rule)); };
@@ -780,3 +782,12 @@ document.addEventListener('click', async e => {
   $('#bkgo', m).onclick = run; $('#bkno', m).onclick = () => m.remove();
   $('#bkpw', m).addEventListener('keydown', ev => { if (ev.key === 'Enter') run(); }); $('#bkpw', m).focus();
 });
+
+/* Settings › Attendance & leave: the one person who covers for everyone on leave (api/leave_cover.php) */
+async function coverSet(box, S, save) {
+  let us; try { us = (await api('admin', 'users')).filter(u => +u.active && u.role !== 'ba'); } catch (e) { return; }
+  box.innerHTML = `<h3>Who covers when someone is on leave</h3><p class="stg-hint">On approved full-day leave, that person’s alerts also go to the cover, who can work on their leads, tasks and site surveys until they are back. Leads and sales stay with their owner. If the cover is away too, the admins get the alerts.</p>
+    <label for="cvu">Cover person</label><select id="cvu" class="cv-s"><option value="0">Nobody (switched off)</option>${us.map(u => `<option value="${+u.id}" ${+S.leave_cover === +u.id ? 'selected' : ''}>${esc(u.name)} · ${esc((S.role_names || {})[u.role] || u.role)}</option>`).join('')}</select>
+    <div class="stg-act"><button class="btn" id="cvsv">Save leave cover</button></div>`;
+  $('#cvsv', box).onclick = async e => { const b = e.currentTarget; b.disabled = true; try { S = await save(+$('#cvu', box).value); } catch (x) { } b.disabled = false; };
+}

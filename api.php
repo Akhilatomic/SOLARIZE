@@ -60,6 +60,7 @@ require __DIR__ . '/api/after_install.php';
 require __DIR__ . '/api/pay_due.php';
 require __DIR__ . '/api/loan_follow.php';
 require __DIR__ . '/api/sales_report.php';
+require __DIR__ . '/api/leave_cover.php';
 
 try {
   $m = $_GET['m'] ?? ''; $a = $_GET['a'] ?? '';

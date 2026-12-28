@@ -26,7 +26,7 @@ function stage_tell($pid, $only = false) {
   if ($p['stage'] === 'Project completed' && empty($w['picked'])) return ''; /* nothing left to do */
   $t = ($p['customer'] ?: $p['title']) . ' is now at “' . $p['stage'] . '”'; $ref = ['customer_id' => (int)$p['customer_id'], 'ref_id' => (int)$pid];
   if (!$w) { foreach (ref_admins() as $u) notif_from_me($u, 'stage', $t, $ref); return ''; }
-  notif_from_me($w['id'], 'stage', $t, $ref); return $w['id'] === uid() ? '' : $w['name'];
+  notif_from_me($w['id'], 'stage', $t, $ref); return $w['id'] === uid() ? '' : $w['name'] . (($cv = cover_name($w['id'])) !== '' ? " (on leave, $cv covers)" : '');
 }
 function stuck_alerts() {
   if ((int)date('G') < 9) return 0; $td = date('Y-m-d');

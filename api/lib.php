@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/capacity.php'; // plant capacity: one value per customer
 // Shared bootstrap: DB, schema, settings, permissions, helpers.
-const SCHEMA_VERSION = 123; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
+const SCHEMA_VERSION = 124; // bump when tables/columns change (53-57 were the company books and 59 two-step sign-in, both removed 2026-11-13; what they added to the database is left untouched)
 const IDS = ['customer_id','lead_id','project_id','campaign_id','assigned_to','user_id','file_id'];
 const NUMS = ['notify','amc_interval','kw','budget','cost','subsidy_amount','gst_rate','subsidy','total','spend','impressions','clicks','leads','amount','sanctioned_load'];
 
@@ -683,6 +683,9 @@ function migrate($db) {
   if (!in_array('subsidy_seen', array_column($db->query('PRAGMA table_info(customers)')->fetchAll(), 'name'))) { try { $db->exec('ALTER TABLE customers ADD COLUMN subsidy_seen INTEGER DEFAULT 0'); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   /* v120: projects.pay_sent = the day of the last "still owes" alert (api/pay_due.php) */
   if (!in_array('pay_sent', array_column($db->query('PRAGMA table_info(projects)')->fetchAll(), 'name'))) { try { $db->exec("ALTER TABLE projects ADD COLUMN pay_sent TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  /* v124: leave cover (api/leave_cover.php): notifs.go = where a cover's line opens, leaves.cover_told = the cover was told this leave began (not for leave before today) */
+  if (!in_array('go', array_column($db->query('PRAGMA table_info(notifs)')->fetchAll(), 'name'))) { try { $db->exec("ALTER TABLE notifs ADD COLUMN go TEXT DEFAULT ''"); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
+  if (!in_array('cover_told', array_column($db->query('PRAGMA table_info(leaves)')->fetchAll(), 'name'))) { try { $db->exec('ALTER TABLE leaves ADD COLUMN cover_told INTEGER DEFAULT 0'); } catch (PDOException $e) { if (stripos($e->getMessage(), 'duplicate column') === false) throw $e; } }
   /* v123: why a lead was lost (api/sales_report.php): lost_why, lost_note, lost_on (Y-m-d, local), lost_by. The ones lost before get their day
      and the words typed then; those the CRM marked itself get that reason */
   if (!in_array('lost_why', $lc)) {
@@ -790,6 +793,7 @@ function defaults() {
     'ds_categories' => ['Solar Panel', 'On-Grid String Inverter', 'Micro Inverter', 'SolarEdge'],
     'login' => ['tagline' => 'Max speed CRM', 'nature' => 1, 'tank' => 1], /* nature = the picture of the day is shown instead of everything else (owner 2026-12-24); tank = the goldfish tank is in the sign-in rotation; the wallpapers are rows of login_walls (v94) */
     'lead_sources' => ['Meta Ads','Referral','Website','Other'],
+    'leave_cover' => 0, /* the user who covers for people on leave, 0 = nobody (api/leave_cover.php) */
     'lost_reasons' => ['Price too high', 'Loan not approved', 'Went with another company', 'Site or roof not suitable', 'KSEB not feasible', 'Not interested now', 'Could not reach them', 'Wrong enquiry', 'Other'],
     'lead_statuses' => ['New','Contacted','Site Visit','Quoted','Won','Lost'],
     'project_stages' => ['Customer','KSEB feasibility check','Loan registration','KSEB feasibility payment','KSEB registration fee payment','PMSG portal registration','Material delivery','Structure installation','Electrical installation','KSEB documents submission','DISCOM inspection','DISCOM net-meter commissioning','Subsidy process','Tax bill generation','Warranty card delivery','Project completed'],
@@ -924,6 +928,7 @@ function notif_add($to, $kind, $text, array $ref = [], $from = null) {
   $to = (int)$to; if (!$to) return;
   $id = fn($k) => (int)($ref[$k] ?? 0) ?: null;
   q('INSERT INTO notifs(user_id,kind,discussion_id,customer_id,lead_id,quote_id,service_id,task_id,ref_id,from_id,text) VALUES(?,?,?,?,?,?,?,?,?,?,?)', [$to, (string)$kind, $id('discussion_id'), $id('customer_id'), $id('lead_id'), $id('quote_id'), $id('service_id'), $id('task_id'), $id('ref_id'), $from === null ? null : (int)$from, (string)$text]);
+  cover_copy($to, (string)$kind, (string)$text, $ref, $from); /* on leave: the cover is told too (api/leave_cover.php) */
 }
 /* ...from the signed-in person to somebody else (never to themself), cut to 200 characters */
 function notif_from_me($to, $kind, $text, array $ref = []) { if ((int)$to && (int)$to !== uid()) notif_add($to, $kind, mb_substr((string)$text, 0, 200), $ref, uid()); }

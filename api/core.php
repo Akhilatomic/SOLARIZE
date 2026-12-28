@@ -305,7 +305,7 @@ function detail($t, $r) {
     $r['customer'] = row('SELECT id,name,phone,address,consumer_no FROM customers WHERE id=?', [$r['customer_id']]);
     $r['payments'] = rows('SELECT * FROM payments WHERE project_id=? ORDER BY date DESC, id DESC', [$id]);
     $r['steps'] = rows('SELECT * FROM project_steps WHERE project_id=? ORDER BY id', [$id]);
-    $r['with'] = $r['stage'] === 'Project completed' ? '' : (stage_person($r, $r['stage'])['name'] ?? ''); /* whose turn it is (api/stage_people.php) */
+    $r['with'] = $r['stage'] === 'Project completed' ? '' : (($sp = stage_person($r, $r['stage']))['name'] ?? ''); $r['with_cover'] = $r['with'] !== '' ? cover_name($sp['id']) : ''; /* whose turn it is (api/stage_people.php), and who covers while they are on leave */
     $r['stage_data'] = rows('SELECT d.*, f.name file_name FROM stage_data d LEFT JOIN files f ON f.id=d.file_id WHERE d.project_id=?', [$id]);
     $r['services'] = rows('SELECT * FROM services WHERE project_id=? ORDER BY date DESC, id DESC', [$id]);
     $r['files'] = rows('SELECT id,name,kind,item,size,created,life,gen, ' . DOC_RUN_SQL . ' run, ' . DOC_FROM_SQL . ' kept_from FROM files WHERE project_id=? ORDER BY id DESC', [$id]);

@@ -20,11 +20,11 @@ function lead_share() { static $s = null; if ($s === null) $s = kv_get('lead_sha
 function leads_shared() { return (int)(lead_share()['on'] ?? 1) === 1; }
 /* this user may see and claim the unclaimed leads: the admin always, others when claiming is on for them and the switch is on */
 function lead_claimable() { return is_admin() || (can_claim() && leads_shared()); }
-function lead_can_read($l) { return is_admin() || (int)$l['assigned_to'] === uid() || (empty($l['assigned_to']) && lead_claimable()); }
-function lead_can_write($l) { return is_admin() || (int)$l['assigned_to'] === uid(); }
+function lead_can_read($l) { return is_admin() || (int)$l['assigned_to'] === uid() || cover_mine($l['assigned_to']) || (empty($l['assigned_to']) && lead_claimable()); }
+function lead_can_write($l) { return is_admin() || (int)$l['assigned_to'] === uid() || cover_mine($l['assigned_to']); } /* also the one who covers for its owner on leave (api/leave_cover.php) */
 function lead_scope($alias = 'l') {
   if (is_admin()) return '1=1';
-  return "($alias.assigned_to=" . uid() . (lead_claimable() ? " OR $alias.assigned_to IS NULL" : '') . ')';
+  return "($alias.assigned_to=" . uid() . cover_sql("$alias.assigned_to") . (lead_claimable() ? " OR $alias.assigned_to IS NULL" : '') . ')';
 }
 // Unclaimed leads show a masked phone/email to non-admins until claimed, so contacts can't be copied without claiming.
 function lead_mask($l) {

@@ -270,6 +270,7 @@ function handle_settings($a) {
         $clean[$rk] = (int)$x; }
       if ($clean['feas_alert_days'] >= $clean['feas_valid_days']) fail('The feasibility warning must come before the feasibility runs out');
       $val = $clean; }
+    if ($k === 'leave_cover') { $val = (int)(is_scalar($val) ? $val : 0); if ($val && !row("SELECT 1 FROM users WHERE id=? AND active=1 AND role<>'ba'", [$val])) fail('Choose an active staff member'); }
     if ($k === 'navy') $val = $val ? 1 : 0;
     if ($k === 'mods_off') $val = array_values(array_intersect(array_keys(MOD_SWITCHES), array_filter((array)$val, 'is_string')));
     if ($k === 'doc_types') { $clean = []; foreach ((array)$val as $x) { if (!is_scalar($x)) continue; $x = mb_substr(trim((string)$x), 0, 60); if ($x !== '' && !in_array($x, $clean, true)) $clean[] = $x; }
