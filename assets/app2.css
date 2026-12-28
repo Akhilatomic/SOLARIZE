@@ -2644,3 +2644,5 @@ button.nf-cn{cursor:pointer}button.nf-cn:hover{border-color:var(--blue)}.nf-cn .
 /* the Payments card on the project page (app33.js prPayBox) */
 .prp-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}.prp-h h3{margin:0}.prp-h .sp{flex:1}.prp-t{margin-top:12px}.prp-t td small{display:block;font-size:var(--fs-f);margin-top:1px;overflow-wrap:anywhere}.prp-t .pcz-pa .ib{margin-left:2px}.prp-n{margin:12px 0 0}
 @media(max-width:600px){#prpay .pcz-sum{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#prpay .pcz-sum>div{padding:8px}#prpay .pcz-sum b{font-size:var(--fs-b)}.prp-t td b{white-space:nowrap}.prp-t th,.prp-t td{padding-left:4px;padding-right:4px}}
+/* Loan follow-up (app81.js) */
+.lnf-n{margin:8px 0 0;font-size:var(--fs-c1)}.lnf-w{color:var(--orange-text);font-weight:600}.lnf-tel{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:var(--fs-c1)}.lnf-tel .i{width:12px;height:12px}.lnf-note{display:inline-block;max-width:240px;overflow-wrap:anywhere}td.lnf-a .btn{margin:0 6px 4px 0}

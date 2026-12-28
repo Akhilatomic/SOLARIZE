@@ -211,7 +211,7 @@ async function acProjectFor(customerId, cost) {
 
 /* The payment form: date, amount, mode, reference no., who paid (loan projects), note -> payments/save; then the receipt when it can be made
    (a reference no., or cash). j = {pid, customer, kw?, loan, due?}; p = a saved payment to correct (a receipt that needs its reference no.);
-   o = {done(), why: the reason shown, open(id): opens the receipt (default acReceipt)}. */
+   o = {done(), from: who paid is chosen already (ACC.WHO), why: the reason shown, open(id): opens the receipt (default acReceipt)}. */
 function acPayForm(j, p, o = {}) {
   const loan = j.loan === 'Yes', src = p && p.src === 'bank' ? 'bank' : 'customer', who = ACC.whoOf(p), due = +j.due || 0, kw = acKw(j.kw);
   const modes = p && p.mode && !ACX_MODES.includes(p.mode) ? ACX_MODES.concat(p.mode) : ACX_MODES;
@@ -237,6 +237,7 @@ function acPayForm(j, p, o = {}) {
   if (guide) guide.onclick = e => { const b = e.target.closest('[data-g]'); if (b) { amt.value = b.dataset.g; amt.focus(); } };
   if (from) from.onchange = () => { autoBank = false; showGuide(); };
   const mc = mode.onchange; mode.onchange = () => { mc(); showGuide(); };
+  if (o.from && from && !p) { from.value = o.from; mode.value = 'Loan'; }
   showGuide();
   ph();
   $$('[data-x]', m).forEach(b => b.onclick = () => m.remove());

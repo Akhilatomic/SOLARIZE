@@ -366,7 +366,7 @@ function stgPanes(adm) {
        <div><h4>Documents</h4>${rn('doc_days', 'Uploaded documents are kept (days)')}${rn('gen_days', 'Papers made in the CRM are kept (days)')}${rn('trash_hours', 'Deleted items stay in the Recycle bin (hours)')}</div>
        <div><h4>New leads</h4>${rn('lead_lost_hours', 'Marked Lost if nobody attends within (hours)')}${rn('lead_remind_min', 'Reminder while leads wait, every (minutes)')}${rn('claim_hours', 'A claimed Meta / WhatsApp lead unlocks if not converted within (hours)')}</div>
        <div><h4>Quotations</h4>${rn('quote_days', 'After a quotation is given, call back in (days, 0 = off)')}</div>
-       <div><h4>Payments</h4>${rn('pay_days', 'Material delivered, balance due: tell staff after no payment or reminder for (days, 0 = off)')}</div>
+       <div><h4>Payments</h4>${rn('pay_days', 'Material delivered, balance due: tell staff after no payment or reminder for (days, 0 = off)')}${rn('loan_days', 'Loans: remind staff to call the bank every (days, 0 = off)')}</div>
        <div><h4>Team discussions</h4>${rn('disc_remind_min', 'Remind about a discussion with unread messages, every (minutes) until office closes')}${rn('disc_end_hours', 'A discussion ends by itself after this many hours without a new message')}</div>
        <div><h4>KSEB feasibility</h4>${rn('feas_valid_days', 'A feasibility payment is valid for (days)')}${rn('feas_alert_days', 'Warn this many days before it runs out')}</div>
        <div><h4>Customers list</h4>${rn('slow_days', 'Marked slow after more than this many days in one stage')}</div>

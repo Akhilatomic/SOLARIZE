@@ -178,6 +178,7 @@ function handle_disc($a) {
 
     case 'notifs': // my unseen notifications (bell)
       try { callback_alerts(); } catch (Throwable $e) { }
+      try { loan_alerts(); } catch (Throwable $e) { error_log('loan follow-up: ' . $e->getMessage()); }
       try { pay_due_alerts(); } catch (Throwable $e) { error_log('payments to collect: ' . $e->getMessage()); } /* once a day (api/pay_due.php) */
       try { quote_follow_alerts(); } catch (Throwable $e) { error_log('quotation follow-up: ' . $e->getMessage()); } /* once a day (api/quote_follow.php) */
       try { stuck_alerts(); } catch (Throwable $e) { error_log('stuck projects: ' . $e->getMessage()); } /* once a day (api/stage_people.php) */

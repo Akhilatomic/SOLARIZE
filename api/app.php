@@ -8,7 +8,7 @@ const APP_TOKEN_DAYS = 30;
    copy it to app/Jasper.apk and raise this number - every older app then shows "New version available" in its side menu. */
 const APP_LATEST = '1.4';
 const APP_URL = 'app/Jasper.apk';
-const APP_ALERT_TITLES = ['callback' => 'Call back reminder', 'assign' => 'Lead for you', 'mention' => 'You were tagged in a team discussion', 'reply' => 'Team discussion', 'end' => 'Team discussion ended', 'remind' => 'Unattended team discussion', 'assoc_fu' => 'Business Associate follow-up', 'stage' => 'Project: your turn', 'stuck' => 'Project stuck', 'backup' => 'Backup did not work', 'backup_dl' => 'Download a backup', 'quote_fu' => 'Quotation follow-up', 'plan_ask' => 'Service plan?', 'pay_due' => 'Payment to collect'];
+const APP_ALERT_TITLES = ['callback' => 'Call back reminder', 'assign' => 'Lead for you', 'mention' => 'You were tagged in a team discussion', 'reply' => 'Team discussion', 'end' => 'Team discussion ended', 'remind' => 'Unattended team discussion', 'assoc_fu' => 'Business Associate follow-up', 'stage' => 'Project: your turn', 'stuck' => 'Project stuck', 'backup' => 'Backup did not work', 'backup_dl' => 'Download a backup', 'quote_fu' => 'Quotation follow-up', 'plan_ask' => 'Service plan?', 'pay_due' => 'Payment to collect', 'loan_fu' => 'Call the bank'];
 
 function app_token_issue($uid, $device = '') {
   $u = row('SELECT sess_ver FROM users WHERE id=?', [(int)$uid]);
@@ -43,6 +43,7 @@ function handle_app($a) {
     /* GET app/poll&lead=<last lead id seen>&notif=<last alert id seen>: what arrived since. The first call (no ids yet) sends -1
        and only gets the newest ids back, so a fresh install does not ring for old leads. */
     need('leads');
+    try { loan_alerts(); } catch (Throwable $e) { error_log('loan follow-up: ' . $e->getMessage()); }
     try { pay_due_alerts(); } catch (Throwable $e) { error_log('payments to collect: ' . $e->getMessage()); }
     try { quote_follow_alerts(); } catch (Throwable $e) { error_log('quotation follow-up: ' . $e->getMessage()); }
     try { stuck_alerts(); } catch (Throwable $e) { error_log('stuck projects: ' . $e->getMessage()); }
@@ -56,7 +57,7 @@ function handle_app($a) {
     /* lead alerts (call back, assigned) and every team-discussion alert (tagged, reply, ended) - on a lead or a customer */
     /* a discussion alert's title starts with the type of the discussion (api/disc.php DISC_TYPES), e.g. "Subsidy process · Team discussion" */
     if ($nf >= 0) $alerts = array_map(fn($x) => ['id' => (int)$x['id'], 'kind' => (string)$x['kind'], 'title' => ($x['dtype'] !== null ? disc_type_label($x['dtype']) . ' · ' : '') . (APP_ALERT_TITLES[$x['kind']] ?? 'Jasper'), 'text' => (string)$x['text'], 'lead_id' => (int)$x['lead_id'], 'customer_id' => (int)$x['customer_id']],
-      rows("SELECT n.id,n.kind,n.text,n.lead_id,n.customer_id,d.type dtype FROM notifs n LEFT JOIN discussions d ON d.id=n.discussion_id AND n.kind IN ('mention','reply','end','remind') WHERE n.user_id=? AND n.id>? AND ((n.lead_id IS NOT NULL AND n.kind IN ('callback','assign')) OR n.kind IN ('mention','reply','end','remind','assoc_fu','stage','stuck','backup','backup_dl','quote_fu','plan_ask','pay_due')) ORDER BY n.id DESC LIMIT 20", [uid(), $nf]));
+      rows("SELECT n.id,n.kind,n.text,n.lead_id,n.customer_id,d.type dtype FROM notifs n LEFT JOIN discussions d ON d.id=n.discussion_id AND n.kind IN ('mention','reply','end','remind') WHERE n.user_id=? AND n.id>? AND ((n.lead_id IS NOT NULL AND n.kind IN ('callback','assign')) OR n.kind IN ('mention','reply','end','remind','assoc_fu','stage','stuck','backup','backup_dl','quote_fu','plan_ask','pay_due','loan_fu')) ORDER BY n.id DESC LIMIT 20", [uid(), $nf]));
     out(['lead' => $maxL, 'notif' => $maxN, 'leads' => $leads, 'alerts' => $alerts,
       'waiting' => (int)row("SELECT COUNT(*) c FROM leads l WHERE l.notify=1 AND $sc")['c'], 'name' => (string)($_SESSION['name'] ?? '')]);
   }
