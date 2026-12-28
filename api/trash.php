@@ -186,6 +186,7 @@ function hk_jobs() {
   if (!row("SELECT 1 FROM settings WHERE k='proj_dupes_v1'")) { try { proj_dupes(); } catch (Throwable $e) { error_log('duplicate projects: ' . $e->getMessage()); } q("INSERT OR REPLACE INTO settings(k,v) VALUES('proj_dupes_v1','1')"); }
   try { callback_alerts(); } catch (Throwable $e) { } /* also when nobody has the CRM open */
   try { bk_auto_due(); } catch (Throwable $e) { error_log('automatic backup: ' . $e->getMessage()); } /* once a day (api/autobackup.php) */
+  try { quote_follow_alerts(); } catch (Throwable $e) { error_log('quotation follow-up: ' . $e->getMessage()); }
   try { stuck_alerts(); } catch (Throwable $e) { error_log('stuck projects: ' . $e->getMessage()); }
   try { assoc_alerts(); } catch (Throwable $e) { error_log('associate alerts: ' . $e->getMessage()); }
   try { svc_alerts(true); } catch (Throwable $e) { error_log('service alerts: ' . $e->getMessage()); } /* Service desk: overdue tickets, AMC visits due / ending, expiry (api/service_amc.php) */

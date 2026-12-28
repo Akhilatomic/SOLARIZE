@@ -176,7 +176,7 @@ async function qsShare(q, who) {
   drawSh();
   /* every share is logged; a refused or failed log never stops the share (plain fetch: no pop-up) */
   const log = (via, to, addr) => fetch('api.php?m=qm&a=share_log', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Solarize': '1' }, body: JSON.stringify({ id, via, to_whom: to, to_addr: addr || '' }) })
-    .then(r => r.ok).catch(() => false)
+    .then(async r => { if (r.ok) { const j = await r.json().catch(() => ({})); qmFollowSay(j.follow); } return r.ok; }).catch(() => false)
     .then(ok => { if (ok) { shares.unshift({ via, to_whom: to, to_addr: addr || '', who: (ME && ME.name) || '', created: new Date().toISOString().slice(0, 19).replace('T', ' ') }); if (m.isConnected) drawSh(); } });
   /* the file is fetched as the window opens, so a click shares it at once (a phone's share sheet needs a fresh click) */
   let fileP = null;

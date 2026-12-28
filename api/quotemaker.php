@@ -212,12 +212,14 @@ function handle_qm($a) {
       need('quotes', true);
       $id = (int)($in['id'] ?? 0); $status = (string)($in['status'] ?? '');
       if (!in_array($status, ['Draft', 'Sent', 'Accepted', 'Rejected'], true)) fail('Unknown status');
-      $cur = row('SELECT number FROM quotes WHERE id=?', [$id]);
-      if (!$cur) fail('Quotation not found', 404);
+      $cur = row('SELECT number, status FROM quotes WHERE id=?', [$id]);
+      if (!$cur) fail('Quotation not found', 404); $was = (string)$cur['status'];
       q('UPDATE quotes SET status=?, updated=CURRENT_TIMESTAMP WHERE id=?', [$status, $id]);
       audit('quote_status', 'quotes', $id, $cur['number'] . ' → ' . $status);
-      out(['ok' => true, 'status' => $status]);
+      out(['ok' => true, 'status' => $status, 'follow' => $status === 'Sent' && $was !== 'Sent' ? quote_follow($id) : null]);
     }
+    case 'given': { /* {id}: the PDF was downloaded, or it was sent on WhatsApp: the lead's follow-up (api/quote_follow.php) */
+      need('quotes'); out(['ok' => true, 'follow' => quote_follow($in['id'] ?? 0)]); }
     case 'save': {
       need('quotes', true);
       $id = (int)($in['id'] ?? 0);
@@ -263,7 +265,7 @@ function handle_qm($a) {
       } catch (Throwable $e) { if ($tx) { try { $db->exec('ROLLBACK'); } catch (Throwable $_) { } } throw $e; }
       audit('quote_save', 'quotes', $id, $number);
       if ($cur) qs_after_save($id, $old, $doc, is_admin());
-      out(['id' => $id, 'number' => $number, 'sign' => qs_out($id), 'ver' => qs_ver($doc)]);
+      out(['id' => $id, 'number' => $number, 'sign' => qs_out($id), 'ver' => qs_ver($doc), 'follow' => $status === 'Sent' && ($cur['status'] ?? '') !== 'Sent' ? quote_follow($id) : null]);
     }
   }
   fail('Unknown action', 404);

@@ -178,6 +178,7 @@ function handle_disc($a) {
 
     case 'notifs': // my unseen notifications (bell)
       try { callback_alerts(); } catch (Throwable $e) { }
+      try { quote_follow_alerts(); } catch (Throwable $e) { error_log('quotation follow-up: ' . $e->getMessage()); } /* once a day (api/quote_follow.php) */
       try { stuck_alerts(); } catch (Throwable $e) { error_log('stuck projects: ' . $e->getMessage()); } /* once a day (api/stage_people.php) */
       try { assoc_alerts(); } catch (Throwable $e) { error_log('associate alerts: ' . $e->getMessage()); } /* Business Associates: the follow-up day (api/associates.php) */
       try { svc_alerts(); } catch (Throwable $e) { error_log('service alerts: ' . $e->getMessage()); } /* overdue tickets every poll; the AMC part at most every 10 minutes */

@@ -223,7 +223,7 @@ function qs_handle(string $a, array $in): void {
       if (!qs_live($id, $qt)) out(['error' => 'This quotation is not signed'], 409);
       q('INSERT INTO quote_log(quote_id,via,to_whom,to_addr,user_id) VALUES(?,?,?,?,?)', [$id, $via, $to, mb_substr(trim((string)($in['to_addr'] ?? '')), 0, 120), uid()]);
       audit('quote_share', 'quotes', $id, "{$qt['number']} · $via · $to");
-      out(['ok' => true]);
+      out(['ok' => true, 'follow' => $to === 'customer' ? quote_follow($id) : null]);
     }
     case 'share_tpl_save': {
       if (!is_admin()) fail('Only an admin can change the share wording', 403);

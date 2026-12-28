@@ -55,6 +55,7 @@ require __DIR__ . '/api/web.php';
 require __DIR__ . '/api/notfe.php';
 require __DIR__ . '/api/associates.php';
 require __DIR__ . '/api/stage_people.php';
+require __DIR__ . '/api/quote_follow.php';
 
 try {
   $m = $_GET['m'] ?? ''; $a = $_GET['a'] ?? '';

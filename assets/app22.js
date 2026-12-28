@@ -556,7 +556,7 @@ async function qmkSave() {
   const rev = QMK.rev, sent = qmkBase(), sentSt = QMK.status;
   try {
     const r = await api('qm', 'save', { id: QMK.id || undefined, customer_id: QMK.cust.customer_id || null, lead_id: QMK.cust.lead_id || null, status: QMK.status, subsidy: calc.subsidy, doc: d });
-    d.number = r.number; QMK.id = r.id; QMK.dirty = QMK.rev !== rev; /* typed while saving: still unsaved */ QMK.snapOld = false;
+    qmFollowSay(r.follow); d.number = r.number; QMK.id = r.id; QMK.dirty = QMK.rev !== rev; /* typed while saving: still unsaved */ QMK.snapOld = false;
     QMK.sign = r.sign || null; /* a change of the content took the signature off on the server; a save without one kept it */
     QMK.base = sent; QMK.baseStatus = sentSt;
     const h = '#/quotes/' + r.id; if (location.hash !== h) history.replaceState(null, '', h); QMK.hash = h;
@@ -576,7 +576,7 @@ async function qmkSaveStatus() {
   const b = $('#qmsave'), rev = QMK.rev, s = QMK.status;
   QMK.busy = true; if (b) { b.disabled = true; b.textContent = 'Saving…'; }
   try {
-    await api('qm', 'status', { id: QMK.id, status: s });
+    qmFollowSay((await api('qm', 'status', { id: QMK.id, status: s })).follow);
     QMK.baseStatus = s; QMK.dirty = QMK.rev !== rev; qmkHead(); toast(`Saved · ${QMK.doc.number} · ${s}`);
     return true;
   } catch (e) { if (!e || !e.error) { console.error(e); toast((e && e.message) || String(e), true); } return false; }
@@ -585,12 +585,15 @@ async function qmkSaveStatus() {
 const qmkSaveBtn = () => { if (!QMK.busy) qmkSave(); };
 const qmkFileName = () => { const { calc } = qmkCalc(), d = QMK.doc;
   return [calc.title, d.customer.name, String(d.number || '').replace(/\//g, '-')].map(s => String(s || '').trim()).filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').slice(0, 180) + '.pdf'; };
+/* a quotation was given to the customer: its lead becomes Quoted and gets a call-back (api/quote_follow.php). Never in the way of the download itself */
+function qmFollowSay(f) { if (f) toast(`${f.name}: ${[f.quoted ? 'marked Quoted' : '', f.at ? 'call back ' + cbWhen(f.at) : ''].filter(Boolean).join(' · ')}`); }
+async function qmGiven(id, lead) { if (!id || !lead) return; try { qmFollowSay((await api('qm', 'given', { id: +id })).follow); } catch (e) { } }
 async function qmkPdf() {
   if (QMK.busy) return;
   if (canW('quotes') && (QMK.dirty || !QMK.id)) { if (!await qmkSave()) return; }
   else if (!QMK.id) { toast('Save the quotation first', true); return; }
   if (QMK.signP) await QMK.signP;
-  if (QSIGN.state(QMK.sign).k === 'signed') return qsDownload({ id: QMK.id, number: QMK.doc.number, sign: QMK.sign }); /* signed: the signed file, never a copy made here */
+  if (QSIGN.state(QMK.sign).k === 'signed') { const id = QMK.id, ld = !QMK.cust.customer_id && QMK.cust.lead_id; if (await qsDownload({ id, number: QMK.doc.number, sign: QMK.sign })) qmGiven(id, ld); return; } /* signed: the signed file, never a copy made here */
   if (!qmkPvVisible()) qmkTab('preview'); /* phones: the pages have to be on screen to be measured and drawn */
   const b = $('#qmpdf'), box = $('#qmpages'), old = b.innerHTML;
   QMK.busy = true; b.disabled = true; b.innerHTML = '<i class="i i-download"></i> Making PDF…';
@@ -599,6 +602,7 @@ async function qmkPdf() {
     QMK.pdf = true; /* edits made from here on wait (qmkRender would replace the pages being drawn) */
     if ((box._qmOverflow || []).length) throw new Error('Some pages are too long for A4: ' + box._qmOverflow.join('; ') + '. Shorten their text first.');
     const name = qmkFileName(), cid = QMK.cust.customer_id, blob = await qmDownloadPdf(box, name);
+    if (!cid) qmGiven(QMK.id, QMK.cust.lead_id);
     /* a customer's quotation is also kept on their Documents page (a lead has no Documents page yet) */
     if (cid && blob) docKeep(cid, 'quote:' + QMK.id, 'Quotation ' + (QMK.doc.number || ''), name, blob).then(k => { if (k) toast('A copy is kept in the customer’s Documents'); });
   } catch (e) { if (!e || !e.error) toast((e && e.message) || String(e), true); }
@@ -634,6 +638,7 @@ async function qmkWa() {
   if (QSIGN.state(QMK.sign).k === 'signed') return qsMakerAct('share'); /* signed: the share window sends the signed PDF, as on the Quotations list */
   const d = QMK.doc, c = QMK.cust, { lines, calc } = qmkCalc();
   waOpen({ name: d.customer.name, phone: d.customer.mobile, customer_id: c.customer_id || null, lead_id: c.lead_id || null, amount: QM.inr(calc.gross), quote_no: d.number, date: d.date, text: qmWaText(d, calc, qmkSt(), lines) });
+  if (!c.customer_id) qmGiven(QMK.id, c.lead_id);
 }
 /* Quotations list → WhatsApp: maker quotations get their details; older ones the usual templates */
 let QMB = null; /* catalogue for sharing from the list, loaded once */
@@ -641,6 +646,7 @@ async function qmShareQuote(id, person) {
   const q = await api('quotes', 'get', undefined, '&id=' + id); person = person || {};
   let d = null; try { d = q.doc ? JSON.parse(q.doc) : null; } catch (e) { d = null; }
   const base = { name: person.name || '', phone: person.phone || '', customer_id: q.customer_id || null, lead_id: q.lead_id || null, amount: QM.inr(q.total), quote_no: q.number, date: q.date };
+  if (!q.customer_id) qmGiven(q.id, q.lead_id);
   if (!d || typeof d !== 'object') return waOpen(base);
   qmkNorm(d);
   if (!QMB) QMB = await api('qm', 'boot');
@@ -686,8 +692,8 @@ async function qmShowQuote(ids, who) {
   };
   $('#qmvx', m).onclick = () => m.remove();
   if ($('#qmvs', m)) $('#qmvs', m).onchange = e => load(+e.target.value);
-  $('#qmvd', m).onclick = async e => { if (!cur) return; if (cur.signed) return qsDownload(q); const btn = e.currentTarget; btn.disabled = true;
-    try { await qmDownloadPdf(cur.box, cur.name, true); } catch (x) { toast((x && x.message) || 'Could not make the PDF', true); } btn.disabled = false; };
+  $('#qmvd', m).onclick = async e => { if (!cur) return; const gave = () => { if (!q.customer_id) qmGiven(q.id, q.lead_id); }; if (cur.signed) { if (await qsDownload(q)) gave(); return; } const btn = e.currentTarget; btn.disabled = true;
+    try { await qmDownloadPdf(cur.box, cur.name, true); gave(); } catch (x) { toast((x && x.message) || 'Could not make the PDF', true); } btn.disabled = false; };
   load(ids[0]);
 }
 /* Lead → customer: every quotation of the lead is kept as a PDF in the new customer's Documents (200 days, api/core.php files keep) */

@@ -445,7 +445,7 @@ function csvDownload(name, cols, data) {
 function pickFile(accept = '') { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = () => res(i.files[0]); i.click(); }); }
 async function upload(extra) { const f = await pickFile('.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.txt'); if (!f) return false; const fd = new FormData(); fd.append('file', f); Object.entries(extra).forEach(([k, v]) => fd.append(k, v ?? '')); await api('files', 'upload', fd); return true; }
 /* The numbers the CRM works by. The owner changes them in Settings › Rules (S.rules; api/lib.php rule()); these are the usual values. */
-const RULE_DEF = { doc_days: 365, gen_days: 120, trash_hours: 72, lead_lost_hours: 24, lead_remind_min: 15, disc_remind_min: 60, disc_end_hours: 48, feas_valid_days: 30, feas_alert_days: 3, claim_hours: 36, idle_min: 30, slow_days: 10 };
+const RULE_DEF = { doc_days: 365, gen_days: 120, trash_hours: 72, lead_lost_hours: 24, lead_remind_min: 15, disc_remind_min: 60, disc_end_hours: 48, feas_valid_days: 30, feas_alert_days: 3, claim_hours: 36, idle_min: 30, slow_days: 10, quote_days: 2 };
 const RULE = k => { const v = ((S && S.rules) || {})[k]; return v == null || v === '' || isNaN(+v) ? RULE_DEF[k] : +v; };
 /* DOC_DAYS = days an uploaded document is kept, GEN_DAYS = days a paper made in the CRM is kept: read from the rules each time they are used */
 Object.defineProperty(window, 'DOC_DAYS', { get: () => RULE('doc_days') }); Object.defineProperty(window, 'GEN_DAYS', { get: () => RULE('gen_days') });
@@ -677,7 +677,7 @@ const dfmt = (f, d) => isNaN(d) ? 'Invalid Date' : f.format(d); // same text as 
 const dmy = s => s ? dfmt(DF.dmy, new Date(s.slice(0, 10) + 'T00:00:00')) : '';
 const isActiveLead = l => !['Won', 'Lost'].includes(l.status);
 /* Show: Active leads (the default: neither Won nor Lost) / Lost leads / Won leads / All leads, with how many of each (owner 2026-12-09) */
-const LSHOW = [['active', 'Active leads', isActiveLead], ['lost', 'Lost leads', l => l.status === 'Lost'], ['won', 'Won leads', l => l.status === 'Won'], ['all', 'All leads', () => true]];
+const LSHOW = [['active', 'Active leads', isActiveLead], ['quoted', 'Quoted, no next call', l => isActiveLead(l) && (l.status === 'Quoted' || !!l.q_ids) && !l.callback_at && (l.appt || '') < today()], ['lost', 'Lost leads', l => l.status === 'Lost'], ['won', 'Won leads', l => l.status === 'Won'], ['all', 'All leads', () => true]];
 /* Mark lost: asks why (optional); the lead leaves the Active list, its call-back reminder is cleared (api/claims.php leads/lost) */
 async function markLost(l) {
   const why = await askText(`Mark ${l.name || 'this lead'} as lost?\n\nIt leaves the Active leads list; you find it under Lost leads and can reopen it there.${l.callback_at ? ' Its call-back reminder is cleared.' : ''} Why was it lost? (optional)`);
@@ -870,6 +870,7 @@ async function unlockLead(id, mine) { if (!await ask(mine ? 'Unclaim this lead? 
 const canReassignLead = l => canW('leads') && OWN.canReassign(l.assigned_to, ME) && leadMovable(l);
 async function assignLead(l) { return !!(await reassignBox('leads', l)); } // picker in app26.js
 async function pgLeads() {
+  if (/^#\/leads\/quoted$/.test(location.hash)) { Object.assign(LF, { active: 'quoted', status: '', q: '', city: '', appt: '' }); history.replaceState(null, '', '#/leads'); } /* from the quotation follow-up alert */
   const [allLeads, camps] = await Promise.all([list('leads'), canR('ads') ? list('campaigns') : [], discSummary()]);
   const leads = allLeads.filter(l => !(+l.nofeas && isActiveLead(l))); /* a lead moved to NOT-Fe is on that page only, in no view of this list (owner 2026-12-24); marked lost there, it is under Lost leads */
   CACHE.leads = leads; CACHE.camps = camps; const w = canW('leads');
