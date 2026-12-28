@@ -2,7 +2,8 @@
 /* Business Associates page (owner, 2026-12-28): people who want to bring us customers. A website sign-up arrives as a lead; "Convert to
    Business Associate" (Leads › ⋯ More, or the lead window's More) makes an associates row from it and takes the lead off the Leads page.
    The lead itself is kept (leads.assoc_id = the associate), so its enquiry text, remarks and history stay and it can go back to Leads.
-   Admin only (owner, 2026-12-28 "visible only to admin"): the page, its menu and Convert to Business Associate; owner_id = who handles them. user_id links the person's own CRM login, if they have one: the page then counts their customers. */
+   Admin only unless the admin ticks "Business Associates" for a role in Settings › User access (owner, 2026-12-28): View = the page, Edit =
+   Convert to Business Associate and every change; never a Business Associate login. owner_id = who handles them; only the admin links a login. user_id links the person's own CRM login, if they have one: the page then counts their customers. */
 
 const ASSOC_STATUSES = ['New', 'Contacted', 'Onboarding pending', 'Active', 'Not active'];
 const ASSOC_F = ['name' => 120, 'phone' => 40, 'email' => 120, 'district' => 60, 'place' => 120, 'profession' => 120, 'note' => 1000];
@@ -11,13 +12,14 @@ function assoc_note($lid, $text) { if ($lid) q("INSERT INTO notes(entity,entity_
 function assoc_log($id, $kind, $text) { q('INSERT INTO assoc_log(assoc_id,kind,text,user) VALUES(?,?,?,?)', [(int)$id, $kind, $text, $_SESSION['name'] ?? '']); }
 function assoc_row($id) { $a = row('SELECT a.* FROM associates a WHERE a.id=?', [(int)$id]); if (!$a) fail('Not found', 404); return $a; }
 /* The follow-up day has come (owner, 2026-12-28: "add bell and phone alert for follow-up dates"): one alert per day chosen, from 9 in the
-   morning, to the admin who handles the associate, else to every admin (the page is theirs). Bell, desktop, and the phone app's check. */
+   morning, to the one who handles the associate when they may open the page, else to every admin. Bell, desktop, and the phone app's check. */
+function assoc_sees($uid) { $r = row('SELECT role FROM users WHERE id=? AND active=1', [(int)$uid]); $l = $r ? roles()[$r['role']][0] ?? [] : []; return $l === '*' || (is_array($l) && in_array('associates', $l, true)) || ($r['role'] ?? '') === 'admin'; }
 function assoc_alerts() {
   $td = date('Y-m-d'); $n = 0;
   foreach (rows("SELECT id, name, phone, followup, owner_id FROM associates WHERE followup<>'' AND followup<=? AND COALESCE(fu_sent,'')<>followup AND status<>'Not active'", [$td]) as $a) {
     if ($a['followup'] === $td && (int)date('G') < 9) continue;
     if (!q("UPDATE associates SET fu_sent=followup WHERE id=? AND followup=? AND COALESCE(fu_sent,'')<>followup", [$a['id'], $a['followup']])->rowCount()) continue; /* another poll sent it */
-    $adm = ref_admins(); $to = in_array((int)$a['owner_id'], $adm, true) ? [(int)$a['owner_id']] : $adm;
+    $to = assoc_sees($a['owner_id']) ? [(int)$a['owner_id']] : ref_admins();
     $t = 'Follow up with ' . $a['name'] . ($a['followup'] === $td ? ' today' : ' (was due on ' . date('j M', strtotime($a['followup'] . ' 12:00')) . ')') . ($a['phone'] !== '' ? ' · ' . $a['phone'] : '');
     foreach ($to as $u) notif_add($u, 'assoc_fu', mb_substr($t, 0, 200), ['ref_id' => $a['id']]); $n++;
   }
@@ -44,18 +46,19 @@ function assoc_remove($a, $leadStatus) {
 }
 
 function handle_associates($a) {
-  if (!is_admin()) fail('Admin only', 403);
+  need('associates', !in_array($a, ['list', 'get'], true));
   $in = body();
   switch ($a) {
     case 'list':
-      $rs = rows("SELECT a.*, (SELECT text FROM assoc_log g WHERE g.assoc_id=a.id AND g.kind='remark' ORDER BY g.id DESC LIMIT 1) remark, u.name owner_name, b.name login_name, l.notes enquiry, l.source,
+      $rs = rows("SELECT a.*, (SELECT text FROM assoc_log g WHERE g.assoc_id=a.id AND g.kind='remark' ORDER BY g.id DESC LIMIT 1) remark, u.name owner_name, b.name login_name, l.notes enquiry, l.source, l.assigned_to lead_owner,
           CASE WHEN a.user_id>0 THEN (SELECT COUNT(*) FROM customers c WHERE c.owner_id=a.user_id) END n_cust
         FROM associates a LEFT JOIN users u ON u.id=a.owner_id LEFT JOIN users b ON b.id=a.user_id LEFT JOIN leads l ON l.id=a.lead_id ORDER BY a.id DESC");
       $o = ['rows' => $rs, 'statuses' => ASSOC_STATUSES];
       /* website sign-ups still on the Leads page: converted from here too */
-      $o['waiting'] = rows("SELECT l.id, l.name, l.phone, l.email, l.city, l.location, l.notes, l.assigned_to, l.created, u.name owner_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to
-        WHERE l.web_kind='associate' AND COALESCE(l.assoc_id,0)=0 AND COALESCE(l.customer_id,0)=0 AND l.status NOT IN ('Won','Lost') ORDER BY l.id DESC LIMIT 200");
+      $o['waiting'] = !can('leads') ? [] : array_map('lead_mask', rows("SELECT l.id, l.name, l.phone, l.email, l.city, l.location, l.notes, l.assigned_to, l.created, u.name owner_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to
+        WHERE l.web_kind='associate' AND COALESCE(l.assoc_id,0)=0 AND COALESCE(l.customer_id,0)=0 AND l.status NOT IN ('Won','Lost') AND " . lead_scope() . ' ORDER BY l.id DESC LIMIT 200'));
       $o['staff'] = rows("SELECT id, name FROM users WHERE active=1 AND role<>'ba' ORDER BY name COLLATE NOCASE");
+      if (!is_admin()) out($o);
       $o['logins'] = rows("SELECT id, name, active FROM users WHERE role='ba' ORDER BY name COLLATE NOCASE");
       /* people who already have a Business Associate login but no row here yet: shown too, saved as a row when edited (id 0) */
       foreach (rows("SELECT u.id, u.name, (SELECT COUNT(*) FROM customers c WHERE c.owner_id=u.id) n FROM users u WHERE u.role='ba' AND u.active=1 AND NOT EXISTS(SELECT 1 FROM associates a WHERE a.user_id=u.id) ORDER BY u.name COLLATE NOCASE") as $b)
@@ -88,7 +91,7 @@ function handle_associates($a) {
         if (!empty($l['customer_id'])) fail('This lead is already a customer');
         if ((int)$l['assoc_id']) fail('This lead is already a Business Associate', 409); }
       $v = []; foreach (ASSOC_F as $k => $n) $v[$k] = mb_substr(trim((string)($in[$k] ?? $old[$k] ?? '')), 0, $n);
-      $link = (int)($in['user_id'] ?? $old['user_id'] ?? 0);
+      $link = is_admin() ? (int)($in['user_id'] ?? $old['user_id'] ?? 0) : (int)($old['user_id'] ?? 0);
       if ($v['name'] === '') fail('Name required');
       if ($v['phone'] === '' && !$link) fail('Mobile number required');
       if ($v['phone'] !== '' && strlen(preg_replace('/\D/', '', $v['phone'])) < 10) fail('The mobile number has 10 digits');

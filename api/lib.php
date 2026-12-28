@@ -18,7 +18,8 @@ $E = [
 
 // role => [read modules, write modules]; '*' = everything
 // Permission modules. 'finance' = every money figure (project values, payments, balances, ad spend, dashboard money cards).
-const MODULES = ['dashboard','calendar','attendance','leaves','leads','customers','projects','checklist','loans','files','folder','whatsapp','quotes','payments','ads','finance','settings','recycle','fees','email','incentive','accounts','survey','service','tasks','auditlog'];
+const MODULES = ['dashboard','calendar','attendance','leaves','leads','customers','projects','checklist','loans','files','folder','whatsapp','quotes','payments','ads','finance','settings','recycle','fees','email','incentive','accounts','survey','service','tasks','auditlog','associates'];
+// 'associates': Business Associates page (api/associates.php). Off for every role until the admin ticks it; View = see everyone on it, Edit = convert, add, change, delete. Never for a BA.
 // 'auditlog': Audit log — who did what in the CRM, the last 20 days (api/auditlog.php). View only. The admin can also tick single people on the page.
 // 'tasks': Staff tasks — a to-do list (api/tasks.php). View = see the tasks given to you or by you (managers: everyone's); Edit = add, edit, mark done. A BA's tasks are personal (only for themself, only their own leads / customers).
 // 'service': Service desk - complaints / tickets, technician jobs, AMC, warranty claims, spares, generation (api/service*.php). View = see every ticket; Edit = log, assign, update. Money parts also need 'finance'.
@@ -60,7 +61,7 @@ function lead_type_save($t, $in, $id) {
 function cust_from_lead($cid) { return (int)$cid > 0 && (bool)row('SELECT 1 FROM leads WHERE customer_id=? LIMIT 1', [(int)$cid]); }
 // Areas a role never gets, whatever is ticked in Settings → User access or granted by "Can see & claim leads".
 // Business Associates are outside partners: no WhatsApp (inbox, business number, message history), and commission instead of incentive.
-const ROLE_NEVER = ['ba' => ['whatsapp', 'incentive', 'accounts', 'survey', 'service', 'auditlog']];
+const ROLE_NEVER = ['ba' => ['whatsapp', 'incentive', 'accounts', 'survey', 'service', 'auditlog', 'associates']];
 function claim_grants($role) { return array_values(array_diff(CLAIM_GRANTS, ROLE_NEVER[$role] ?? [])); }
 function roles() {
   static $r = null; if ($r !== null) return $r;
@@ -68,7 +69,7 @@ function roles() {
   try { $o = row("SELECT v FROM settings WHERE k='role_perms'"); } catch (Throwable $e) { $o = null; }
   $saved = $o ? (json_decode($o['v'], true) ?: []) : [];
   // areas added after the admin saved custom access start from their defaults
-  $seen = $saved['_modules'] ?? array_values(array_diff(MODULES, ['attendance', 'leaves', 'incentive', 'accounts', 'survey', 'service', 'tasks', 'auditlog']));
+  $seen = $saved['_modules'] ?? array_values(array_diff(MODULES, ['attendance', 'leaves', 'incentive', 'accounts', 'survey', 'service', 'tasks', 'auditlog', 'associates']));
   $fresh = array_values(array_diff(MODULES, $seen));
   foreach ($saved as $role => $p) {
     if ($role === '_modules' || $role === 'admin' || !isset(ROLE_DEFAULTS[$role]) || !is_array($p)) continue;

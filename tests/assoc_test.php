@@ -84,6 +84,23 @@ $ph = array_values(array_filter(call($admin, 'app', 'poll', null, "&lead=0&notif
 $up(['followup' => $tm]); chk($bell($admin) === [], 'choosing a new day clears the bell line');
 $due($yd); call($admin, 'app', 'poll', null, '&lead=0&notif=0'); chk(count($bell($admin)) === 1, "the phone app's check alone also raises it"); $up(['followup' => '']);
 
+/* Settings › User access: the admin gives the page to a role */
+$st0 = $db->query("SELECT v FROM settings WHERE k='role_perms'")->fetchColumn(); $now = call($admin, 'settings', 'get');
+$give = function ($rd, $wt) use ($admin, $now) { $p = []; foreach ($now['roles_now'] as $role => $v) { if ($role === 'admin') continue; $p[$role] = ['read' => array_values(array_diff($v['read'], ['associates'])), 'write' => array_values(array_diff($v['write'], ['associates']))]; }
+  if ($rd) $p['sales']['read'][] = 'associates'; if ($wt) $p['sales']['write'][] = 'associates'; $p['ba']['read'][] = 'associates'; $p['ba']['write'][] = 'associates'; return call($admin, 'settings', 'save', ['key' => 'role_perms', 'value' => $p]); };
+chk(in_array('associates', $now['modules'], true) && !in_array('associates', $now['roles_now']['sales']['read'], true) && !in_array('associates', $now['roles_now']['assistant_manager']['read'], true), 'listed in User access, off for every role at first');
+$give(1, 0); $L = call($s1, 'associates', 'list');
+chk($L['_code'] === 200 && $find($s1, 'Asha Signup') !== null && !isset($L['logins']) && $up(['status' => 'Active'], $s1)['_code'] === 403 && call($s1, 'associates', 'delete', ['id' => $a1])['_code'] === 403 && call($s1, 'associates', 'save', ['name' => 'Z', 'phone' => '9000077788'])['_code'] === 403, 'View: sees the page, changes nothing');
+chk(call($ba, 'associates', 'list')['_code'] === 403, 'a Business Associate login never gets it, even when ticked');
+$lx = (int)($web(['id' => 'w-assoc-test-0004', 'name' => 'Pool One', 'phone' => '9000077710'] + $p)['lead_id'] ?? 0); $wl = array_values(array_filter(call($s1, 'associates', 'list')['waiting'] ?? [], fn($x) => (int)$x['id'] === $lx));
+chk(count($wl) === 1 && !(int)$wl[0]['can_edit'] && str_contains($wl[0]['phone'], '•'), 'an unclaimed sign-up shows with its number hidden, as on Leads');
+$give(1, 1); chk($up(['status' => 'Contacted'], $s1)['_code'] === 200 && call($s1, 'associates', 'save', ['id' => $a1, 'user_id' => 0])['_code'] === 200 && (int)$find($admin, 'Asha Signup')['user_id'] === $u['asba'], 'Edit: can change them; the linked login stays the admin\'s');
+$fx = ['lead_id' => $lx, 'name' => 'Pool One', 'phone' => '9000077710']; $c1 = call($s1, 'associates', 'save', $fx)['_code']; call($s1, 'leads', 'claim', ['id' => $lx]); $c2 = call($s1, 'associates', 'save', $fx)['_code']; chk($c1 === 403 && $c2 === 200, 'and convert a lead once it is claimed');
+$due($yd); chk(count($bell($s1)) === 1 && $bell($admin) === [], 'the follow-up alert goes to the one who handles them, now that they have the page'); $up(['followup' => '']);
+$db->exec("DELETE FROM associates WHERE lead_id=$lx"); $db->exec("DELETE FROM leads WHERE id=$lx");
+$give(0, 0); chk(call($s1, 'associates', 'list')['_code'] === 403, 'taken away again: closed at once');
+if ($st0 === false) $db->exec("DELETE FROM settings WHERE k='role_perms'"); else $db->prepare("INSERT OR REPLACE INTO settings(k,v) VALUES('role_perms',?)")->execute([$st0]);
+
 /* back, delete, restore */
 chk(call($admin, 'associates', 'back', ['id' => $a1])['_code'] === 200 && $inLeads($s1, $l1) && $lead($l1)['status'] === 'Contacted' && $find($admin, 'Asha Signup') === null, 'moved back to Leads');
 $a3 = (int)call($admin, 'associates', 'save', $f)['id']; call($admin, 'associates', 'update', ['id' => $a3, 'remark' => 'kept']); call($admin, 'associates', 'delete', ['id' => $a3]);
