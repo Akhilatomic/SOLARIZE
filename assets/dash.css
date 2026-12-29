@@ -124,8 +124,8 @@
 /* Customers on a computer: two slim rows above the list (owner, 2026-12-29; pgCustomers in app.js) */
 .cuonly{display:none}
 @media(min-width:821px){
-  .tpw:has(~.pg-slim) .cu-bg{height:64px}.tpw:not([hidden])~main.pg-slim{padding-top:10px!important}
-  .navbk:not([hidden]):has(+.pg-slim){height:0;padding:0 28px;z-index:2}.navbk:has(+.pg-slim) .navbk-b{box-sizing:border-box;margin-top:10px;width:34px;height:32px;padding:0;justify-content:center;border-radius:8px;font-size:0}
+  .navbk+main.pg-slim{padding-top:10px!important}
+  .navbk:not([hidden]):has(+.pg-slim){position:relative;height:0;padding:0 28px;z-index:2}.navbk:has(+.pg-slim) .navbk-b{box-sizing:border-box;margin-top:10px;width:34px;height:32px;padding:0;justify-content:center;border-radius:8px;font-size:0}
   html.touch .navbk:has(+.pg-slim) .navbk-b{width:40px;height:40px}
   .cuh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}.cuh>.bar,.cuh>.cchips{display:contents}.cuh .sp,.cuh .cuw{display:none}
   .cuh>.bar>*{order:1;margin:0;flex:none}.cuh .pghd-s{white-space:nowrap}.navbk:not([hidden])+.pg-slim .cuh .pghd-s{margin-left:42px}html.touch .navbk:not([hidden])+.pg-slim .cuh .pghd-s{margin-left:48px}
