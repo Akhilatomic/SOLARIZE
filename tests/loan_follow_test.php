@@ -32,28 +32,32 @@ foreach (['lfeng' => 'engineer', 'lfacc' => 'accounts', 'lfba' => 'ba'] as $n =>
 if (!$U['lfeng']) $U['lfeng'] = (int)$db->query("SELECT id FROM users WHERE username='lfeng'")->fetchColumn(); foreach (['lfacc', 'lfba'] as $n) if (!$U[$n]) $U[$n] = (int)$db->query("SELECT id FROM users WHERE username='$n'")->fetchColumn();
 $off = $db->query("SELECT GROUP_CONCAT(id) FROM users WHERE role='accounts' AND active=1 AND id<>{$U['lfacc']}")->fetchColumn(); if ($off) $db->exec("UPDATE users SET active=0 WHERE id IN ($off)");
 $ph = 9000077700; $C = []; $P = []; $ago = fn($d) => date('Y-m-d', time() - $d * 86400);
-$db->exec("UPDATE projects SET loan='No' WHERE loan='Yes'"); /* other tests' loan projects stay out of the way */
-$mk = function ($name, $stages, $loan = '2,00,000', $ok = '') use ($admin, $db, &$ph, &$C, &$P) {
+$db->exec("UPDATE projects SET loan_start=''"); /* other tests' loans stay out of the way */
+$list = fn($who = null) => call($who ?? $admin, 'loans', 'list'); $one = function ($p, $who = null) use ($list) { foreach ($list($who)['rows'] ?? [] as $r) if ($r['id'] === $p) return $r; return null; };
+$add = fn($c, $who = null) => call($who ?? $admin, 'loans', 'add', ['customer_ids' => (array)$c]);
+$mk = function ($name, $stages, $loan = '2,00,000', $ok = '', $put = true) use ($admin, $db, $add, &$ph, &$C, &$P) {
   $c = (int)call($admin, 'customers', 'save', ['name' => $name, 'phone' => (string)$ph++])['id']; $p = (int)call($admin, 'pipeline', 'start', ['customer_id' => $c, 'kw' => 3, 'loan' => 'Yes', 'cost' => 230000])['id'];
   $db->prepare('UPDATE customers SET loan_amount=?, loan_sanctioned_on=?, loan_bank=?, loan_mgr_phone=?, owner_id=NULL, exec_id=NULL WHERE id=?')->execute([$loan, $ok, 'SBI', '9000000001', $c]);
-  foreach ($stages as $s) call($admin, 'pipeline', 'move', ['id' => $p, 'stage' => $s]); $C[$name] = $c; return $P[$name] = $p; };
+  foreach ($stages as $s) call($admin, 'pipeline', 'move', ['id' => $p, 'stage' => $s]); if ($put) $add($c); $C[$name] = $c; return $P[$name] = $p; };
 $bank = fn($p, $amt, $part, $d) => call($admin, 'payments', 'save', ['project_id' => $p, 'date' => $d, 'amount' => $amt, 'mode' => 'Loan', 'src' => 'bank', 'bank_part' => $part]);
-$list = fn($who = null) => call($who ?? $admin, 'loans', 'list'); $one = function ($p, $who = null) use ($list) { foreach ($list($who)['rows'] ?? [] as $r) if ($r['id'] === $p) return $r; return null; };
-$old = fn($p, $d) => $db->exec("UPDATE project_steps SET created=datetime('now','-$d days') WHERE project_id=$p");
+$old = fn($p, $d) => $db->exec("UPDATE projects SET loan_start='{$ago($d)}' WHERE id=$p");
 
-$a = $mk('LF Apply', []); chk($one($a) === null && $list()['later'] === 1, 'loan not registered yet: not listed, only counted');
-call($admin, 'pipeline', 'move', ['id' => $a, 'stage' => 'Loan registration']); $r = $one($a); chk($r['k'] === 'ok' && $r['days'] === 0 && $r['call'] === 0 && (float)$r['come'] === 200000.0, 'at Loan registration: waits for the approval');
+$a = $mk('LF Apply', ['Loan registration'], '2,00,000', '', false); $cand = fn() => array_map('intval', array_column(call($admin, 'loans', 'candidates'), 'id')); chk($one($a) === null && in_array($C['LF Apply'], $cand(), true), 'a loan project is not listed by itself, only offered');
+$r = $add($C['LF Apply']); $x = $one($a); chk($r['added'] === 1 && $x['k'] === 'ok' && $x['days'] === 0 && $x['call'] === 0 && (float)$x['amount'] === 200000.0 && $x['ok_on'] === '' && !in_array($C['LF Apply'], $cand(), true) && $add([$C['LF Apply'], 999999])['added'] === 0, 'added by hand: waits for the approval; not twice');
+$c0 = (int)call($admin, 'customers', 'save', ['name' => 'LF No Project', 'phone' => (string)$ph++])['id']; $C['LF No Project'] = $c0; $add($c0); $q0 = $db->query("SELECT id, loan FROM projects WHERE customer_id=$c0")->fetch(); $P['LF No Project'] = (int)$q0['id']; chk($q0 && $q0['loan'] === 'Yes' && $one((int)$q0['id'])['k'] === 'ok', 'a customer without a project can be added too');
+$mb = call($admin, 'loans', 'member', null, "&customer_id=$c0"); chk(($mb[$c0] ?? null) === 0, 'the customer menu knows they are on the list'); $z = call($admin, 'loans', 'remove', ['id' => (int)$q0['id']]); chk($z['_code'] === 200 && $one((int)$q0['id']) === null && in_array($c0, $cand(), true) && $db->query("SELECT loan FROM projects WHERE customer_id=$c0")->fetchColumn() === 'Yes', 'removed: off the list, the loan details stay, can be added again');
 $old($a, 10); $r = $one($a); chk($r['days'] === 10 && $r['call'] === 1, 'nobody called for 7 days: call now');
 $z = call($admin, 'loans', 'follow', ['id' => $a, 'note' => 'With the regional office', 'next' => date('Y-m-d', time() + 3 * 86400)]); $r = $one($a);
 chk($z['_code'] === 200 && $r['call'] === 0 && $r['days'] === 10 && $r['fu']['note'] === 'With the regional office' && $r['next'] !== '' && (bool)$db->query("SELECT 1 FROM notes WHERE entity='customers' AND entity_id={$C['LF Apply']} AND text LIKE 'Bank called about the loan approval: With the regional office%'")->fetchColumn(), 'a call is saved with the next date, also in the customer\'s notes');
 chk(call($admin, 'loans', 'follow', ['id' => $a, 'next' => $ago(1)])['_code'] === 400 && call($admin, 'loans', 'follow', ['id' => $a, 'next' => '2026-02-31'])['_code'] === 400 && call($admin, 'loans', 'follow', ['id' => 999999])['_code'] === 404, 'a past or wrong date and an unknown project are refused');
 chk(call($admin, 'loans', 'approved', ['id' => $a, 'on' => ''])['_code'] === 400 && call($admin, 'loans', 'approved', ['id' => $a, 'on' => date('Y-m-d', time() + 86400)])['_code'] === 400, 'approval needs a date that is not in the future');
-call($admin, 'loans', 'approved', ['id' => $a, 'on' => $ago(2)]); $r = $one($a); chk($r['k'] === 'p1' && $r['days'] === 2 && $r['next'] === '' && $db->query("SELECT loan_sanctioned_on FROM customers WHERE id={$C['LF Apply']}")->fetchColumn() === $ago(2), 'approved: waits for the first payment; Bank & loan has the date');
-$bank($a, 150000, '1', $ago(1)); chk($one($a) === null && $list()['later'] === 1, 'first payment in, installation not done: not waiting for the bank');
-foreach (['Electrical installation', 'KSEB documents submission'] as $s) call($admin, 'pipeline', 'move', ['id' => $a, 'stage' => $s]); $r = $one($a); chk($r['k'] === 'p2' && $r['tax'] === 0 && (float)$r['come'] === 50000.0, 'installation done: waits for the final payment, tax bill missing is shown');
-$bank($a, 50000, '2', $ago(0)); chk($one($a) === null && $list()['later'] === 0, 'final payment in: off the list');
-$b = $mk('LF Paid', ['Loan registration']); call($admin, 'payments', 'save', ['project_id' => $b, 'date' => $ago(0), 'amount' => 230000, 'mode' => 'UPI', 'src' => 'customer']); chk($one($b) === null, 'the customer paid everything: not listed');
-$c = $mk('LF No Amount', ['Loan registration'], ''); chk($one($c)['come'] === null, 'loan amount not entered: said so, still followed');
+call($admin, 'loans', 'approved', ['id' => $a, 'on' => $ago(2)]); $r = $one($a); chk($r['k'] === 'p1' && $r['ok_on'] === $ago(2) && $r['days'] === 2 && $r['next'] === '' && $db->query("SELECT loan_sanctioned_on FROM customers WHERE id={$C['LF Apply']}")->fetchColumn() === $ago(2), 'Approved ticked: waits for the first payment; Bank & loan has the date');
+call($admin, 'loans', 'approved', ['id' => $a, 'clear' => 1]); chk($one($a)['k'] === 'ok', 'unticked: waits for the approval again'); call($admin, 'loans', 'approved', ['id' => $a, 'on' => $ago(2)]);
+$bank($a, 150000, '1', $ago(1)); $r = $one($a); chk($r['k'] === 'p2' && $r['p1_on'] === $ago(1) && $r['inst'] === 0 && $r['call'] === 0, 'first payment in: the final one is next, no calls before the installation is done');
+foreach (['Electrical installation', 'KSEB documents submission'] as $s) call($admin, 'pipeline', 'move', ['id' => $a, 'stage' => $s]); $r = $one($a); chk($r['k'] === 'p2' && $r['inst'] === 1 && $r['tax'] === 0, 'installation done: waits for the final payment, tax bill missing is known');
+$bank($a, 50000, '2', $ago(0)); $r = $one($a); chk($r['k'] === 'done' && $r['p2_on'] === $ago(0) && end($list()['rows'])['id'] === $a && call($admin, 'loans', 'member', null, "&customer_id={$C['LF Apply']}")[$C['LF Apply']] === 1 && call($admin, 'loans', 'follow', ['id' => $a])['_code'] === 409, 'final payment in: completed, last on the list, nothing to call about');
+$b = $mk('LF Paid', ['Loan registration']); call($admin, 'payments', 'save', ['project_id' => $b, 'date' => $ago(0), 'amount' => 230000, 'mode' => 'UPI', 'src' => 'customer']); chk($one($b)['k'] === 'done', 'the customer paid everything: completed');
+$c = $mk('LF No Amount', ['Loan registration'], ''); chk((float)$one($c)['amount'] === 0.0, 'loan amount not entered: still followed');
 
 /* the loan letter: the one in the customer's Documents */
 $up = function ($name, $item) use ($admin, &$C) { $p = sys_get_temp_dir() . '/lf_' . bin2hex(random_bytes(4)) . '.pdf'; file_put_contents($p, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
@@ -72,11 +76,11 @@ $r = $letter($n1, $g1, ['loan_amount' => '1,50,000', 'loan_bank' => 'Other Bank'
 $n2 = $mkc('LF Letter Wait'); $p2 = (int)call($admin, 'pipeline', 'start', ['customer_id' => $n2, 'kw' => 3, 'loan' => 'No'])['id']; $P['LF Letter Wait'] = $p2; $r = $letter($n2, $pdf($n2), ['loan_sanctioned_on' => '']); $x = $one($p2); chk($r['k'] === 'ok' && $x && $x['k'] === 'ok' && $x['days'] === 0, 'a letter without a sanction date: waits for the approval, whatever the project stage');
 $n3 = $mkc('LF Letter Done'); $p3 = (int)call($admin, 'pipeline', 'start', ['customer_id' => $n3, 'kw' => 3, 'loan' => 'No'])['id']; $P['LF Letter Done'] = $p3; call($admin, 'pipeline', 'move', ['id' => $p3, 'stage' => 'Project completed']); chk($letter($n3, $pdf($n3))['_code'] === 409 && $cu($n3)['loan_bank'] === '' , 'a completed project without a loan is left alone');
 chk($letter($n1, 999999)['_code'] === 404 && $letter($n1, $pdf($n2))['_code'] === 404 && $letter($n1, $g1, [], $W['lfeng'])['_code'] === 403 && $letter($n1, $g1, ['loan_sanctioned_on' => 'soon'])['_code'] === 400, 'refused: not this customer\'s document, no edit access, a wrong date');
-$db->exec("UPDATE projects SET loan='No' WHERE id IN ({$P['LF Letter']},$p2)");
+$db->exec("UPDATE projects SET loan_start='' WHERE id IN ({$P['LF Letter']},$p2)");
 
 /* who may see and do what */
-$r = $list($W['lfeng']); $e = $one($c, $W['lfeng']); chk($r['_code'] === 200 && $r['money'] === 0 && $e && !array_key_exists('come', $e) && !array_key_exists('due', $e) && !array_key_exists('cost', $e), 'an engineer sees the list without amounts');
-chk(call($W['lfeng'], 'loans', 'follow', ['id' => $c])['_code'] === 403 && call($W['lfeng'], 'loans', 'approved', ['id' => $c, 'on' => $ago(0)])['_code'] === 403, 'and cannot change it'); chk($list($W['lfba'])['_code'] === 403, 'a Business Associate does not see it');
+$r = $list($W['lfeng']); $e = $one($c, $W['lfeng']); chk($r['_code'] === 200 && $r['money'] === 0 && $e && !array_key_exists('bank_paid', $e) && !array_key_exists('due', $e) && !array_key_exists('cost', $e), 'an engineer sees the list without amounts');
+chk(call($W['lfeng'], 'loans', 'follow', ['id' => $c])['_code'] === 403 && call($W['lfeng'], 'loans', 'approved', ['id' => $c, 'on' => $ago(0)])['_code'] === 403 && $add($c0, $W['lfeng'])['_code'] === 403 && call($W['lfeng'], 'loans', 'remove', ['id' => $c])['_code'] === 403, 'and cannot change it'); chk($list($W['lfba'])['_code'] === 403, 'a Business Associate does not see it');
 
 /* the daily alert */
 $bell = fn($who) => array_values(array_filter(call($who, 'disc', 'notifs')['rows'] ?? [], fn($x) => $x['kind'] === 'loan_fu'));

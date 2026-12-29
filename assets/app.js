@@ -212,7 +212,7 @@ async function boot(pre) {
 /* the sign-in screen: glass over the sunrise or the owner's login photo, with the sign-in animation (assets/app54.js, login.css) */
 function loginView(setup, brand) { return lgView(setup, brand); }
 function shell() {
-  const items = MODS.filter(m => APPLITE ? m[0] === 'leads' : m[0] === 'admin' ? ME.role === 'admin' : m[0] === 'fees' ? feesNavItems().length > 0 : canR(m[3]) && pageOn(m[0]));
+  const items = MODS.filter(m => m[0] === 'loans' ? false /* under Finance (app15.js) */ : APPLITE ? m[0] === 'leads' : m[0] === 'admin' ? ME.role === 'admin' : m[0] === 'fees' ? feesNavItems().length > 0 : canR(m[3]) && pageOn(m[0]));
   const sys1 = (items.find(m => ['settings', 'auditlog', 'recycle', 'admin'].includes(m[0])) || [])[0]; /* the System heading goes above the first of these the person has */
   app.innerHTML = `<div id="shell"><aside id="side"><h1 class="brand"><img src="assets/logo.png" alt="Jasper"><span class="bt">Solarize <span>CRM</span></span><button type="button" class="sbpin" id="sbpin" aria-pressed="false"><i class="i i-pin"></i></button></h1>
    ${items.map(m => `${m[0] === 'subsidy' ? '<div class="sep">Compliance</div>' : m[0] === 'whatsapp' ? '<div class="sep">Marketing</div>' : m[0] === 'attendance' ? '<div class="sep">Team</div>' : m[0] === sys1 ? '<div class="sep">System</div>' : ''}${m[0] === 'fees' ? feesNav() : `<a href="#/${m[0]}" data-m="${m[0]}" title="${m[1]}"><span class="ft t-${m[0]}">${m[2]}</span><span class="lbl">${m[1]}</span></a>`}`).join('')}

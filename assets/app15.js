@@ -8,6 +8,7 @@ let FEEQ = { q: '', f: {} };
 const feeOpen = () => { try { return localStorage.feesOpen !== '0'; } catch (e) { return true; } };
 // sidebar group: Finance › Feasibility fee / Registration fee / Stamp paper (Finance access) · Commission / Incentive (assets/app27.js) · Referrals (assets/app66.js)
 const feesNavItems = () => [...(canR('fees') ? Object.entries(FEES).map(([k, v]) => [`#/fees/${k}`, k, v.title, v.icon, v.tc]) : []),
+  ...(canR('loans') ? [['#/loans', 'loans', 'Loan follow-up', 'bank', 't-reg']] : []),
   ...(typeof COMM !== 'undefined' ? COMM.nav(ME).map(([k, l]) => [`#/comm/${k}`, 'comm-' + k, l, COMM_ICON[k], COMM_TC[k]]) : []),
   ...(typeof refNavOk === 'function' && refNavOk() ? [['#/referrals', 'referrals', 'Referrals', 'userplus', 't-refr']] : [])];
 function feesNav() {
@@ -16,7 +17,7 @@ function feesNav() {
     <div class="sgc">${L.map(([h, k, t, ic, tc]) => `<a href="${h}" data-sub="${k}" title="${t}"><span class="ft ${tc}"><i class="i i-${ic}"></i></span><span class="lbl">${t}</span></a>`).join('')}</div></div>`;
 }
 document.addEventListener('click', e => { const h = e.target.closest('.sgh'); if (!h) return;
-  const g = h.closest('.sgrp'), onFees = /^#\/(fees|comm|referrals)(\/|$)/.test(location.hash);
+  const g = h.closest('.sgrp'), onFees = /^#\/(fees|loans|comm|referrals)(\/|$)/.test(location.hash);
   if (onFees) { e.preventDefault(); g.classList.toggle('open'); try { localStorage.feesOpen = g.classList.contains('open') ? '1' : '0'; } catch (x) { } }
   else { g.classList.add('open'); try { localStorage.feesOpen = '1'; } catch (x) { } } });
 
@@ -114,13 +115,16 @@ function feesPdf(kind, K, rows, st) {
 
 // customer menus: add to / open the Finance lists
 let FEEMAP = {};
-async function feeMembers(cid) { if (!canR('fees')) return {}; try { const m = await api('fees', 'member', undefined, cid ? '&customer_id=' + cid : ''); if (cid) FEEMAP[cid] = m[cid] || {}; else FEEMAP = m || {}; } catch (e) { } return FEEMAP; }
+async function feeMembers(cid) { if (!canR('fees') && !canR('loans')) return {}; const q = cid ? '&customer_id=' + cid : '', get = m => canR(m) ? api(m, 'member', undefined, q).catch(() => ({})) : {};
+  const [f, l] = await Promise.all([get('fees'), get('loans')]), m = f || {}; Object.entries(l || {}).forEach(([k, v]) => { (m[k] = m[k] || {}).loan = v; }); /* loan: 1 = completed, 0 = waiting (api/loan_follow.php) */
+  if (cid) FEEMAP[cid] = m[cid] || {}; else FEEMAP = m; return FEEMAP; }
 function feeMenuItems(cid) {
-  if (!canR('fees')) return [];
-  const on = FEEMAP[cid] || {};
-  return Object.entries(FEES).map(([k, v]) => on[k] !== undefined ? ['fopen-' + k, 'check', `On ${v.title}${on[k] ? (k === 'stamp' ? ' · purchased' : ' · paid') : ''} — open`] : canW('fees') ? ['fadd-' + k, 'plus', 'Add to ' + v.title] : null).filter(Boolean);
+  const on = FEEMAP[cid] || {}, loan = !canR('loans') ? [] : [on.loan !== undefined ? ['fopen-loan', 'check', `On Loan follow-up${on.loan ? ' · completed' : ''} — open`] : canW('loans') ? ['fadd-loan', 'plus', 'Add to Loan follow-up'] : null];
+  return (!canR('fees') ? [] : Object.entries(FEES).map(([k, v]) => on[k] !== undefined ? ['fopen-' + k, 'check', `On ${v.title}${on[k] ? (k === 'stamp' ? ' · purchased' : ' · paid') : ''} — open`] : canW('fees') ? ['fadd-' + k, 'plus', 'Add to ' + v.title] : null)).concat(loan).filter(Boolean);
 }
 async function feeMenuRun(a, c) {
+  if (a === 'fopen-loan') { location.hash = '#/loans'; return true; }
+  if (a === 'fadd-loan') { await api('loans', 'add', { customer_ids: [c.id] }); (FEEMAP[c.id] = FEEMAP[c.id] || {}).loan = 0; toast(`${c.name} added to Loan follow-up`); return true; }
   if (a.startsWith('fopen-')) { location.hash = '#/fees/' + a.slice(6); return true; }
   if (!a.startsWith('fadd-')) return false;
   const k = a.slice(5); await api('fees', 'add', { kind: k, customer_ids: [c.id] });

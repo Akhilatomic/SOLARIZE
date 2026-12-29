@@ -1,36 +1,56 @@
-// Solarize CRM - Loan follow-up (#/loans): the loan projects that wait for the bank now, and for what (api/loan_follow.php)
-const LNF = { st: '', q: '', CLS: { ok: 'y', p1: 'b', p2: 'c' } };
+// Solarize CRM - Finance › Loan follow-up (#/loans): the customers added to it, with three ticks: Approved, First payment, Final payment
+// (api/loan_follow.php). Works like the Feasibility fee and Registration fee lists (app15.js).
+const LNF = { f: 'all', q: '', T: [['all', 'All'], ['ok', 'Loan approval'], ['p1', 'First payment'], ['p2', 'Final payment'], ['done', 'Completed']] };
 const lnfDays = n => n <= 0 ? 'today' : n === 1 ? '1 day' : n + ' days';
 async function pgLoans() {
-  const main = $('#main'), w = canW('loans'); let d = await api('loans', 'list');
-  const pass = (r, s) => !s || (s === 'call' ? !!r.call : r.k === s);
-  const hit = () => { const t = LNF.q.trim().toLowerCase(); return d.rows.filter(r => !t || [r.name, r.phone, r.district, r.bank, r.branch, r.mgr].join(' ').toLowerCase().includes(t)); };
-  const tile = (s, l, dot) => `<button type="button" class="sdy-t" data-ln="${s}"><b></b><span>${dot ? `<i class="sdy-dot ${dot}"></i>` : ''}${esc(l)}</span></button>`;
-  main.innerHTML = `<div class="sdy-bar"><input id="lnq" type="search" placeholder="Search customer, bank, manager…" value="${esc(LNF.q)}" aria-label="Search loans"></div>
-    <div class="sdy-tiles">${tile('', 'Waiting for the bank')}${tile('call', 'Call now', 'r')}${Object.entries(d.wait).map(([k, l]) => tile(k, l, LNF.CLS[k])).join('')}</div><div id="lnl"></div><p class="mut lnf-n" id="lnn"></p>`;
+  const main = $('#main'), w = canW('loans'), wp = canW('payments'); let d = await api('loans', 'list');
+  $$('aside [data-sub]').forEach(a => a.classList.toggle('on', a.dataset.sub === 'loans')); const g = $('#feesg'); if (g) g.classList.add('open');
+  main.innerHTML = `<div class="fhead pghd"><div><div class="mut pghd-s">Bank loans of the customers you add here</div></div><span class="sp"></span>${w ? '<button class="btn" id="lnadd"><i class="i i-plus"></i> Add customers</button>' : ''}</div>
+    <div class="fstats" id="lnst"></div><div class="bar fbar"><input id="fq" type="search" placeholder="Search customer, bank, manager…" value="${esc(LNF.q)}" aria-label="Search loans"><div class="tabs u-m0 lnf-t">${LNF.T.map(([k, l]) => `<button type="button" data-ln="${k}" class="${LNF.f === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="card tw u-p0"><table id="lntb" class="ftb" data-min="980"></table></div>
+    <p class="mut lnf-n">${d.days ? `Staff are reminded to call the bank every ${d.days} days until it has paid. ` : ''}A loan letter (Jan Samarth PDF) added in a customer’s Documents puts them on this list by itself.</p>`;
   const bank = r => { const tel = String(r.mgr_phone || '').replace(/[^\d+]/g, '');
-    return `<b>${esc(r.bank || 'Bank not entered')}</b>${r.branch ? ' · ' + esc(r.branch) : ''}<br><small class="mut">${esc(r.mgr || (tel ? 'Manager' : 'No manager phone'))}</small>${tel ? ` <a class="lnf-tel" href="tel:${esc(tel)}"><i class="i i-phone"></i>${esc(r.mgr_phone)}</a>` : ''}${r.papers[0] ? `<br><a class="lnf-tel" href="${fileUrl(r.papers[0])}" target="_blank" rel="noopener" title="${esc(r.papers[0].name)}: from the customer’s Documents"><i class="i i-file"></i>Loan letter</a>` : d.docs && r.k === 'ok' ? '<br><small class="mut">No loan letter in Documents</small>' : ''}`; };
-  const acts = r => `${w ? '<button type="button" class="btn sm" data-la="fu"><i class="i i-phone"></i> Called the bank</button>' : ''}${w && r.k === 'ok' ? '<button type="button" class="btn sec sm" data-la="ok"><i class="i i-check"></i> Approved</button>' : ''}${r.k !== 'ok' && canW('payments') ? '<button type="button" class="btn sec sm" data-la="pay" title="Record a payment received from the bank"><i class="i i-plus"></i> Payment</button>' : ''}`;
+    return `<b>${esc(r.bank || '—')}</b>${r.branch ? `<div class="fsm mut">${esc(r.branch)}</div>` : ''}${tel ? `<div><a class="lnf-tel" href="tel:${esc(tel)}" title="${esc(r.mgr || 'Bank manager')}"><i class="i i-phone"></i>${esc(r.mgr_phone)}</a></div>` : ''}${r.papers[0] ? `<div><a class="lnf-tel" href="${fileUrl(r.papers[0])}" target="_blank" rel="noopener" title="${esc(r.papers[0].name)}: from the customer’s Documents"><i class="i i-file"></i>Loan letter</a></div>` : ''}`; };
+  /* one tick: on = done (its date under it); off = a click records it, when it is its turn and this person may */
+  const tick = (r, a, on, date, can, title) => `<button type="button" class="fchk ${on ? 'on g' : ''}" data-la="${a}" ${can ? '' : 'disabled'} title="${esc(title)}" aria-label="${esc(title)}" aria-pressed="${on ? 'true' : 'false'}"><i class="i i-check"></i></button><small class="fcl">${on ? fdate(date) || 'Yes' : ''}</small>`;
+  const call = r => r.k === 'done' ? '<span class="mut">—</span>' : `${r.fu ? `${dshort(r.fu.on)}${r.fu.by ? ` <small class="mut">· ${esc(r.fu.by)}</small>` : ''}${r.fu.note ? `<br><small class="mut lnf-note">${esc(r.fu.note)}</small>` : ''}<br>` : ''}${r.call ? `<small class="lnf-w">${r.next ? 'Call due ' + dshort(r.next) : 'Call the bank'}</small><br>` : r.next ? `<small class="mut">Call again ${dshort(r.next)}</small><br>` : ''}${w ? '<button type="button" class="btn sec sm" data-la="fu"><i class="i i-phone"></i> Called the bank</button>' : ''}`;
+  const pass = (r, f) => f === 'all' || r.k === f;
   const draw = () => {
-    const H = hit(), L = H.filter(r => pass(r, LNF.st));
-    $$('[data-ln]', main).forEach(b => { b.classList.toggle('on', b.dataset.ln === LNF.st); b.setAttribute('aria-pressed', b.dataset.ln === LNF.st); $('b', b).textContent = H.filter(r => pass(r, b.dataset.ln)).length; });
-    const cols = [['Customer', r => `<b>${esc(r.name)}</b><br><small class="mut">${esc([r.phone, r.district].filter(Boolean).join(' · '))}</small>`], ['Bank', bank],
-      ['Waiting for', r => `${pill(d.wait[r.k], LNF.CLS[r.k])}${r.tax === 0 ? '<br><small class="lnf-w">Tax bill not made yet</small>' : ''}`],
-      ['Since', r => `<span class="sdy-nw">${dshort(r.since)}</span><br><small class="mut">${lnfDays(r.days)}</small>`],
-      ...(d.money ? [['Bank still to pay', r => r.come == null ? '<span class="mut">Loan amount not entered</span>' : inr(r.come), 'num']] : []),
-      ['Last call', r => `${r.fu ? `${dshort(r.fu.on)}${r.fu.by ? ` <small class="mut">· ${esc(r.fu.by)}</small>` : ''}${r.fu.note ? `<br><small class="mut lnf-note">${esc(r.fu.note)}</small>` : ''}` : '<span class="mut">Not called yet</span>'}${r.call ? `<br><small class="lnf-w">${r.next ? 'Call due ' + dshort(r.next) : 'Call now'}</small>` : r.next ? `<br><small class="mut">Call again ${dshort(r.next)}</small>` : ''}`],
-      ['Actions', acts, 'lnf-a']];
-    $('#lnl', main).innerHTML = d.rows.length ? table(cols, L, id => { location.hash = '#/projects/' + id; }) : '<div class="card sdy-empty"><b>No loan is waiting for the bank</b><p class="mut">A project with a loan comes here when it reaches “Loan registration”, and leaves when the bank has paid everything.</p></div>';
-    $('#lnn', main).textContent = d.later ? `${d.later} more loan project${d.later === 1 ? ' is' : 's are'} not waiting for the bank now: not registered yet, or the installation is not finished.` : '';
-    $$('#lnl [data-la]', main).forEach(b => b.onclick = () => { const r = d.rows.find(x => x.id === +b.closest('tr').dataset.id); if (!r) return;
-      if (b.dataset.la === 'fu') lnfCall(r, d, reload); else if (b.dataset.la === 'ok') lnfApproved(r, d, reload);
-      else acPayForm({ pid: r.id, customer: r.name, kw: r.kw, loan: 'Yes', due: r.due, cost: r.cost }, null, { done: reload, from: r.k === 'p1' ? 'bank1' : 'bank2' }); });
+    const n = k => d.rows.filter(r => pass(r, k)).length, t = LNF.q.trim().toLowerCase(), L = d.rows.filter(r => pass(r, LNF.f) && (!t || [r.name, r.phone, r.district, r.bank, r.branch, r.mgr].join(' ').toLowerCase().includes(t)));
+    $('#lnst', main).innerHTML = [['Total', n('all'), ''], ['Waiting for approval', n('ok'), 'o'], ['First payment due', n('p1'), 'b'], ['Final payment due', n('p2'), 'b'], ['Completed', n('done'), 'g']].map(([l, v, k]) => `<div class="card fst ${k}"><b>${v}</b><span>${l}</span></div>`).join('');
+    $('#lntb', main).innerHTML = `<colgroup><col style="width:44px"><col style="width:19%"><col><col style="width:110px"><col style="width:112px"><col style="width:112px"><col style="width:112px"><col style="width:200px"><col style="width:78px"></colgroup>
+      <thead><tr><th>#</th><th>Customer</th><th>Bank</th><th>Loan amount</th><th>Approved</th><th>First payment</th><th>Final payment</th><th>Last call</th><th class="right">Remove</th></tr></thead><tbody>${L.map((r, i) => {
+        const paid = r.k === 'done' && !r.p2_on, wait = r.k === 'done' ? '' : `<div class="fsm mut">${r.days > 0 ? 'waiting ' + lnfDays(r.days) : 'since today'}</div>`;
+        return `<tr data-id="${r.id}"><td class="mut">${i + 1}</td><td><a href="#/customers/${r.customer_id}"><b>${esc(r.name)}</b></a><div class="fsm">${esc([r.phone, r.district].filter(Boolean).join(' · '))}</div>${wait}</td><td>${bank(r)}</td>
+          <td>${w ? `<button type="button" class="famt" data-la="amt" title="Change the loan amount">${r.amount ? inr(r.amount) : 'Add'}</button>` : r.amount ? inr(r.amount) : '—'}</td>
+          <td>${tick(r, 'ok', !!r.ok_on, r.ok_on, w, r.ok_on ? 'Approved ' + fdate(r.ok_on) : 'Mark the loan as approved')}</td>
+          <td>${tick(r, 'p1', !!r.p1_on, r.p1_on, wp && r.k === 'p1', r.p1_on ? 'The bank’s first payment came' : 'Record the bank’s first payment')}</td>
+          <td>${tick(r, 'p2', r.k === 'done', r.p2_on, wp && r.k === 'p2', r.k === 'done' ? (paid ? 'Paid in full' : 'The bank’s final payment came') : 'Record the bank’s final payment')}${r.k === 'p2' && !r.inst ? '<small class="fcl">After installation</small>' : r.k === 'p2' && !r.tax ? '<small class="fcl lnf-w">Tax bill not made</small>' : ''}</td>
+          <td>${call(r)}</td><td class="right">${w ? '<button type="button" class="ib" data-la="rm" title="Remove from this list" aria-label="Remove from this list"><i class="i i-x"></i></button>' : ''}</td></tr>`; }).join('')
+        || `<tr><td colspan="9" class="mut" style="text-align:center;padding:28px">${d.rows.length ? 'Nothing matches.' : `No customers on this list yet.${w ? ' Use <b>Add customers</b>.' : ''}`}</td></tr>`}</tbody>`;
+    $$('#lntb [data-la]', main).forEach(b => b.onclick = async () => { const r = d.rows.find(x => x.id === +b.closest('tr').dataset.id), a = b.dataset.la; if (!r) return;
+      if (a === 'fu') return lnfCall(r, d, reload);
+      if (a === 'ok') { if (!r.ok_on) return lnfApproved(r, d, reload); if (!await ask(`Mark ${r.name}'s loan as NOT approved?`)) return; await api('loans', 'approved', { id: r.id, clear: 1 }); return reload(); }
+      if (a === 'p1' || a === 'p2') return acPayForm({ pid: r.id, customer: r.name, kw: r.kw, loan: 'Yes', due: r.due, cost: r.cost }, null, { done: reload, from: a === 'p1' ? 'bank1' : 'bank2' });
+      if (a === 'amt') { const v = await askText(`Loan amount for ${r.name} (₹)`, r.amount || ''), n = +String(v || '').replace(/[₹, ]/g, ''); if (v === null || !(n > 0)) return; await api('profile', 'page_save', { customer_id: r.customer_id, page: 'bank', data: { loan_amount: String(n) } }); return reload(); }
+      if (a === 'rm') { if (!await ask(`Remove ${r.name} from Loan follow-up?\n\nThe loan details and payments stay. You can add them again.`)) return; await api('loans', 'remove', { id: r.id }); toast('Removed from Loan follow-up'); reload(); } });
     if (typeof fitSoon === 'function') fitSoon();
   };
-  const reload = async () => { try { d = await api('loans', 'list'); } catch (e) { return; } if ($('#lnl', main)) draw(); };
-  $$('[data-ln]', main).forEach(b => b.onclick = () => { LNF.st = b.dataset.ln; draw(); });
-  $('#lnq', main).oninput = e => { LNF.q = e.target.value; draw(); };
+  const reload = async () => { try { d = await api('loans', 'list'); } catch (e) { return; } if ($('#lntb', main)) draw(); };
+  $$('[data-ln]', main).forEach(b => b.onclick = () => { LNF.f = b.dataset.ln; $$('[data-ln]', main).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  $('#fq', main).oninput = e => { LNF.q = e.target.value; draw(); };
+  if ($('#lnadd', main)) $('#lnadd', main).onclick = () => lnfAdd(reload);
   draw();
+}
+/* pick customers who are not on the list (as on the fee lists) */
+async function lnfAdd(done) {
+  const cs = await api('loans', 'candidates'), sel = new Set();
+  const m = modal(`<h2 class="u-mt0">Add customers to Loan follow-up</h2><input id="fcs" placeholder="Search customers…"><div class="fcl2" id="fcl"></div><div class="bar u-mt12"><button class="btn" id="fca">Add selected</button><button class="btn sec" id="fcx">Cancel</button><span class="sp"></span><span class="mut" id="fcn">0 selected</span></div>`);
+  const dr = () => { const t = $('#fcs', m).value.toLowerCase(), L = cs.filter(c => !t || [c.name, c.phone, c.consumer_no, c.district, c.loan_bank].join(' ').toLowerCase().includes(t)).slice(0, 200);
+    $('#fcl', m).innerHTML = L.map(c => `<label class="fci"><input type="checkbox" value="${c.id}" ${sel.has(+c.id) ? 'checked' : ''}><span><b>${esc(c.name)}</b><small class="mut">${esc([c.phone, c.district, c.loan_bank].filter(Boolean).join(' · '))}</small></span></label>`).join('') || `<p class="mut">${cs.length ? 'Nothing matches.' : 'Every customer is already on this list.'}</p>`;
+    $$('input[type=checkbox]', $('#fcl', m)).forEach(x => x.onchange = () => { x.checked ? sel.add(+x.value) : sel.delete(+x.value); $('#fcn', m).textContent = sel.size + ' selected'; }); };
+  $('#fcs', m).oninput = dr; dr(); $('#fcx', m).onclick = () => m.remove();
+  $('#fca', m).onclick = async e => { if (!sel.size) return toast('Select at least one customer', true); const b = e.currentTarget; b.disabled = true; let r; try { r = await api('loans', 'add', { customer_ids: [...sel] }); } catch (x) { b.disabled = false; return; } m.remove(); toast(`${r.added} customer${r.added === 1 ? '' : 's'} added`); done(); };
 }
 function lnfCall(r, d, done) {
   const m = modal(`<h2 class="u-mt0">Called the bank</h2><p class="mut u-mtn6">${esc(r.name)} · waiting for the ${esc(d.wait[r.k].toLowerCase())}</p>
