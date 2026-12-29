@@ -294,7 +294,7 @@ function navTrack() {
   const to = prev || (id ? '#/' + mod : mod !== 'dashboard' ? '#/dashboard' : null);
   if (!to) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
-  box.innerHTML = `<button type="button" class="navbk-b" title="Back to the page you came from"><i class="i i-chev"></i><span>Back to ${esc(navName(to))}</span></button>`;
+  box.innerHTML = `<button type="button" class="navbk-b" title="Back to ${esc(navName(to))}"><i class="i i-chev"></i><span>Back to ${esc(navName(to))}</span></button>`;
   box.firstChild.onclick = () => { if (prev) NAVBACK = true; location.hash = to; };
 }
 /* the calm picture behind the top of every page (owner 2026-12-25; look: .tpw in dash.css): the same on all of them, another one every day and not the one of the admin's dashboard, which has its own (app78.js).
@@ -315,7 +315,7 @@ async function route() {
   $('#side')?.classList.remove('open'); document.body.classList.remove('drawer');
   const t = MODS.find(m => m[0] === mod);
   $('#title').innerHTML = t ? `<span class="ft t-${t[0]}">${t[2]}</span><span class="ttl">${esc(t[1])}</span>` : '';
-  const main = $('#main'); main.className = 'pg-' + mod; main.innerHTML = typeof moSkeleton === 'function' ? moSkeleton() : '<p class="mut">Loading…</p>';
+  const main = $('#main'); main.className = 'pg-' + mod + (mod === 'customers' && !id ? ' pg-slim' : ''); /* pg-slim: two slim rows above the list on a computer (dash.css) */ main.innerHTML = typeof moSkeleton === 'function' ? moSkeleton() : '<p class="mut">Loading…</p>';
   navTrack(); topPic(mod); /* the Back button above every page, and the picture behind it */
   const pages = { dashboard: () => pgDashboard, leads: () => pgLeads, customers: () => id ? pgCustomer : pgCustomers, projects: () => id ? pgProject : pgPipeline, quotes: () => id ? pgQuote : pgQuotes, service: () => id ? pgTicket : pgService, tasks: () => pgTasks, notfe: () => pgNotfe, associates: () => pgAssociates, folder: () => pgFolder, recycle: () => pgRecycle, auditlog: () => pgAuditLog, email: () => pgEmail, fees: () => pgFees, calendar: () => pgCalendar, attendance: () => pgAttendance, leaves: () => pgLeaves, survey: () => id ? pgSurvey : pgSurveys, subsidy: () => pgSubsidy, kseb: () => pgKseb, bank: () => pgBank, loans: () => pgLoans, salesrep: () => pgSalesRep, mnre: () => pgMnre, comm: () => pgComm, referrals: () => pgReferrals, accounts: () => pgAccounts, whatsapp: () => pgWa, ads: () => pgAds, settings: () => pgSettings, admin: () => pgAdmin }; /* read only once the page's part is loaded */
   if (!pageOn(mod)) { main.innerHTML = `<div class="card"><h3>${esc(t ? t[1] : 'This page')} is switched off</h3><p class="mut">Nothing is deleted. ${ME.role === 'admin' ? 'Switch it on in <a href="#/settings/modules">Settings › Modules</a>.' : 'The admin can switch it on in Settings › Modules.'}</p></div>`; return; }
@@ -1287,14 +1287,16 @@ async function pgCustomers() {
   const [cs] = await Promise.all([list('customers'), discSummary(), feeMembers(), feasLoad()]); cs.forEach(c => c.status = c.stage || 'New');
   const w = canW('customers'); let dense = false; try { dense = localStorage.custDense === '1'; } catch (e) { }
   if (CUF.ownFor !== ME.id) { CUF.ownFor = ME.id; CUF.own = ownView('customers'); } // Me / All remembered per person
-  $('#main').innerHTML = `<div class="bar pghd"><div><div class="mut pghd-s" id="ccount"></div></div><span class="sp"></span>
-   <button class="btn sec" id="cref"><i class="i i-refresh"></i> Refresh</button><button class="btn sec" id="cmore" aria-haspopup="true">More <i class="i i-chev cmch"></i></button>${canW('leads') ? '<button class="btn sec" id="cconv"><i class="i i-userplus"></i> Convert lead</button>' : ''}${w ? '<button class="btn" id="cnew"><i class="i i-userplus"></i> Add Customer</button>' : ''}</div>
+  /* owner 2026-12-29 (idea 1): on a computer two slim rows above the list, all filters in sight (.cuh in dash.css); on a narrow window
+     Convert lead is under More. Phones keep their own layout */
+  $('#main').innerHTML = `<div class="cuh"><div class="bar pghd"><div><div class="mut pghd-s" id="ccount"></div></div><span class="sp"></span>
+   <button class="btn sec" id="cref" title="Refresh" aria-label="Refresh"><i class="i i-refresh"></i><span class="cuw"> Refresh</span></button><button class="btn sec" id="cmore" aria-haspopup="true">More <i class="i i-chev cmch"></i></button>${canW('leads') ? '<button class="btn sec" id="cconv"><i class="i i-userplus"></i> Convert lead</button>' : ''}${w ? '<button class="btn" id="cnew"><i class="i i-userplus"></i> Add Customer</button>' : ''}</div>
    <div class="bar cbar fltbar${fltOpen('customers') ? ' fopen' : ''}" data-fk="customers" style="margin-top:12px">${ownSwitch('customers', CUF.own)}<input id="cq" placeholder="Search by name, consumer no, phone, district…" value="${esc(CUF.q)}">${fltBtn([CUF.st, CUF.sort && CUF.sort !== 'feas', CUF.ow].filter(Boolean).length, 'cflt')}
    <select id="cst"><option value="">All statuses</option>${['New', ...S.project_stages].map(x => `<option ${CUF.st === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
    ${custOwnSelect(cs)}
    <select id="csort">${[['feas', 'AF/RF expiry'], ['recent', 'Recent'], ['oldest', 'Oldest'], ['stage', 'Longest in stage'], ['name', 'Name A–Z'], ['kw', 'Capacity']].map(([v, t]) => `<option value="${v}" ${CUF.sort === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
   </div>
-   <div class="cchips"><div class="cchs" id="cchs" role="group" aria-label="Quick filters"></div><button type="button" class="btn sec cdense" id="cdense" aria-pressed="${dense}" title="Shorter rows, more customers on the screen"><i class="i i-menu"></i> Compact</button></div>
+   <div class="cchips"><div class="cchs" id="cchs" role="group" aria-label="Quick filters"></div><button type="button" class="btn sec cdense" id="cdense" aria-pressed="${dense}" title="Shorter rows, more customers on the screen" aria-label="Compact"><i class="i i-menu"></i><span class="cuw"> Compact</span></button></div></div>
    <div class="card tw fitbox u-p0"><table id="ctb" class="ctb2${dense ? ' dense' : ''}" data-min="680"></table></div>`;
   const ic = (a, i, t) => `<button class="ib" data-a="${a}" title="${t}" aria-label="${t}"><i class="i i-${i}"></i></button>`;
   /* quick filters with their counts: over the customers the search, Me / All and owner leave (the status choice narrows the list further) */
@@ -1311,7 +1313,7 @@ async function pgCustomers() {
       .sort((a, b) => CUF.sort === 'name' ? a.name.localeCompare(b.name) : CUF.sort === 'kw' ? (b.kw || 0) - (a.kw || 0) : CUF.sort === 'stage' ? (CUL.inStage(b, X.now) ?? -1) - (CUL.inStage(a, X.now) ?? -1) : CUF.sort === 'oldest' ? (a.created > b.created ? 1 : -1) : (a.created < b.created ? 1 : -1))
       .sort((a, b) => CUF.sort === 'feas' ? FEASX.order(FEASX.map, a.id) - FEASX.order(FEASX.map, b.id) : 0) /* stable: the rest stay newest first */
       .sort((a, b) => CUF.sort === 'feas' || CUF.sort === 'stage' ? 0 : discRank(b.id) - discRank(a.id) || (DISC.sum[a.id] && DISC.sum[b.id] ? String(DISC.sum[b.id].last_at).localeCompare(String(DISC.sum[a.id].last_at)) : 0)); // live discussions first
-    const nLive = rows.filter(c => DISC.sum[c.id]).length; $('#ccount').innerHTML = rows.length + (rows.length === 1 ? ' customer' : ' customers') + (nLive ? ` · <span class="xdlive"><span class="xddot"></span>${nLive} live discussion${nLive === 1 ? '' : 's'}</span>` : '');
+    const nLive = rows.filter(c => DISC.sum[c.id]).length; $('#ccount').innerHTML = rows.length + (rows.length < cs.length ? ' of ' + cs.length : '') + (cs.length === 1 ? ' customer' : ' customers') + (nLive ? ` · <span class="xdlive"><span class="xddot"></span>${nLive} live<span class="cuw"> discussion${nLive === 1 ? '' : 's'}</span></span>` : '');
     const W = ($('#ctb').parentElement || {}).clientWidth || 1200;
     // Fit to the window: the least important columns go first; the district is under the name, and so is the consumer no. when its column goes.
     let COLS = [['name', 'Name', 0], ['status', 'Status', 226], ['days', 'In this stage', 112], ['afrf', 'AF/RF', 146], ['cno', 'Consumer no.', 134], ['phone', 'Phone', 132], ['kw', 'Capacity', 88], ['by', 'Owner', 116], ['date', 'Added on', 96]];
@@ -1379,11 +1381,12 @@ async function pgCustomers() {
   $('#cref').onclick = () => route();
   $('#cchs').onclick = e => { const b = e.target.closest('[data-cf]'); if (!b) return; CUF.f = CUF.f === b.dataset.cf ? '' : b.dataset.cf; draw(true); };
   $('#cdense').onclick = e => { dense = !dense; try { localStorage.custDense = dense ? '1' : '0'; } catch (x) { } e.currentTarget.setAttribute('aria-pressed', dense); $('#ctb').classList.toggle('dense', dense); };
-  $('#cmore').onclick = e => { e.stopPropagation(); popMenu(e.currentTarget, [ME.role === 'admin' ? ['imp', 'upload', 'Import customers'] : null, canExport() ? ['ex', 'download', 'Export to CSV'] : null, matchMedia('(hover: hover)').matches ? ['hov', hoverOn() ? 'check' : 'eye', 'Hover info: ' + (hoverOn() ? 'on' : 'off')] : null], a => {
+  $('#cmore').onclick = e => { e.stopPropagation(); popMenu(e.currentTarget, [$('#cconv') && !$('#cconv').offsetParent ? ['conv', 'userplus', 'Convert lead'] : null, ME.role === 'admin' ? ['imp', 'upload', 'Import customers'] : null, canExport() ? ['ex', 'download', 'Export to CSV'] : null, matchMedia('(hover: hover)').matches ? ['hov', hoverOn() ? 'check' : 'eye', 'Hover info: ' + (hoverOn() ? 'on' : 'off')] : null], a => {
+    if (a === 'conv') convertLeadModal();
     if (a === 'imp') custImport(() => route());
     if (a === 'ex') csvDownload('customers-' + today() + '.csv', ['name', 'phone', 'email', 'address', 'district', 'consumer_no', 'kseb_section', 'sanctioned_load', 'roof_type', 'gst_no', 'status', 'kw', 'owner_name', 'added_by', 'created', 'notes'], cs);
     if (a === 'hov') { const on = !hoverOn(); try { localStorage.custHover = on ? '1' : '0'; } catch (x) { } if (FH) FH.classList.remove('on'); toast('Hover info ' + (on ? 'on' : 'off')); } }); };
-  if (ME.role !== 'admin' && !canExport() && !matchMedia('(hover: hover)').matches) $('#cmore').remove(); /* nothing to put in it */
+  if (ME.role !== 'admin' && !canExport() && !matchMedia('(hover: hover)').matches) $('#cconv') ? $('#cmore').classList.add('cuonly') : $('#cmore').remove(); /* nothing to put in it (cuonly: only Convert lead, where that has no button of its own) */
   if ($('#cconv')) $('#cconv').onclick = convertLeadModal;
   if ($('#cnew')) $('#cnew').onclick = () => customerModal(0);
   draw(); DISC.redraw = draw;
