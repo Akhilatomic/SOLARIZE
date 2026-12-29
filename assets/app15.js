@@ -5,26 +5,15 @@ const FEES = {
   stamp: { title: 'Stamp paper', sub: 'Stamp paper purchases for customer agreements', icon: 'note', tc: 't-stamp', paid: 'Purchased', pend: 'Pending', filters: [['pending', 'Pending'], ['paid', 'Purchased'], ['all', 'All']] },
 };
 let FEEQ = { q: '', f: {} };
-const feeOpen = () => { try { return localStorage.feesOpen !== '0'; } catch (e) { return true; } };
-// sidebar group: Finance › Feasibility fee / Registration fee / Stamp paper (Finance access) · Commission / Incentive (assets/app27.js) · Referrals (assets/app66.js)
+// side menu, Finance (app83.js): Finance › Feasibility fee / Registration fee / Stamp paper (Finance access) · Commission / Incentive (assets/app27.js) · Referrals (assets/app66.js)
 const feesNavItems = () => [...(canR('fees') ? Object.entries(FEES).map(([k, v]) => [`#/fees/${k}`, k, v.title, v.icon, v.tc]) : []),
   ...(canR('loans') ? [['#/loans', 'loans', 'Loan follow-up', 'bank', 't-reg']] : []),
   ...(typeof COMM !== 'undefined' ? COMM.nav(ME).map(([k, l]) => [`#/comm/${k}`, 'comm-' + k, l, COMM_ICON[k], COMM_TC[k]]) : []),
   ...(typeof refNavOk === 'function' && refNavOk() ? [['#/referrals', 'referrals', 'Referrals', 'userplus', 't-refr']] : [])];
-function feesNav() {
-  const L = feesNavItems(); if (!L.length) return '';
-  return `<div class="sgrp ${feeOpen() ? 'open' : ''}" id="feesg"><a href="${L[0][0]}" class="sgh" data-g="fees" title="Finance"><span class="ft t-fees"><i class="i i-wallet"></i></span><span class="lbl">Finance</span><i class="i i-chev"></i></a>
-    <div class="sgc">${L.map(([h, k, t, ic, tc]) => `<a href="${h}" data-sub="${k}" title="${t}"><span class="ft ${tc}"><i class="i i-${ic}"></i></span><span class="lbl">${t}</span></a>`).join('')}</div></div>`;
-}
-document.addEventListener('click', e => { const h = e.target.closest('.sgh'); if (!h) return;
-  const g = h.closest('.sgrp'), onFees = /^#\/(fees|loans|comm|referrals)(\/|$)/.test(location.hash);
-  if (onFees) { e.preventDefault(); g.classList.toggle('open'); try { localStorage.feesOpen = g.classList.contains('open') ? '1' : '0'; } catch (x) { } }
-  else { g.classList.add('open'); try { localStorage.feesOpen = '1'; } catch (x) { } } });
-
 const fdate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 async function pgFees() {
   const kind = FEES[(location.hash.split('/')[2] || '')] ? location.hash.split('/')[2] : 'feasibility', K = FEES[kind];
-  $$('aside [data-sub]').forEach(a => a.classList.toggle('on', a.dataset.sub === kind)); const g = $('#feesg'); if (g) g.classList.add('open');
+  $$('aside [data-sub]').forEach(a => a.classList.toggle('on', a.dataset.sub === kind)); navCur();
   $('#title').innerHTML = `<span class="ft t-fees"><i class="i i-wallet"></i></span><span class="ttl">Finance</span><span class="mut ttls">› ${K.title}</span>`;
   const d = await api('fees', 'list', undefined, '&kind=' + kind), w = canW('fees');
   if (!FEEQ.f[kind]) FEEQ.f[kind] = 'all';

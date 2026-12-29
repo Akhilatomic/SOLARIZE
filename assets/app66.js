@@ -11,7 +11,7 @@ function refUnhash() { if (/^#\/referrals\/\d+/.test(location.hash)) history.rep
 
 async function pgReferrals() {
   const nav = ROUTE_N, stale = () => nav !== ROUTE_N || !/^#\/referrals(\/|$)/.test(location.hash || '');
-  $$('aside [data-sub]').forEach(a => a.classList.toggle('on', a.dataset.sub === 'referrals')); const g = $('#feesg'); if (g) g.classList.add('open');
+  $$('aside [data-sub]').forEach(a => a.classList.toggle('on', a.dataset.sub === 'referrals')); navCur();
   $('#title').innerHTML = '<span class="ft t-fees"><i class="i i-wallet"></i></span><span class="ttl">Finance</span><span class="mut ttls">› Referrals</span>';
   if (!refNavOk()) { $('#main').innerHTML = '<p>Not allowed.</p>'; return; }
   const seg = location.hash.split('/')[2] || '', openId = /^\d+$/.test(seg) ? +seg : 0;

@@ -4,7 +4,7 @@ const LNF = { f: 'all', q: '', T: [['all', 'All'], ['ok', 'Loan approval'], ['p1
 const lnfDays = n => n <= 0 ? 'today' : n === 1 ? '1 day' : n + ' days';
 async function pgLoans() {
   const main = $('#main'), w = canW('loans'), wp = canW('payments'); let d = await api('loans', 'list');
-  $$('aside [data-sub]').forEach(a => a.classList.toggle('on', a.dataset.sub === 'loans')); const g = $('#feesg'); if (g) g.classList.add('open');
+  $$('aside [data-sub]').forEach(a => a.classList.toggle('on', a.dataset.sub === 'loans')); navCur();
   main.innerHTML = `<div class="fhead pghd"><div><div class="mut pghd-s">Bank loans of the customers you add here</div></div><span class="sp"></span>${w ? '<button class="btn" id="lnadd"><i class="i i-plus"></i> Add customers</button>' : ''}</div>
     <div class="fstats" id="lnst"></div><div class="bar fbar"><input id="fq" type="search" placeholder="Search customer, bank, manager…" value="${esc(LNF.q)}" aria-label="Search loans"><div class="tabs u-m0 lnf-t">${LNF.T.map(([k, l]) => `<button type="button" data-ln="${k}" class="${LNF.f === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="card tw u-p0"><table id="lntb" class="ftb" data-min="980"></table></div>
