@@ -210,6 +210,10 @@ async function emAct(k) {
 
 // Compose — also used from other pages (e.g. Warranty card → "Sent via email"): composeMail({to, subject, body, files:[{id,name}], attach:[File], onSent})
 // files = CRM documents (sent by id); attach = files made in the browser (e.g. a receipt PDF), uploaded with the email like ones picked here
+/* why a picked file cannot be sent ('' = fine): the same kinds and size the server takes (api/security.php UP_KINDS, 20 MB a file) */
+const emFileBad = f => { const x = (/\.([^.]+)$/.exec(f.name || '') || [])[1];
+  return /^hei[cf]$/i.test(x || '') ? 'an iPhone photo (HEIC), save it as JPG first' : !/^(jpg|jpeg|png|webp|pdf|doc|docx|xls|xlsx)$/i.test(x || '') ? 'this kind of file cannot be sent (PDF, Word, Excel, JPG, PNG and WebP can)'
+    : !f.size ? 'the file is empty' : f.size > 20 * 1048576 ? 'larger than 20 MB' : ''; };
 async function composeMail(o = {}) {
   if (!EM.cfg) { try { EM.cfg = await api('mail', 'config'); } catch (e) { return; } }
   if (!emAccts().length) return toast('Set up your email first (Email menu)', true);
@@ -225,7 +229,7 @@ async function composeMail(o = {}) {
       <div class="emcr"><label for="emc_su">Subject</label><input id="emc_su" value="${esc(o.subject || '')}"></div>
       <textarea id="emc_bd" rows="14" placeholder="Write your message…">${esc(body)}</textarea>
       <div class="emcat" id="emc_at"></div>
-      <div class="bar"><button class="btn" id="emc_go"><i class="i i-upload"></i> Send</button><label class="btn sec" title="Attach files from this computer"><input type="file" id="emc_f" multiple hidden accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"><i class="i i-clip"></i> Attach</label><label class="emtrk" title="Adds an &quot;I received this email&quot; button and tells you when it is delivered, opened or confirmed. Bounces are checked for every email."><input type="checkbox" id="emc_trk"${localStorage.emTrk === '0' ? '' : ' checked'}><span class="emtrk-sw" aria-hidden="true"></span>Ask for delivery confirmation</label><span class="sp"></span><span class="mut u-fs12">Documents and images, up to 24 MB in total</span></div></div>
+      <div class="bar"><button class="btn" id="emc_go"><i class="i i-upload"></i> Send</button><button class="btn sec" id="emc_ab" type="button" title="Attach files from this computer"><i class="i i-clip"></i> Attach</button><input type="file" id="emc_f" class="emc-file" multiple tabindex="-1" aria-hidden="true"><label class="emtrk" title="Adds an &quot;I received this email&quot; button and tells you when it is delivered, opened or confirmed. Bounces are checked for every email."><input type="checkbox" id="emc_trk"${localStorage.emTrk === '0' ? '' : ' checked'}><span class="emtrk-sw" aria-hidden="true"></span>Ask for delivery confirmation</label><span class="sp"></span><span class="mut u-fs12">Choose files or drop them here, up to 24 MB in total</span></div></div>
     <datalist id="emc_dl"></datalist>`, true);
   m.classList.add('emmod');
   const close = () => m.remove(); $('[data-x]', m).onclick = close;
@@ -235,7 +239,19 @@ async function composeMail(o = {}) {
     ...local.map((f, i) => `<span class="emch"><i class="i i-clip"></i>${esc(f.name)}<small>${emSize(f.size)}</small><button data-rl="${i}" title="Remove"><i class="i i-x"></i></button></span>`)].join('');
     $$('[data-rc]', m).forEach(b => b.onclick = () => { crm.splice(+b.dataset.rc, 1); drawAt(); }); $$('[data-rl]', m).forEach(b => b.onclick = () => { local.splice(+b.dataset.rl, 1); drawAt(); }); };
   drawAt();
-  $('#emc_f', m).onchange = e => { local.push(...e.target.files); e.target.value = ''; drawAt(); };
+  /* Attach (owner, 2026-12-29: "attach in mac os is not working"): a real button opens the file window. It was a label around a hidden file
+     box with a list of file types; on a Mac that can do nothing on a click, or grey files out. The kind of file is checked here instead, and
+     files can also be dropped on the window or pasted into it. */
+  const addFiles = fs => { const no = []; let n = 0;
+    [...fs].forEach(f => { const w = emFileBad(f); if (w) return no.push(`${f.name}: ${w}`); n++; local.push(f); });
+    if (n) drawAt(); if (no.length) toast('Not attached. ' + no.slice(0, 3).join(' · ') + (no.length > 3 ? ` · and ${no.length - 3} more` : ''), true); };
+  $('#emc_ab', m).onclick = () => $('#emc_f', m).click();
+  $('#emc_f', m).onchange = e => { const fs = [...e.target.files]; if (!fs.length) return; e.target.value = ''; addFiles(fs); };
+  const hasF = e => [...((e.dataTransfer || {}).types || [])].includes('Files');
+  m.addEventListener('dragover', e => { if (!hasF(e)) return; e.preventDefault(); m.classList.add('emc-drop'); });
+  m.addEventListener('dragleave', e => { if (!e.relatedTarget || !m.contains(e.relatedTarget)) m.classList.remove('emc-drop'); });
+  m.addEventListener('drop', e => { if (!hasF(e)) return; e.preventDefault(); e.stopPropagation(); m.classList.remove('emc-drop'); addFiles(e.dataTransfer.files); });
+  m.addEventListener('paste', e => { const d = e.clipboardData, fs = d ? [...d.files] : []; if (!fs.length || [...d.types].includes('text/plain')) return; e.preventDefault(); addFiles(fs); });
   if ($('#emc_fr', m)) $('#emc_fr', m).onchange = e => { const nx = L.find(a => a.id === +e.target.value) || from, bd = $('#emc_bd', m), os = sigOf(from), ns = sigOf(nx); // swap in that address's signature
     if (os && bd.value.includes(os)) bd.value = bd.value.replace(os, () => ns); else if (!os && ns && !o.reply && !o.fwd) bd.value += ns; from = nx; };
   if (canR('customers')) list('customers').then(cs => { const dl = $('#emc_dl', m); if (dl) dl.innerHTML = cs.filter(c => c.email).map(c => `<option value="${esc(c.email)}">${esc(c.name)}</option>`).join(''); }).catch(() => { });
