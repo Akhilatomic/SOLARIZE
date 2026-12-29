@@ -1253,7 +1253,7 @@ html.touch .mt-x{opacity:1;width:28px;height:28px}
 html.applite #pnw,html.applite .a2h,html.applite .sbpin,html.applite #mtsw,html.applite #sbfeed{display:none!important}
 /* Android app: the Leads screen on a phone - search and one Filters button, the list scrolls with the page,
    big call / WhatsApp buttons on every lead, Add lead floats at the bottom */
-html.applite main.pg-leads #ledit,html.applite main.pg-leads>p.mut,html.applite main.pg-leads .lbar>div:not(.tabs),html.applite main.pg-leads .lbar>.sp{display:none!important}
+html.applite main.pg-leads #ledit,html.applite main.pg-leads .lhint,html.applite main.pg-leads .lbar>div:not(.tabs),html.applite main.pg-leads .lbar>.sp{display:none!important}
 html.applite main.pg-leads .lbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 html.applite main.pg-leads .lbar #lq{flex:1 1 140px;min-width:0;max-width:none!important}
 html.applite main.pg-leads .lbar select{display:none;flex:1 1 44%;min-width:0;max-width:none}
@@ -1450,7 +1450,7 @@ button.pill.stbtn{border:0;font:inherit;font-size:var(--fs-c2);font-weight:500;c
   .fltbar:not(.fopen)>select,.fltbar:not(.fopen)>.btn:not(.pflt),.fltbar:not(.fopen)>div:not(.tabs),.fltbar:not(.fopen)>.sp{display:none!important}
   .fltbar.fopen>select{display:block;flex:1 1 44%!important;min-width:0!important;max-width:none!important}
   .fltbar .hsw{display:none!important}
-  main.pg-leads>p.mut{display:none}
+  main.pg-leads .lhint{display:none}
 }
 
 /* One page header everywhere: no big title (the top bar names the page); one row with the count or a short line on the left, buttons on the right */

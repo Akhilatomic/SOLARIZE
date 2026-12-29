@@ -137,3 +137,12 @@
 @media(min-width:1101px) and (max-width:1200px){.navbk:not([hidden]):has(+.pg-slim){padding:0 28px}}
 @media(min-width:821px) and (max-width:1000px){.cuh .xdlive{display:none}}
 @media(min-width:821px) and (max-width:1400px){.cuh #cchs{flex:1 1 200px;flex-wrap:nowrap;gap:5px;overflow-x:auto;scrollbar-width:none;padding:2px 0}.cuh .cch{flex:none;padding:0 8px;gap:5px}.cuh>.cbar>select{flex-basis:114px;padding-left:9px}}
+/* Leads: the same two rows; the hint about editing stands between the choices and Columns */
+@media(min-width:821px){
+  main.pg-slim .cuh #lq{order:3;flex:1 1 120px;min-width:0;max-width:none!important}.cuh #lref{order:4;padding-left:9px;padding-right:9px}.cuh #ledit{order:5}.cuh #lnew{order:7}
+  main.pg-slim .cuh>.lbar>select{order:10;flex:0 1 160px;min-width:0;max-width:none}main.pg-slim .cuh>.lbar>#la{flex-basis:176px}
+  .cuh .lhint{order:11;flex:1 1 0;min-width:0;margin:0 0 0 6px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cuh>.lbar>div:not(.tabs){order:12;margin-left:auto}.cuh #lcm{left:auto!important;right:0}
+}
+@media(min-width:821px) and (max-width:1400px){.cuh .lhint{display:none}}
+@media(min-width:821px) and (max-width:1000px){main.pg-slim .cuh>.lbar>select,main.pg-slim .cuh>.lbar>#la{flex:1 1 90px;padding-left:9px}}
