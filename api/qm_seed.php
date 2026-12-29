@@ -337,7 +337,7 @@ function qm_seed(PDO $db): void {
 /* Products added after the first seed. qm_seed() only fills an empty catalogue, so these go into every database once
    (unique code, INSERT OR IGNORE), after the last product of their category; settings qm_added_rev remembers it,
    so an admin's later edits or Hide are kept. Add a product here = add a row and bump QM_ADDED_REV. */
-const QM_ADDED_REV = 9;
+const QM_ADDED_REV = 10;
 function qm_added(): array {
   $w = fn($years, $label) => ['years' => (string)$years, 'label' => $label];
   $panelW = [$w(12, 'Panels product'), $w(30, 'Panels performance')];
@@ -444,6 +444,14 @@ function qm_added(): array {
       qm_tsun_details('TSOL-MS1000', 1, 2, '300 to 600+', '96.7'),
       ['title' => 'TSUN Microinverter', 'kw' => 1, 'qty_note' => '1 kW', 'picture' => 'assets/quote/pic-inverter-micro.png',
         'warranty' => [$w(12, 'TSUN microinverter')], 'brands' => [['label' => '', 'logos' => ['assets/quote/logo-tsun.png']]]]],
+    /* Rev 10 (owner, 2026-12-29, Premier Energies "PEI 5kW" datasheet, PEI005XX1PN341): single phase, 5 kW, up to 7.5 kW of panels, 1 MPPT with
+       1 string, 50-550 V, 20 A, 96.95% (Euro 96%), IP65, Type II SPD on AC and DC, 7 years + 3 when registered in the app within 15 days of
+       commissioning. Set up like the seeded 3 kW (inv-premier-3). The DC switch is left out: the specification says No, the ordering table "with DC switch". */
+    ['inv-premier-5', 'Premier PEI 5 kW string', 'inverter', 'On-grid inverter',
+      'Changes the panels’ DC power into AC power for your home, and sends extra units to the grid.',
+      'Premier PEI 5kW, single phase, 1 MPPT, IP65 (outdoor), 96.95% efficient. Built-in zero export, anti-islanding and Type II surge protection (AC and DC). 7-year warranty (+3 years with app registration within 15 days of commissioning).',
+      ['title' => 'String Inverter', 'kw' => 5, 'qty_note' => '5 kW', 'picture' => 'assets/quote/pic-inverter-string.png',
+        'warranty' => [$w(7, 'Inverter +3 yrs with app registration')], 'brands' => [['label' => '', 'logos' => ['assets/quote/logo-premier.png']]]]],
   ];
 }
 function qm_add_new(PDO $db): void {
