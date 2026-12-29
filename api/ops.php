@@ -286,10 +286,18 @@ function handle_admin($a) {
   if (($_SESSION['role'] ?? '') !== 'admin') fail('Admin only', 403);
   $in = body();
   switch ($a) {
-    case 'users': out(rows('SELECT u.id,u.name,u.username,u.role,u.active,u.can_claim,u.created,u.avatar,u.seen_at,u.active_at,(SELECT COUNT(*) FROM customers WHERE owner_id=u.id) customers,(SELECT COUNT(*) FROM leads WHERE assigned_to=u.id) leads,(SELECT COUNT(*) FROM mail_accounts WHERE user_id=u.id) mails FROM users u WHERE COALESCE(u.deleted,0)=0 ORDER BY u.id'));
+    case 'users': out(rows('SELECT u.id,u.name,u.username,u.phone,u.role,u.active,u.can_claim,u.created,u.avatar,u.seen_at,u.active_at,(SELECT COUNT(*) FROM customers WHERE owner_id=u.id) customers,(SELECT COUNT(*) FROM leads WHERE assigned_to=u.id) leads,(SELECT COUNT(*) FROM mail_accounts WHERE user_id=u.id) mails FROM users u WHERE COALESCE(u.deleted,0)=0 ORDER BY u.id'));
     case 'user_save':
       $role = $in['role'] ?? 'sales'; if (!isset(ROLE_DEFAULTS[$role])) fail('Bad role');
       $name = trim($in['name'] ?? ''); $u = trim($in['username'] ?? ''); if ($u === '' || $name === '') fail('Name and username required');
+      /* the person's phone number (owner, 2026-12-29: "add option to add phone number of each users"): kept as 10 digits, or + and the country code
+         for a number abroad. Empty is fine. A page opened before this was added does not send it, and then the saved number stays. */
+      $ph = null;
+      if (array_key_exists('phone', $in)) {
+        $raw = trim((string)$in['phone']); $ph = norm_phone($raw); $abroad = preg_match('/^(\+|00)/', $raw) && strlen($ph) !== 10;
+        if ($raw !== '' && (preg_match('/[^\d\s+().-]/', $raw) || ($abroad ? strlen($ph) < 8 || strlen($ph) > 17 : strlen($ph) !== 10))) fail('Check the phone number: it needs 10 digits');
+        if ($abroad && $ph !== '') $ph = '+' . preg_replace('/^00/', '', $ph);
+      }
       if (!empty($in['id'])) {
         $id = (int)$in['id'];
         if ($id === (int)$_SESSION['uid'] && ($role !== 'admin' || empty($in['active']))) fail('You cannot demote or disable yourself');
@@ -303,6 +311,7 @@ function handle_admin($a) {
         if (row('SELECT 1 FROM users WHERE username=?', [$u])) fail('Username already exists');
         q('INSERT INTO users(name,username,hash,role,can_claim) VALUES(?,?,?,?,?)', [$name, $u, pw_hash($in['password']), $role, empty($in['can_claim']) ? 0 : 1]); $id = db()->lastInsertId();
       }
+      if ($ph !== null) q('UPDATE users SET phone=? WHERE id=?', [$ph, (int)$id]);
       /* "Too many wrong attempts … ask the admin": saving the user (e.g. with a new password) clears their sign-in lock */
       foreach (array_unique([strtolower($u), strtolower((string)($was_name ?? ''))]) as $k) if ($k !== '') q('DELETE FROM login_guard WHERE k=?', ['u:' . $k]);
       if ($role === 'ba') q('UPDATE wa_chats SET assigned_to=NULL WHERE assigned_to=?', [(int)$id]); // BAs never have WhatsApp
