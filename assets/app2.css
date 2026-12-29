@@ -381,6 +381,9 @@ aside a[data-m=email] .nb{background:var(--blue)}
 .emcr{display:flex;align-items:center;gap:8px;border-bottom:.5px solid rgba(0,0,0,.1);padding-bottom:6px}.emcr label{width:60px;margin:0;flex:none;color:var(--faint);font-size:var(--fs-c1);font-weight:400}
 .emcr input{flex:1;margin:0;border:0;box-shadow:none;padding:6px 0;min-width:0;background:transparent}.emcf{font-size:var(--fs-c1);padding:4px 0}
 .emc textarea{min-height:240px;margin:4px 0 0;resize:vertical;font-size:var(--fs-b);line-height:1.5}
+/* the file box is kept in the page, one invisible pixel: a Mac browser may not open the file window of a display:none one */
+.emc .emc-file{position:absolute;width:1px;height:1px;padding:0;margin:0;border:0;opacity:0;overflow:hidden;pointer-events:none}
+.emmod.emc-drop .emc textarea{outline:2px dashed var(--pri);outline-offset:-6px;background:var(--fill-2)}
 .emcat{display:flex;flex-wrap:wrap;gap:6px}.emcat:empty{display:none}
 .emch{display:inline-flex;align-items:center;gap:6px;background:var(--fill-2);border-radius:8px;padding:5px 6px 5px 9px;font-size:var(--fs-c2);max-width:100%}.emch .i{width:13px;height:13px;flex:none}.emch small{color:var(--faint)}
 .emch button{border:0;background:none;padding:2px;cursor:pointer;display:grid;place-items:center}.emch button .i{width:12px;height:12px}
