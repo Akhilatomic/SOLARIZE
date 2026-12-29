@@ -503,15 +503,16 @@ async function usersPanel(box) {
   let us; try { us = await api('admin', 'users'); } catch (e) { box.innerHTML = '<p class="mut">The users could not be loaded.</p>'; return; }
   if (!box.isConnected) return;
   const rn = S.role_names || {}, on = us.filter(u => +u.active).length, reload = () => usersPanel(box);
-  box.innerHTML = `<div class="bar usr-bar"><input id="usq" type="search" placeholder="Search name or username" value="${esc(USF.q)}" autocomplete="off" aria-label="Search users">
+  box.innerHTML = `<div class="bar usr-bar"><input id="usq" type="search" placeholder="Search name, username or phone" value="${esc(USF.q)}" autocomplete="off" aria-label="Search users">
      <select id="usrole" aria-label="Role"><option value="">All roles</option>${Object.entries(rn).map(([k, v]) => `<option value="${k}" ${USF.role === k ? 'selected' : ''}>${esc(v)} (${us.filter(u => u.role === k).length})</option>`).join('')}</select>
      <label class="ck"><input type="checkbox" id="usoff" ${USF.off ? 'checked' : ''}> Show disabled logins</label>
      <span class="mut usr-n">${us.length} ${us.length === 1 ? 'person' : 'people'} · ${on} on${us.length - on ? ' · ' + (us.length - on) + ' disabled' : ''}</span><span class="sp"></span>
      <button class="btn" id="usnew"><i class="i i-userplus"></i> New user</button></div><div id="ustb"></div>`;
   const draw = () => {
-    const t = USF.q.trim().toLowerCase(), L = us.filter(u => (!USF.role || u.role === USF.role) && (USF.off || +u.active) && (!t || (u.name + ' ' + u.username).toLowerCase().includes(t)));
+    const t = USF.q.trim().toLowerCase(), L = us.filter(u => (!USF.role || u.role === USF.role) && (USF.off || +u.active) && (!t || (u.name + ' ' + u.username).toLowerCase().includes(t) || (t.replace(/\D/g, '').length > 2 && String(u.phone || '').includes(t.replace(/\D/g, '')))));
     $('#ustb', box).innerHTML = table([
       ['Name', u => `<span class="usr-who"><span class="uav" data-pres="${u.id}">${avImg(u.id, u.avatar, u.name)}</span><span><b>${esc(u.name)}</b>${u.id == ME.id ? ' <span class="pill">You</span>' : ''}<small class="mut">${esc(u.username)}</small></span></span>`],
+      ['Phone', u => u.phone ? `<a href="tel:${esc(u.phone)}" class="tel usr-h" title="Call ${esc(u.name)}"><i class="i i-phone"></i> ${esc(u.phone)}</a>` : '<span class="mut">–</span>'],
       ['Role', u => pill(rn[u.role] || u.role, u.role === 'admin' ? 'y' : u.role === 'assistant_manager' ? 'p' : 'b')],
       ['Login', u => +u.active ? pill('On', 'g') : pill('Disabled', 'r')],
       ['Leads access', u => u.role === 'admin' ? pill('All leads', 'b') : +u.can_claim ? pill('Can see & claim', 'g') : pill('Own leads only')],
@@ -663,7 +664,7 @@ function resetModal() {
 }
 function userModal(u) {
   const id = u.id;
-  const m = modal(`<h3 class="u-mt0">${id ? 'Edit' : 'New'} user</h3><div class="two">${[{ k: 'name', l: 'Full name' }, { k: 'username', l: 'Username' }, { k: 'role', l: 'Role', opts: Object.entries(S.role_names || {}).map(([k, v]) => [k, v]) }, { k: 'active', l: 'Active', opts: [['1', 'Yes'], ['0', 'Disabled']], d: '1' }, { k: 'can_claim', l: 'Leads access', opts: [['1', 'Can see & claim unclaimed leads'], ['0', 'Only leads assigned to them']] }, { k: 'password', l: id ? 'New password (leave blank to keep)' : 'Password (min 8)', t: 'password', full: 1 }].map(f => fld(f, { ...u, active: u.active === 0 ? '0' : '1', can_claim: u.can_claim === 0 ? '0' : (u.can_claim ? '1' : '0') })).join('')}</div>
+  const m = modal(`<h3 class="u-mt0">${id ? 'Edit' : 'New'} user</h3><div class="two">${[{ k: 'name', l: 'Full name' }, { k: 'username', l: 'Username' }, { k: 'role', l: 'Role', opts: Object.entries(S.role_names || {}).map(([k, v]) => [k, v]) }, { k: 'active', l: 'Active', opts: [['1', 'Yes'], ['0', 'Disabled']], d: '1' }, { k: 'can_claim', l: 'Leads access', opts: [['1', 'Can see & claim unclaimed leads'], ['0', 'Only leads assigned to them']] }, { k: 'phone', l: 'Phone number', t: 'tel', ph: '10-digit mobile number' }, { k: 'password', l: id ? 'New password (leave blank to keep)' : 'Password (min 8)', t: 'password', full: 1 }].map(f => fld(f, { ...u, active: u.active === 0 ? '0' : '1', can_claim: u.can_claim === 0 ? '0' : (u.can_claim ? '1' : '0') })).join('')}</div>
    ${id ? `<div class="udp"><span class="uav big" id="udpi">${avImg(id, u.avatar, u.name)}</span><div><b>Profile photo</b><div class="bar" style="margin:6px 0 0"><button class="btn sec sm" id="udpu" type="button">Upload photo</button><button class="btn sec sm" id="udpr" type="button" ${u.avatar ? '' : 'hidden'}>Remove</button></div></div></div>
      <div class="mbxadm"><div class="mbxadh"><b>Email addresses</b>${id != ME.id ? '<button class="btn sec sm" id="umbxc" type="button"><i class="i i-plus"></i> Connect email</button>' : ''}</div><small class="mut">Addresses ${id == ME.id ? 'you' : 'this person'} connected in the CRM. You never see their mail here.</small><div id="umbx"><p class="mut" style="font-size:13px;margin:6px 0 0">Loading…</p></div></div>` : ''}
    <div class="bar u-mt12"><button class="btn" id="sv">Save</button><button class="btn sec" id="cx">Cancel</button><span class="sp"></span>${id && id != ME.id ? '<button class="btn bad" id="udel" type="button"><i class="i i-trash"></i> Delete user</button>' : ''}</div>`);
