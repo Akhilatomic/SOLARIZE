@@ -337,7 +337,7 @@ function qm_seed(PDO $db): void {
 /* Products added after the first seed. qm_seed() only fills an empty catalogue, so these go into every database once
    (unique code, INSERT OR IGNORE), after the last product of their category; settings qm_added_rev remembers it,
    so an admin's later edits or Hide are kept. Add a product here = add a row and bump QM_ADDED_REV. */
-const QM_ADDED_REV = 10;
+const QM_ADDED_REV = 11;
 function qm_added(): array {
   $w = fn($years, $label) => ['years' => (string)$years, 'label' => $label];
   $panelW = [$w(12, 'Panels product'), $w(30, 'Panels performance')];
@@ -452,6 +452,14 @@ function qm_added(): array {
       'Premier PEI 5kW, single phase, 1 MPPT, IP65 (outdoor), 96.95% efficient. Built-in zero export, anti-islanding and Type II surge protection (AC and DC). 7-year warranty (+3 years with app registration within 15 days of commissioning).',
       ['title' => 'String Inverter', 'kw' => 5, 'qty_note' => '5 kW', 'picture' => 'assets/quote/pic-inverter-string.png',
         'warranty' => [$w(7, 'Inverter +3 yrs with app registration')], 'brands' => [['label' => '', 'logos' => ['assets/quote/logo-premier.png']]]]],
+    /* Rev 11 (owner, 2026-12-29, SolarEdge Home Wave single phase for India, datasheet DS-000094-IND of 17 Jul 2025): SE5000H, 5 kW, up to 7.5 kW of
+       panels, 480 V max, 23 A, 99.2% (Euro 99%), arc-fault protection, IP65 outdoor and indoor, 280 x 370 x 142 mm, 9 kg, 8 years. Works with
+       SolarEdge optimisers (needs_opt), like the seeded SE3000H (inv-se-3). */
+    ['inv-se-5', 'SolarEdge SE5000H 5 kW', 'inverter', 'SolarEdge inverter',
+      'Changes the panels’ DC power into AC power for your home, and sends extra units to the grid.',
+      'SolarEdge Home Wave SE5000H, 5 kW, single phase, HD-Wave, 99.2% peak efficiency, IP65 (outdoor and indoor). Built-in module-level monitoring, export limitation and arc-fault protection. Commissioned and monitored from your phone. 8-year warranty.',
+      ['title' => 'SolarEdge Inverter', 'kw' => 5, 'qty_note' => '5 kW', 'needs_opt' => 1, 'picture' => 'assets/quote/pic-inverter-solaredge.png',
+        'warranty' => [$w(8, 'SolarEdge inverter')], 'brands' => [['label' => '', 'logos' => ['assets/quote/logo-solaredge.png']]]]],
   ];
 }
 function qm_add_new(PDO $db): void {
