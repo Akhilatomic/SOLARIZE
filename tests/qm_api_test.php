@@ -76,6 +76,9 @@ foreach ([3, 4, 5, 6] as $k) { /* rev 6: Sungrow SGx.0RS-L single phase */
     && $ap[0]['title'] === 'Sungrow Inverter' && $ap[0]['brands'][0]['logos'] === ['assets/quote/logo-sungrow.png'] && is_file(__DIR__ . '/../assets/quote/logo-sungrow.png')
     && str_contains($ap[0]['details'], "SG$k.0RS-L") && str_contains($ap[0]['details'], $k === 3 ? '1 MPPT' : '2 MPPT'), "added product: Sungrow SG$k.0RS-L $k kW");
 }
+$ap = $byCode($boot, 'inv-se-5'); $p3 = $byCode($boot, 'inv-se-3')[0] ?? []; /* rev 11: SolarEdge SE5000H, single phase, set up like the seeded SE3000H */
+chk(count($ap) === 1 && $p3 && $ap[0]['kw'] == 5 && $ap[0]['qty_note'] === '5 kW' && $ap[0]['needs_opt'] === 1 && !$ap[0]['is_default'] && !$ap[0]['hidden'] && str_contains($ap[0]['details'], 'SE5000H, 5 kW, single phase')
+  && $ap[0]['brands'] == $p3['brands'] && $ap[0]['warranty'] == $p3['warranty'] && $ap[0]['title'] === $p3['title'] && $ap[0]['line'] === $p3['line'] && $ap[0]['picture'] === $p3['picture'], 'added product: SolarEdge SE5000H 5 kW single phase, like the 3 kW');
 $ap = $byCode($boot, 'inv-premier-5'); $p3 = $byCode($boot, 'inv-premier-3')[0] ?? []; /* rev 10: Premier PEI 5 kW, set up like the seeded 3 kW */
 chk(count($ap) === 1 && $ap[0]['kw'] == 5 && $ap[0]['qty_note'] === '5 kW' && !$ap[0]['needs_opt'] && !$ap[0]['is_default'] && !$ap[0]['hidden'] && str_contains($ap[0]['details'], 'PEI 5kW, single phase, 1 MPPT, IP65 (outdoor), 96.95%')
   && $p3
@@ -85,7 +88,7 @@ chk(count($ap) === 1 && $ap[0]['cat'] === 'inverter' && $ap[0]['kw'] == 1 && !$a
   && $ap[0]['qty_note'] === '1 kW' && $ap[0]['title'] === 'TSUN Microinverter' && $ap[0]['brands'][0]['logos'] === ['assets/quote/logo-tsun.png'] && ($ap[0]['warranty'][0]['years'] ?? '') === '12'
   && is_file(__DIR__ . '/../' . $ap[0]['picture']) && str_starts_with($ap[0]['details'], 'TSUN GEN3 microinverter TSOL-MS1000, 1 kW, 2-in-1: 2 inputs (one per panel), each with its own MPPT, for 300 to 600+ Wp panels.')
   && str_contains($ap[0]['details'], '96.7% peak efficiency'), 'added product: TSUN TSOL-MS1000 1 kW');
-chk(array_column(array_slice($invs, -11), 'code') === ['inv-se-8-3ph', 'inv-se-10-3ph', 'inv-havells-3', 'inv-havells-5', 'inv-havells-6-3ph', 'inv-sungrow-3', 'inv-sungrow-4', 'inv-sungrow-5', 'inv-sungrow-6', 'inv-tsun-1', 'inv-premier-5'], 'added inverters sit after the other inverters, in list order');
+chk(array_column(array_slice($invs, -12), 'code') === ['inv-se-8-3ph', 'inv-se-10-3ph', 'inv-havells-3', 'inv-havells-5', 'inv-havells-6-3ph', 'inv-sungrow-3', 'inv-sungrow-4', 'inv-sungrow-5', 'inv-sungrow-6', 'inv-tsun-1', 'inv-premier-5', 'inv-se-5'], 'added inverters sit after the other inverters, in list order');
 /* TSUN GEN3 datasheets (owner, 2026-12-19): the MS2000 is 96.7% peak, the MS3000 97.0%, one MPPT per panel */
 $t2 = $byCode($boot, 'inv-tsun-2')[0]['details'] ?? ''; $t3 = $byCode($boot, 'inv-tsun-3')[0]['details'] ?? ''; $td = $byCode($boot, 'inv-tsun-deye-2')[0]['details'] ?? '';
 chk(str_starts_with($t2, 'TSUN GEN3 microinverter TSOL-MS2000, 2 kW, 4-in-1: 4 inputs (one per panel), each with its own MPPT, for 400 to 700+ Wp panels.') && str_contains($t2, '96.7% peak efficiency')
