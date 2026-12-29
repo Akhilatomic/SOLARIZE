@@ -203,7 +203,8 @@ test('cover pages: the list, and the cover a quotation prints with', () => {
   assert.match(QM.coverPic(se, { ...se1, panels: neo }), /page-front-solaredge-black\.jpg$/); assert.match(QM.coverPic(se, { ...se1, panels: silver }), /page-front-solaredge-silver\.jpg$/);
   assert.match(QM.coverPic(se, { ...se1, panels: silver }, 'thumb'), /thumb-front-solaredge-silver\.jpg$/); assert.equal(QM.coverPic(se, se1), se.pic, 'no panels yet: the all-black one');
   assert.equal(QM.coverPic(pc, { ...se3, panels: silver }), pc.pic, 'a cover without a silver version keeps its picture');
-  assert.ok([se.silver.pic, se.silver.thumb].every(f => require('fs').existsSync(require('path').join(__dirname, '..', f))));
+  assert.match(QM.coverPic(se3c, { ...se3, panels: neo }), /page-front-solaredge-3ph-black\.jpg$/); assert.match(QM.coverPic(se3c, { ...se3, panels: silver }), /page-front-solaredge-3ph-silver\.jpg$/);
+  assert.ok([se.silver.pic, se.silver.thumb, se3c.silver.pic, se3c.silver.thumb].every(f => require('fs').existsSync(require('path').join(__dirname, '..', f))));
   assert.equal(QM.coverOk(pc, { ...tsun, panels: neo }), false); assert.equal(QM.coverOk(se3c, { ...se3, panels: neo }), true, 'the plain three-phase cover stays open');
   assert.equal(QM.coverOk(se, {}), false); assert.equal(QM.coverOk(QM.coverOf({ cover: 'ongrid' }), tsun), true); assert.equal(QM.coverOk(null, tsun), false);
   const mc = QM.coverOf({ cover: 'micro' }), choice = { inverter: [{ name: 'Microinverter', title: 'Microinverter', details: 'Option A · TSUN GEN3 TSOL-MS2000, 2 kW · Option B · Deye SUN-M200G4, 2 kW' }] };

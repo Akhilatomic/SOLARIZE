@@ -1,9 +1,11 @@
 <!doctype html>
-<!-- SolarEdge three-phase (5 / 8 / 10 kW) quotation cover picture (assets/quote/page-front-solaredge-3ph.jpg, top 905 px of the A4 page;
+<!-- SolarEdge three-phase (5 / 8 / 10 kW) quotation cover picture (assets/quote/page-front-solaredge-3ph-black.jpg and -silver.jpg, top 905 px of the A4 page;
      the details band is HTML from qpFront() in assets/app21.js). Owner, 2026-11-25: "5/8/10 3phase system coverpage". se-inverter-3ph.png is
      SolarEdge's own cut-out from the SE8K / SE10K Home Wave three-phase datasheet (D:\GDrive\BIS AND SLD\DATASHEET\SOLAR EDGE\5-8kw 3p);
      se-optimiser.png from the SE3000H brochure. The four features are the datasheet's own points; no figures or promises.
-     Rebuild as front.html: --window-size=794,905 --force-device-scale-factor=2.0831, JPEG ~86 over assets/quote/page-front-solaredge-3ph.jpg. -->
+     Rebuild as front.html: --window-size=794,905 --force-device-scale-factor=2.0831, JPEG ~86 over the picture; thumbnail 414 x 472.
+     Solar panel added (owner, 2026-12-29: "add solar panel to the SolarEdge 3-phase cover too"), front and back, as on front-solaredge.html: as it
+     opens = Premier NeoBlack (-black.jpg); with #silver = silver-frame bifacial (-silver.jpg). QM.coverPic() picks. -->
 <html><head><meta charset="utf-8"><style>
 @font-face{font-family:P;font-weight:400;src:url(../../assets/fonts/Poppins-Regular.ttf)}
 @font-face{font-family:P;font-weight:500;src:url(../../assets/fonts/Poppins-Medium.ttf)}
@@ -23,14 +25,22 @@ h1 em{font-style:normal;color:#FFD27A}
 .inv{position:absolute;left:500px;top:206px;height:358px;filter:drop-shadow(0 20px 24px rgba(0,0,0,.5))}
 .invr{position:absolute;left:500px;top:566px;height:358px;transform:scaleY(-1);transform-origin:50% 0;opacity:.14;-webkit-mask-image:linear-gradient(180deg,rgba(0,0,0,1) 0%,rgba(0,0,0,0) 30%)}
 .opt{position:absolute;left:410px;top:262px;height:300px;filter:drop-shadow(0 16px 18px rgba(0,0,0,.5))}
+/* the panels stand on the same floor line as the inverter; a fine light edge keeps the black panel visible on the dark blue */
+.pnl{position:absolute;top:262px;width:147px;height:304px;border-radius:2px;outline:1px solid rgba(190,208,240,.38);filter:drop-shadow(0 16px 18px rgba(0,0,0,.5))}
+.pnr{position:absolute;top:567px;width:147px;height:304px;transform:scaleY(-1);opacity:.14;-webkit-mask-image:linear-gradient(0deg,rgba(0,0,0,1) 0%,rgba(0,0,0,0) 24%)}
+.silver .pnl{outline:0}.pf{left:46px}.pb{left:208px}.silver .blk,body:not(.silver) .slv{display:none}
+.glow{position:absolute;left:-40px;top:200px;width:480px;height:430px;background:radial-gradient(closest-side,rgba(96,132,205,.42),rgba(96,132,205,0))}
+.cap1{position:absolute;left:46px;top:586px;font-size:9.4px;font-weight:600;letter-spacing:.2em;color:#C8D0DC}
 .cap0{position:absolute;left:410px;top:586px;white-space:nowrap;font-size:9.4px;font-weight:600;letter-spacing:.2em;color:#C8D0DC}
 .feats{position:absolute;left:46px;right:46px;top:704px;display:grid;grid-template-columns:repeat(4,1fr);column-gap:22px}
 .feats div{border-top:1px solid rgba(255,255,255,.22);padding-top:14px}
 .feats svg{width:26px;height:26px;stroke:#FFD27A;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .feats b{display:block;font-weight:600;font-size:14.5px;line-height:19px;margin-top:10px;min-height:38px}
 .feats span{display:block;font-size:10.6px;line-height:15.5px;color:#B9C2D0;margin-top:6px}
-</style></head><body><div class="pg">
+</style></head><body><script>if (location.hash === "#silver") document.body.className = "silver";</script><div class="pg">
 <div class="floor"></div><div class="horizon"></div>
+<div class="glow"></div><img class="pnr pf blk" src="premier-neoblack.png" alt=""><img class="pnl pf blk" src="premier-neoblack.png" alt=""><img class="pnr pb blk" src="premier-neoblack-back.png" alt=""><img class="pnl pb blk" src="premier-neoblack-back.png" alt=""><img class="pnr pf slv" src="renew-front.png" alt=""><img class="pnl pf slv" src="renew-front.png" alt=""><img class="pnr pb slv" src="renew-back.svg" alt=""><img class="pnl pb slv" src="renew-back.svg" alt="">
+<div class="cap1 blk">ALL-BLACK PANEL</div><div class="cap1 slv">BIFACIAL PANEL</div>
 <img class="inv" src="se-inverter-3ph.png" alt=""><img class="opt" src="se-optimiser.png" alt="">
 <div class="cap0">HOME WAVE THREE-PHASE &nbsp;+&nbsp; S-SERIES OPTIMISERS</div>
 <div class="hd"><div class="k">SOLAREDGE THREE-PHASE QUOTATION</div><h1>Three-phase solar,<br>every panel on its <em>own</em></h1>
