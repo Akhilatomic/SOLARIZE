@@ -56,7 +56,7 @@ const qpH1 = (html, sub) => `<div class="qp-h1bar"></div><h1 class="qp-h1">${htm
 function qmPagesHtml(doc, lines, calc, settings) {
   doc = doc || {}; lines = lines || {}; settings = settings || {};
   const vars = QM.vars(calc, doc, settings), fill = t => QM.fill(t, vars);
-  const ctx = { title: calc.title, site: settings.site || '', footer: settings.footer || '', co: settings.company || {} };
+  const ctx = { title: calc.title, site: settings.site || '', footer: settings.footer || '', co: settings.company || {}, lines };
   const pages = [qpCover(doc, lines, calc, settings, ctx), qpItems(lines, calc, ctx)];
   const cov = QM.coverOf(doc); if (cov && QM.coverOk(cov, lines)) pages.unshift(qpFront(doc, calc, settings, ctx, cov)); /* the cover page chosen on the Customer tab (owner, 2026-11-25) */
   if (calc.loan) pages.push(qpLoan(calc, settings, ctx, fill));
@@ -77,7 +77,7 @@ function qpFront(doc, calc, st, ctx, cov) {
   const parts = String(st.footer || '').split('·').map(x => x.trim()).filter(Boolean).slice(0, 3);
   const office = (co.lines || []).find(l => /office|address/i.test(l.label || '')), town = office ? String(office.text || '').split(',').slice(-2).join(',').trim() : '';
   const ft = [ctx.site, co.email, town, co.phone].map(x => String(x || '').trim()).filter(Boolean);
-  return `<div class="qp qp-front"><img class="qpf-pic" src="${esc(cov.pic)}" alt="">`
+  return `<div class="qp qp-front"><img class="qpf-pic" src="${esc(QM.coverPic(cov, ctx.lines))}" alt="">`
     + `<div class="qpf-info"><div><small>PREPARED FOR</small><b class="qpf-nm" style="font-size:${nm}px">${esc(name)}</b>${place ? `<span>${esc(place)}</span>` : ''}</div>`
     + `<div><small>PLANT</small><b>${esc(plant)}</b><small class="qpf-g">QUOTE NO.</small><b>${esc(doc.number || '—')}</b></div>`
     + `<div><small>DATE</small><b>${esc(qpDate(doc.date) || '—')}</b><small class="qpf-g">VALID FOR</small><b>${days ? esc(days + (String(days) === '1' ? ' day' : ' days')) : '—'}</b></div></div>`

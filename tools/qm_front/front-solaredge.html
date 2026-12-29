@@ -1,9 +1,11 @@
 <!doctype html>
-<!-- SolarEdge vs string inverter quotation cover picture (assets/quote/page-front-solaredge.jpg, top 905 px of the A4 page; the details
+<!-- SolarEdge vs string inverter quotation cover picture (assets/quote/page-front-solaredge-black.jpg and -silver.jpg, top 905 px of the A4 page; the details
      band is HTML from qpFront() in assets/app21.js). Owner, 2026-11-25: "use solaredge images": se-inverter.png and se-optimiser.png are
      SolarEdge's own product cut-outs from the SE3000H & S-Series brochure (SolarEdge_SE3000H_S-Series_2Page_Brochure.pdf, the dealer
      brochure the owner uses). Wording follows the owner's "SolarEdge vs Standard On-Grid String Inverter" sheet; no figures or promises.
-     Rebuild as front.html: --window-size=794,905 --force-device-scale-factor=2.0831, JPEG ~86 over assets/quote/page-front-solaredge.jpg. -->
+     Rebuild as front.html: --window-size=794,905 --force-device-scale-factor=2.0831, JPEG ~86 over the picture; thumbnail 414 x 472.
+     Solar panel added (owner, 2026-12-29: "add solar panel to this cover image"), front and back, matching the quotation's panels: as it opens =
+     Premier NeoBlack (page-front-solaredge-black.jpg); with #silver = silver-frame bifacial (page-front-solaredge-silver.jpg). QM.coverPic() picks. -->
 <html><head><meta charset="utf-8"><style>
 @font-face{font-family:P;font-weight:400;src:url(../../assets/fonts/Poppins-Regular.ttf)}
 @font-face{font-family:P;font-weight:500;src:url(../../assets/fonts/Poppins-Medium.ttf)}
@@ -23,6 +25,12 @@ h1 em{font-style:normal;color:#FFD27A}
 .inv{position:absolute;left:418px;top:262px;width:300px;filter:drop-shadow(0 18px 22px rgba(0,0,0,.45))}
 .invr{position:absolute;left:418px;top:513px;width:300px;transform:scaleY(-1);opacity:.16;-webkit-mask-image:linear-gradient(0deg,rgba(0,0,0,1) 0%,rgba(0,0,0,0) 38%)}
 .opt{position:absolute;left:318px;top:236px;height:312px;filter:drop-shadow(0 16px 18px rgba(0,0,0,.5))}
+/* the panels stand on the same floor line as the inverter; a fine light edge keeps the black panel visible on the dark blue */
+.pnl{position:absolute;top:300px;width:120px;height:248px;border-radius:2px;outline:1px solid rgba(190,208,240,.38);filter:drop-shadow(0 16px 18px rgba(0,0,0,.5))}
+.pnr{position:absolute;top:549px;width:120px;height:248px;transform:scaleY(-1);opacity:.16;-webkit-mask-image:linear-gradient(0deg,rgba(0,0,0,1) 0%,rgba(0,0,0,0) 26%)}
+.silver .pnl{outline:0}.pf{left:46px}.pb{left:176px}.silver .blk,body:not(.silver) .slv{display:none}
+.glow{position:absolute;left:-40px;top:230px;width:400px;height:380px;background:radial-gradient(closest-side,rgba(96,132,205,.42),rgba(96,132,205,0))}
+.cap1{position:absolute;left:46px;top:566px;font-size:9.4px;font-weight:600;letter-spacing:.2em;color:#C8D0DC}
 .cap0{position:absolute;left:318px;top:566px;font-size:9.4px;font-weight:600;letter-spacing:.2em;color:#C8D0DC}
 .rowlab{position:absolute;left:46px;width:250px}
 .rowlab b{display:block;font-size:10px;font-weight:600;letter-spacing:.24em}
@@ -31,8 +39,10 @@ h1 em{font-style:normal;color:#FFD27A}
 .se-mark{height:13px;vertical-align:-2px;margin-left:2px}
 .note{position:absolute;left:46px;top:872px;font-size:8.6px;letter-spacing:.04em;color:#8E98A8}
 svg{position:absolute;left:0;top:0}
-</style></head><body><div class="pg">
+</style></head><body><script>if (location.hash === "#silver") document.body.className = "silver";</script><div class="pg">
 <div class="floor"></div><div class="horizon"></div>
+<div class="glow"></div><img class="pnr pf blk" src="premier-neoblack.png" alt=""><img class="pnl pf blk" src="premier-neoblack.png" alt=""><img class="pnr pb blk" src="premier-neoblack-back.png" alt=""><img class="pnl pb blk" src="premier-neoblack-back.png" alt=""><img class="pnr pf slv" src="renew-front.png" alt=""><img class="pnl pf slv" src="renew-front.png" alt=""><img class="pnr pb slv" src="renew-back.svg" alt=""><img class="pnl pb slv" src="renew-back.svg" alt="">
+<div class="cap1 blk">ALL-BLACK PANEL</div><div class="cap1 slv">BIFACIAL PANEL</div>
 <img class="invr" src="se-inverter.png" alt=""><img class="inv" src="se-inverter.png" alt=""><img class="opt" src="se-optimiser.png" alt="">
 <div class="cap0">HOME WAVE INVERTER &nbsp;+&nbsp; S-SERIES OPTIMISER ON EVERY PANEL</div>
 <svg width="794" height="905" viewBox="0 0 794 905" xmlns="http://www.w3.org/2000/svg"><defs>

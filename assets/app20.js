@@ -57,7 +57,8 @@ var QM = (function () {
   Q.COVERS = [
     { k: 'ongrid', name: 'On-grid', sub: 'With solar vs coal power', pic: 'assets/quote/page-front.jpg', thumb: 'assets/quote/thumb-front.jpg', kind: 'on-grid' },
     { k: 'hybrid', name: 'Hybrid', sub: 'Lights on in a power cut', pic: 'assets/quote/page-front-hybrid.jpg', thumb: 'assets/quote/thumb-front-hybrid.jpg', kind: 'hybrid' },
-    { k: 'solaredge', name: 'SolarEdge', sub: 'SolarEdge vs string inverter', pic: 'assets/quote/page-front-solaredge.jpg', thumb: 'assets/quote/thumb-front-solaredge.jpg', kind: 'SolarEdge', need: 'solaredge1' },
+    { k: 'solaredge', name: 'SolarEdge', sub: 'SolarEdge vs string inverter', pic: 'assets/quote/page-front-solaredge-black.jpg', thumb: 'assets/quote/thumb-front-solaredge-black.jpg', kind: 'SolarEdge', need: 'solaredge1',
+      silver: { pic: 'assets/quote/page-front-solaredge-silver.jpg', thumb: 'assets/quote/thumb-front-solaredge-silver.jpg' } }, /* shows the panel too (owner, 2026-12-29): all-black, or silver-frame when the quotation has those */
     { k: 'solaredge3', name: 'SolarEdge 3-phase', sub: '5, 8 and 10 kW three-phase', pic: 'assets/quote/page-front-solaredge-3ph.jpg', thumb: 'assets/quote/thumb-front-solaredge-3ph.jpg', kind: 'SolarEdge three-phase', need: 'solaredge3' },
     { k: 'premium', name: 'Super premium', sub: 'All-black panels + SolarEdge 3-phase', pic: 'assets/quote/page-front-premium-light.jpg', thumb: 'assets/quote/thumb-front-premium-light.jpg', kind: 'SolarEdge three-phase', need: 'premium' },
     { k: 'micro', name: 'NeoBlack + TSUN micro', sub: 'NeoBlack panel + TSUN microinverter', pic: 'assets/quote/page-front-micro-tsun.jpg', thumb: 'assets/quote/thumb-front-micro-tsun.jpg', kind: 'TSUN microinverter', need: 'micro' },
@@ -105,6 +106,8 @@ var QM = (function () {
     deyesilver: { ok: function (L) { return Q.isDeyeMicro(L) && Q.isSilver(L); }, text: 'Needs silver-frame panels and a Deye microinverter' },
   };
   Q.coverOk = function (cov, lines) { return !!cov && (!cov.need || (!!Q.NEED[cov.need] && Q.NEED[cov.need].ok(lines))); };
+  /* the cover's picture (or its 'thumb') for these panels: a cover with a silver version shows it on a quotation with silver-frame panels */
+  Q.coverPic = function (cov, lines, k) { return (cov.silver && Q.isSilver(lines) ? cov.silver : cov)[k || 'pic']; };
   Q.coverOf = function (doc) { var k = doc && doc.cover === true ? 'ongrid' : doc && doc.cover; return Q.COVERS.filter(function (c) { return c.k === k; })[0] || null; };
 
   var num = function (v, d) { v = Number(v); return isFinite(v) ? v : (d || 0); };
