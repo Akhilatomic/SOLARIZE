@@ -65,7 +65,24 @@ function handle_user($a) {
           'seen' => $seen ? $now - $seen : null, 'idle' => $used ? $now - $used : null, 'in' => $in[$id] ?? null]
           + ($team ? ['name' => $u['name'], 'role_name' => ROLE_NAMES[$u['role']] ?? $u['role'], 'avatar' => (string)$u['avatar']] : []);
       }
-      out(['users' => $list]);
+      $o = ['users' => $list];
+      if (!empty($_GET['nav'])) { /* the outer window: the numbers in its side menu (assets/app83.js) */
+        $n = ['tasks' => 0, 'survey' => 0];
+        if (mod_on('tasks') && can('tasks')) $n['tasks'] = array_sum(tsk_dash_counts());
+        if (mod_on('survey') && can('survey')) $n['survey'] = (int)row("SELECT COUNT(*) c FROM surveys s WHERE " . SV_ALIVE . " AND s.assigned_to=? AND s.status IN ('To visit','In progress') AND s.visit_date<>'' AND s.visit_date<=?", [$me, date('Y-m-d')])['c'];
+        $o['nav'] = $n;
+      }
+      out($o);
+    /* My pages on top of the side menu: POST {pages: [page, …]} or {pages: null} = the usual ones. Only their own; what a person may not open is
+       not shown whatever is saved here. */
+    case 'nav_save':
+      $p = body()['pages'] ?? null; $keep = null;
+      if ($p !== null) {
+        if (!is_array($p) || count($p) > 10) fail('Choose up to 10 pages');
+        foreach ($p as $k) if (!is_string($k) || !preg_match('/^(s:)?[a-z][a-z-]{1,30}$/', $k)) fail('Unknown page');
+        $keep = array_values(array_unique($p));
+      }
+      q('UPDATE users SET nav=? WHERE id=?', [$keep === null ? '' : json_encode($keep), uid()]); out(['ok' => true, 'nav' => $keep]);
     /* The admin's own name (owner 2026-12-09: "show admin name instead of position"). The first admin account was made with
        the name "Admin"; the dashboard greeting offers this. Other people are named by the admin on the Users page. POST {name} */
     case 'myname':

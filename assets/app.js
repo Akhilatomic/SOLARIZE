@@ -213,9 +213,8 @@ async function boot(pre) {
 function loginView(setup, brand) { return lgView(setup, brand); }
 function shell() {
   const items = MODS.filter(m => m[0] === 'loans' ? false /* under Finance (app15.js) */ : APPLITE ? m[0] === 'leads' : m[0] === 'admin' ? ME.role === 'admin' : m[0] === 'fees' ? feesNavItems().length > 0 : canR(m[3]) && pageOn(m[0]));
-  const sys1 = (items.find(m => ['settings', 'auditlog', 'recycle', 'admin'].includes(m[0])) || [])[0]; /* the System heading goes above the first of these the person has */
   app.innerHTML = `<div id="shell"><aside id="side"><h1 class="brand"><img src="assets/logo.png" alt="Jasper"><span class="bt">Solarize <span>CRM</span></span><button type="button" class="sbpin" id="sbpin" aria-pressed="false"><i class="i i-pin"></i></button></h1>
-   ${items.map(m => `${m[0] === 'subsidy' ? '<div class="sep">Compliance</div>' : m[0] === 'whatsapp' ? '<div class="sep">Marketing</div>' : m[0] === 'attendance' ? '<div class="sep">Team</div>' : m[0] === sys1 ? '<div class="sep">System</div>' : ''}${m[0] === 'fees' ? feesNav() : `<a href="#/${m[0]}" data-m="${m[0]}" title="${m[1]}"><span class="ft t-${m[0]}">${m[2]}</span><span class="lbl">${m[1]}</span></a>`}`).join('')}
+   ${navHtml(items)}
    ${APPLITE ? appVerHtml() : ''}</aside><div class="content"><div class="top"><button class="btn sec burger" id="bg"><i class="i i-menu"></i></button><h2 id="title"></h2>
    <div id="pwb" class="acctw"><button class="acct" id="acct" title="Account"><span class="acav" data-pres="${ME.id}">${avImg(ME.id, ME.avatar, ME.name)}</span><span class="acn">${esc(ME.name)}<small>${esc(ME.role_name || ME.role)}</small></span></button>
     <div class="card menu acm hide" id="acm"><div class="acmh"><span class="acav big">${avImg(ME.id, ME.avatar, ME.name)}</span><div><b>${esc(ME.name)}</b><small class="mut">${esc(ME.role_name || ME.role)} · @${esc(ME.username || '')}</small></div></div><button id="pdp"><i class="i i-user"></i>Change photo</button><button id="pdr" ${ME.avatar ? '' : 'hidden'}><i class="i i-x"></i>Remove photo</button><button id="pwc"><i class="i i-lock"></i>Change password</button><button id="mtsw" class="mt-sw"><i class="i i-file"></i>Open menus in tabs: ${TABS.off() ? 'Off' : 'On'}</button><button id="lo"><i class="i i-x"></i>Sign out</button></div></div></div><div id="tpw" class="tpw" aria-hidden="true" hidden></div><div id="navbk" class="navbk" hidden></div><main id="main"></main></div><div id="scrim"></div></div>`;
@@ -231,6 +230,7 @@ function shell() {
   $('#mtsw').onclick = () => TABS.setOff(!TABS.off());
   if (APPLITE) appVerBind();
   if (FRAME) return; /* a tab's page-frame: its own menu and top bar stay hidden */
+  navBind();
   TABS.mount();
   sideAuto();
 }
@@ -256,7 +256,7 @@ function sideAuto() {
   $('#bg').onclick = e => on() ? (s.classList.contains('mini') ? show() : hide()) : drawer(e);
   s.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse' || !on()) return; clearTimeout(tHide); if (s.classList.contains('mini')) tOpen = setTimeout(show, 120); });
   s.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse' || !on()) return; clearTimeout(tOpen); if (!s.classList.contains('mini')) later(); });
-  s.addEventListener('click', e => { const a = e.target.closest('a'); if (!a || !on()) return; if (a.classList.contains('sgh') && /^#\/(fees|comm|referrals)(\/|$)/.test(location.hash)) return; hide(); });
+  s.addEventListener('click', e => { const a = e.target.closest('a'); if (!a || !on()) return; if (a.classList.contains('sgh')) return; hide(); }); /* a group heading only folds (app83.js) */
   s.addEventListener('focusin', e => { if (on() && e.target.matches(':focus-visible')) show(); });
   s.addEventListener('focusout', e => { if (on() && !s.contains(e.relatedTarget) && !s.matches(':hover')) later(); });
   document.addEventListener('pointerdown', e => { if (on() && !s.contains(e.target) && !e.target.closest('#bg') && !s.classList.contains('mini')) hide(); });
@@ -311,7 +311,7 @@ async function route() {
   const [, mod = 'dashboard', id] = location.hash.split('/');
   if (FRAME) tabFrameRoute(); /* the outer window follows: tab name, address bar, side menu mark */
   const nav = ++ROUTE_N;
-  $$('aside a').forEach(a => a.classList.toggle('on', a.dataset.m === mod));
+  $$('aside a').forEach(a => a.classList.toggle('on', a.dataset.m === mod)); navCur();
   $('#side')?.classList.remove('open'); document.body.classList.remove('drawer');
   const t = MODS.find(m => m[0] === mod);
   $('#title').innerHTML = t ? `<span class="ft t-${t[0]}">${t[2]}</span><span class="ttl">${esc(t[1])}</span>` : '';

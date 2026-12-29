@@ -35,7 +35,7 @@ async function refreshFeed(first) {
   if (KNOWN === null) KNOWN = ids;
   else { const fresh = f.leads.filter(l => !KNOWN.has(l.id)); if (fresh.length) alertNew(fresh); ids.forEach(i => KNOWN.add(i)); }
   if (APPLITE && f.leads.length) appCall('seenLead', String(Math.max(...f.leads.map(l => +l.id || 0)))); /* Android app: shown here, so its background check does not announce them again */
-  FEED = f; drawBell(); renderNewLeads(); if (location.hash.startsWith('#/ads') && $('#metasync')) renderMetaCard(true);
+  FEED = f; if (typeof navBadge === 'function') navBadge('leads', +f.count || 0, 'nbr', 'New leads waiting'); drawBell(); renderNewLeads(); if (location.hash.startsWith('#/ads') && $('#metasync')) renderMetaCard(true);
 }
 function leadBeep() { dropSound(false, .22); } /* a new lead: the same water drop, louder */
 /* the last lead alert, shared by every open tab so a reminder comes once per 15 minutes, not once per tab */

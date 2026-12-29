@@ -157,3 +157,34 @@ html.navy :is(.qp,.kd-pv>*,.gdp){--page:#f5f5f7;--fill-2:#f2f2f7;--line:#e5e5ea;
   --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.05)}
 :where(html.navy :is(.qp,.kd-pv>*,.gdp)){color:#1d1d1f}
 }
+
+/* side menu: My pages, groups that fold, small icons at the bottom (owner, 2026-12-29; assets/app83.js) */
+#side:has(.nvs){overflow:hidden!important;padding-bottom:0!important}
+#side .nvs{flex:1 1 auto;min-height:0;overflow:hidden auto;margin:0 -10px;padding:0 10px 8px;scrollbar-width:thin;scrollbar-color:rgba(148,170,214,.28) transparent}
+#side .nvh{display:flex;align-items:center;justify-content:space-between;height:18px;line-height:18px;margin:10px 10px 4px}#side .nvh:first-child{margin-top:0}
+#side .nved{border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:none;padding:2px 6px;margin:-2px -6px -2px 0;border-radius:6px;cursor:pointer}
+#side .nved:hover,#side .nved:focus-visible{background:rgba(201,214,229,.14);color:#fff;outline:0}
+#side .sgh{cursor:pointer;user-select:none}#side .sgh .i-chev{margin-left:auto;flex:none}#side .sgh .gb:not([hidden])+.i-chev{margin-left:0}
+#side .sgrp{border-radius:10px;transition:background .18s ease}#side .sgrp.open{background:rgba(201,214,229,.07);margin:2px 0 4px;padding-bottom:4px}
+#side .sgrp.cur:not(.open) .sgh{background:rgba(201,214,229,.12)!important}#side .sgrp.cur .sgh{color:#fff!important;font-weight:600}
+#side .sgc{margin:0}#side .sgc a{padding-left:46px;padding-right:10px;margin-right:3px;min-height:30px}
+#side .nb,#side .gb{margin-left:auto;min-width:19px;height:18px;border-radius:9px;padding:0 5px;font-size:var(--fs-f);font-weight:700;display:grid;place-items:center;flex:none;background:rgba(201,214,229,.2);color:#fff;box-shadow:none!important}
+#side .gb[hidden]{display:none}#side a[data-m=whatsapp] .nb{background:#1f8a4c}#side a[data-m=email] .nb{background:#3f77b0}
+#side :is(.nb,.gb).nbr{background:#c0483c}#side :is(.nb,.gb):is(.nbd,.nbo){background:#e2a340;color:#2a1a00}#side .sgrp.open .gb{display:none}#side .sgrp.open .sgh .i-chev{margin-left:auto}
+#side .sbfeed{position:static;margin:0 -2px;padding:8px 2px 10px;border-top:1px solid rgba(201,214,229,.12);background:none!important}
+#side .nvf{display:flex;gap:2px;margin:0 -6px;padding:5px 0 calc(6px + env(safe-area-inset-bottom));border-top:1px solid rgba(201,214,229,.12)}
+#side .nvf a{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:2px;padding:5px 1px;margin:0;min-height:44px}#side .nvf a::after{display:none}#side .nvf a:hover{transform:none}
+#side .nvf .lbl{font-size:10px;line-height:13px;font-weight:500;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#side .nvf .ft{width:20px;height:20px;background:none}
+#side:has(.nvs) a::after{display:none}#side:has(.nvs) a.on{box-shadow:inset 3px 0 0 #ffd27a}
+/* the narrow rail: my pages, the group icons and Settings; the names come when it opens */
+body.sbah #side.mini .nvs{scrollbar-width:none}body.sbah #side.mini .sgc,body.sbah #side.mini .nvh>*,body.sbah #side.mini .nvf a:not(:first-child):not(.on){display:none}
+body.sbah #side.mini .nvh{font-size:0!important}body.sbah #side.mini .nvh:first-child{display:none}body.sbah #side.mini .sgrp.open{background:none;margin:0;padding:0}
+body.sbah #side.mini .sgrp.cur .sgh{background:#2f5d8c!important}
+body.sbah #side.mini :is(.nb,.gb:not([hidden])){display:grid;position:absolute;top:0;right:0;margin:0;min-width:16px;height:16px;font-size:10px;padding:0 4px}
+body.sbah #side.mini .nvf{flex-direction:column}
+@media(max-height:560px){#side .sbfeed{display:none}}
+/* the Edit window */
+.nvl{display:flex;flex-direction:column;gap:4px;margin:10px 0 0}.nvr{display:flex;align-items:center;gap:8px;min-height:40px;padding:2px 6px 2px 12px;border:1px solid var(--line);border-radius:10px;background:var(--white)}
+.nvr>.i{width:16px;height:16px;flex:none;color:var(--muted)}.nvr b{flex:1;min-width:0;font-size:var(--fs-b);font-weight:600}.nvr small{padding-right:8px}.nvr .ib:disabled{opacity:.25;cursor:default}.nvup .i{transform:rotate(-90deg)}.nvdn .i{transform:rotate(90deg)}
+.nvt{margin:16px 0 4px;font-size:var(--fs-b)}.nvg{display:flex;gap:10px;align-items:baseline;margin:8px 0}.nvg small{flex:none;width:76px;color:var(--muted)}.nvg>div{display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:560px){.nvg{display:block}.nvg small{display:block;margin-bottom:4px}}

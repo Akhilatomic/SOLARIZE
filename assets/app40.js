@@ -40,7 +40,7 @@ function startSideFeed() {
   const side = document.getElementById('side'); if (!side || document.getElementById('sbfeed')) return;
   const box = document.createElement('div'); box.className = 'sbfeed'; box.id = 'sbfeed';
   box.innerHTML = '<div class="sbf-h"><span class="sbf-dot" aria-hidden="true"></span><b>Live</b><small class="sbf-n"></small></div><button type="button" class="sbf-b" aria-live="polite"></button>';
-  side.appendChild(box);
+  side.insertBefore(box, side.querySelector('.nvf')); /* above Settings and the other small icons */
   box.onmouseenter = () => { SFEED.hover = true; }; box.onmouseleave = () => { SFEED.hover = false; };
   box.querySelector('.sbf-b').onclick = () => { const it = SFEED.list[SFEED.i] || {};
     if (it.go) location.hash = it.go; else { const bell = document.getElementById('bell'); if (bell && !it.idle) bell.click(); }
