@@ -299,9 +299,9 @@ function navTrack() {
 }
 /* the calm picture behind the top of every page (owner 2026-12-25; look: .tpw in dash.css): the same on all of them, another one every day and not the one of the admin's dashboard, which has its own (app78.js).
    It moves on a computer only (app79.js). It stands outside the page itself, so a page drawn again does not start it afresh, and no page waits for it */
-function topPic(mod) {
+function topPic(mod, id) {
   const w = $('#tpw'); if (!w) return;
-  w.hidden = mod === 'dashboard' && ME.role === 'admin'; if (w.hidden) return;
+  w.hidden = (mod === 'dashboard' && ME.role === 'admin') || mod === 'leads' || (mod === 'customers' && !id); if (w.hidden) return; /* no picture above the Customers and Leads lists (owner 2026-12-29) */
   need('pic').then(() => { const c = 'dpic cu-bg b' + ((dayPic(today()) + 2) % 6 + 1); if (w.firstChild && w.firstChild.className === c) return;
     w.innerHTML = `<div class="${c}"></div>`; return picMove(w.firstChild); }).catch(() => { });
 }
@@ -316,7 +316,7 @@ async function route() {
   const t = MODS.find(m => m[0] === mod);
   $('#title').innerHTML = t ? `<span class="ft t-${t[0]}">${t[2]}</span><span class="ttl">${esc(t[1])}</span>` : '';
   const main = $('#main'); main.className = 'pg-' + mod + ((mod === 'customers' && !id) || (mod === 'leads' && !APPLITE) ? ' pg-slim' : ''); /* pg-slim: two slim rows above the list on a computer (dash.css) */ main.innerHTML = typeof moSkeleton === 'function' ? moSkeleton() : '<p class="mut">Loading…</p>';
-  navTrack(); topPic(mod); /* the Back button above every page, and the picture behind it */
+  navTrack(); topPic(mod, id); /* the Back button above every page, and the picture behind it */
   const pages = { dashboard: () => pgDashboard, leads: () => pgLeads, customers: () => id ? pgCustomer : pgCustomers, projects: () => id ? pgProject : pgPipeline, quotes: () => id ? pgQuote : pgQuotes, service: () => id ? pgTicket : pgService, tasks: () => pgTasks, notfe: () => pgNotfe, associates: () => pgAssociates, folder: () => pgFolder, recycle: () => pgRecycle, auditlog: () => pgAuditLog, email: () => pgEmail, fees: () => pgFees, calendar: () => pgCalendar, attendance: () => pgAttendance, leaves: () => pgLeaves, survey: () => id ? pgSurvey : pgSurveys, subsidy: () => pgSubsidy, kseb: () => pgKseb, bank: () => pgBank, loans: () => pgLoans, salesrep: () => pgSalesRep, mnre: () => pgMnre, comm: () => pgComm, referrals: () => pgReferrals, accounts: () => pgAccounts, whatsapp: () => pgWa, ads: () => pgAds, settings: () => pgSettings, admin: () => pgAdmin }; /* read only once the page's part is loaded */
   if (!pageOn(mod)) { main.innerHTML = `<div class="card"><h3>${esc(t ? t[1] : 'This page')} is switched off</h3><p class="mut">Nothing is deleted. ${ME.role === 'admin' ? 'Switch it on in <a href="#/settings/modules">Settings › Modules</a>.' : 'The admin can switch it on in Settings › Modules.'}</p></div>`; return; }
   if (t && t[0] !== 'admin' && !canR(t[3])) { main.innerHTML = '<p>Not allowed.</p>'; return; }
