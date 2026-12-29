@@ -133,7 +133,7 @@
   .cuh::after{content:"";order:8;flex:0 0 100%;height:0}
   .cuh #cchs{order:9;flex:1 1 560px}.cuh>.cbar>select{order:10;flex:0 1 150px;min-width:0}.cuh #cdense{order:11;padding-left:10px;padding-right:10px}
 }
-@media(min-width:821px) and (max-width:1200px){.navbk:not([hidden]):has(+.pg-slim){padding:0 14px}.cuh #cconv{display:none}.cuh .cuonly{display:inline-flex}.cuh>.cbar>select{flex:1 1 130px}}
+@media(min-width:821px) and (max-width:1200px){.navbk:not([hidden]):has(+.pg-slim){padding:0 14px}.cuh #cconv{display:none}.cuh .cuonly{display:inline-flex}}
 @media(min-width:1101px) and (max-width:1200px){.navbk:not([hidden]):has(+.pg-slim){padding:0 28px}}
 @media(min-width:821px) and (max-width:1000px){.cuh .xdlive{display:none}}
 @media(min-width:821px) and (max-width:1400px){.cuh #cchs{flex:1 1 200px;flex-wrap:nowrap;gap:5px;overflow-x:auto;scrollbar-width:none;padding:2px 0}.cuh .cch{flex:none;padding:0 8px;gap:5px}.cuh>.cbar>select{flex-basis:114px;padding-left:9px}}
